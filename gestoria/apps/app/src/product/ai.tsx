@@ -1,10 +1,12 @@
-import { Badge, Button, cn, Field, FieldDescription, FieldLabel, Textarea } from "@shared/ui"
+import { Badge, Button, cn } from "@shared/ui"
 import {
   AiQuestion,
   AiSuggestion,
   AiSuggestionBar,
   AiSuggestionChips,
   PageNotice,
+  useAppForm,
+  useFormSubmit,
 } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { Sparkles } from "lucide-react"
@@ -13,7 +15,6 @@ import {
   type ReactNode,
   useContext,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -193,6 +194,78 @@ function WhyLine({ proposal }: { proposal: Proposal }) {
 }
 
 /**
+ * La caja «¿Algo que la IA deba saber?»: se abre con lo último guardado en el producto (cada vez
+ * parte de ahí) y los botones «+ pista» escriben en el mismo campo.
+ */
+function AiNoteForm({
+  saved,
+  hints,
+  blocked,
+  onAsk,
+  onClose,
+}: {
+  saved: string
+  hints: string[]
+  blocked: boolean
+  onAsk: (note: string) => void
+  onClose: () => void
+}) {
+  const form = useAppForm({
+    defaultValues: { note: saved },
+    onSubmit: ({ value }) => {
+      onAsk(value.note.trim())
+      onClose()
+    },
+  })
+  const submit = useFormSubmit(form)
+  return (
+    <form noValidate className="flex flex-col gap-3" onSubmit={submit}>
+      <form.AppField name="note">
+        {(field) => (
+          <field.TextareaField
+            label="¿Algo que la IA deba saber?"
+            autoFocus
+            rows={3}
+            maxLength={500}
+            placeholder="cuero legítimo, horma ancha, hecho en Trujillo"
+            description="Si la dejas vacía, escribe solo con tus fotos. Lo que escribas queda guardado para la próxima vez."
+          />
+        )}
+      </form.AppField>
+      {hints.length ? (
+        <ul aria-label="Lo que le falta a este producto" className="flex flex-wrap gap-1.5">
+          {hints.map((label) => (
+            <li key={label}>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="touch:h-11"
+                aria-label={`Agregar «${label}» a la nota`}
+                onClick={() =>
+                  form.setFieldValue("note", addHint(form.getFieldValue("note"), label))
+                }
+              >
+                + {label}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" size="sm" variant="ghost" className="touch:h-11" onClick={onClose}>
+          Cancelar
+        </Button>
+        <Button type="submit" size="sm" className="touch:h-11" disabled={blocked}>
+          <Sparkles aria-hidden />
+          Escribir con esto
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/**
  * «Escribir con IA» y, con la ficha ya escrita, «Escribir de nuevo con IA» (lienzo «Catálogo, todos
  * saben lo que falta», tableros 07 y 08): de toda la ficha, siempre a la vista. Al tocarlo se abre
  * una caja opcional, «¿Algo que la IA deba saber?», que se guarda en el producto; sus botones
@@ -203,13 +276,6 @@ export function WriteWithAi({ photoCount }: { photoCount: number }) {
   const ia = useProductSheetAi()
   const { sheet, draft } = useProductSheetContext()
   const [open, setOpen] = useState(false)
-  const saved = sheet.aiNote ?? ""
-  const [note, setNote] = useState(saved)
-  const noteId = useId()
-  // Lo guardado vuelve con la ficha: con la caja cerrada, siempre muestra lo último.
-  useEffect(() => {
-    if (!open) setNote(saved)
-  }, [saved, open])
   if (!ia.active) return null
   const off = ia.cap && !ia.cap.available
   const noPhotos = photoCount === 0
@@ -251,67 +317,13 @@ export function WriteWithAi({ photoCount }: { photoCount: number }) {
         )}
       </div>
       {open ? (
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            ia.ask({ note: note.trim() })
-            setOpen(false)
-          }}
-        >
-          <Field>
-            <FieldLabel htmlFor={noteId}>¿Algo que la IA deba saber?</FieldLabel>
-            <Textarea
-              id={noteId}
-              autoFocus
-              rows={3}
-              maxLength={500}
-              value={note}
-              placeholder="cuero legítimo, horma ancha, hecho en Trujillo"
-              onChange={(e) => setNote(e.target.value)}
-            />
-            <FieldDescription>
-              Si la dejas vacía, escribe solo con tus fotos. Lo que escribas queda guardado para la
-              próxima vez.
-            </FieldDescription>
-          </Field>
-          {hints.length ? (
-            <ul aria-label="Lo que le falta a este producto" className="flex flex-wrap gap-1.5">
-              {hints.map((label) => (
-                <li key={label}>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    className="touch:h-11"
-                    aria-label={`Agregar «${label}» a la nota`}
-                    onClick={() => setNote((n) => addHint(n, label))}
-                  >
-                    + {label}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="touch:h-11"
-              onClick={() => {
-                setNote(saved)
-                setOpen(false)
-              }}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" size="sm" className="touch:h-11" disabled={blocked}>
-              <Sparkles aria-hidden />
-              Escribir con esto
-            </Button>
-          </div>
-        </form>
+        <AiNoteForm
+          saved={sheet.aiNote ?? ""}
+          hints={hints}
+          blocked={blocked}
+          onAsk={(note) => ia.ask({ note })}
+          onClose={() => setOpen(false)}
+        />
       ) : null}
     </div>
   )

@@ -1,4 +1,4 @@
-import { Badge, Button, FieldGroup, Input, Label, toast } from "@shared/ui"
+import { Badge, Button, FieldGroup, toast } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
 import {
   ErrorState,
@@ -10,16 +10,17 @@ import {
 } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, CircleDashed, ExternalLink, KeyRound } from "lucide-react"
-import { type FormEvent, type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import { z } from "zod"
+import { GatewaySwitchNotice } from "./gateway-switch"
 import { IntegrationsCrumb } from "./integrations-crumb"
 import { ApiError, api } from "./lib/api"
 import { GATEWAY_NAMES, GATEWAY_RELATED_KEYS, type GatewayProvider } from "./lib/integrations"
 import { when } from "./lib/orders"
 import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
-import { GatewaySwitchNotice } from "./gateway-switch"
 import { StoreHeader, useMe, useStoreContext } from "./stores"
+import { TrialEmailForm } from "./trial-email"
 
 export const IZIPAY_KEY = (storeId: string) => ["izipay", storeId]
 const IZIPAY_PANEL_TEST = "https://sandbox-panel.izipay.pe"
@@ -811,11 +812,6 @@ function TrialPanel({
     },
     { done: paid, text: "Queda pagado, sin que nadie confirme" },
   ]
-  const [email, setEmail] = useState("")
-  const submitEmail = (event: FormEvent) => {
-    event.preventDefault()
-    if (email.includes("@")) void flow.start(email.trim())
-  }
   return (
     <div className="flex flex-col gap-3 rounded-lg border px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -844,29 +840,13 @@ function TrialPanel({
         ))}
       </ol>
       {flow.needEmail && canEdit ? (
-        <form onSubmit={submitEmail} className="flex flex-col gap-2">
-          <Label htmlFor="izipay-trial-email">Correo para el pago de prueba</Label>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              id="izipay-trial-email"
-              type="email"
-              autoComplete="email"
-              className="min-h-11 w-full max-w-72"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            <Button
-              className="min-h-11"
-              type="submit"
-              disabled={!email.includes("@") || flow.preparing}
-            >
-              Abrir la prueba
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Izipay pide un correo para abrir su ventana de pago.
-          </p>
-        </form>
+        <TrialEmailForm
+          id="izipay-trial-email"
+          help="Izipay pide un correo para abrir su ventana de pago."
+          submitLabel="Abrir la prueba"
+          pending={flow.preparing}
+          onSubmit={flow.start}
+        />
       ) : null}
       {flow.outcome && flow.outcome.kind !== "paid" ? (
         <p

@@ -8,13 +8,18 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Input,
   Popover,
   PopoverContent,
   PopoverTrigger,
   toast,
 } from "@shared/ui"
-import { ErrorState } from "@shared/ui-patterns"
+import {
+  ErrorState,
+  SubmitButton,
+  useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Check,
@@ -188,15 +193,16 @@ function useMediaActions() {
     { onUploaded: () => void refresh(), onOff: () => setOff(true) },
   )
   const patch = useMutation({
-    mutationFn: (input: { path: string; body: unknown; done: string }) =>
+    // `quiet`: quien lo pide dice el error en su campo (el nombre del video), sin aviso suelto.
+    mutationFn: (input: { path: string; body: unknown; done: string; quiet?: boolean }) =>
       api(input.path, { method: "PATCH", body: input.body }),
     onSuccess: async (_, input) => {
       await refresh()
       toast.success(input.done)
     },
-    onError: async (error) => {
+    onError: async (error, input) => {
       await refresh()
-      fail(error)
+      if (!input.quiet) fail(error)
     },
   })
   const remove = useMutation({
@@ -1191,6 +1197,64 @@ function CutoutProposal({
   )
 }
 
+/**
+ * «Qué muestra el video»: se cierra solo cuando se guardó; si el servidor lo rechaza, se dice aquí
+ * y lo escrito se conserva.
+ */
+function VideoLabelForm({
+  video,
+  path,
+  patch,
+  onSaved,
+}: {
+  video: MediaVideo
+  path: string
+  patch: Patch
+  onSaved: () => void
+}) {
+  const form = useAppForm({
+    defaultValues: { label: video.label ?? "" },
+    onSubmit: async ({ value }) => {
+      await patch.mutateAsync({
+        path,
+        body: { label: value.label },
+        done: "Guardaste qué muestra el video",
+        quiet: true,
+      })
+      onSaved()
+    },
+  })
+  const submit = useFormSubmit(form)
+  const error = useFormSubmitError(form)
+  return (
+    <form noValidate className="flex flex-col gap-2" onSubmit={submit}>
+      <form.AppField name="label">
+        {(field) => (
+          <field.TextField
+            id={`video-${video.id}`}
+            label="Qué muestra el video"
+            maxLength={60}
+            placeholder="Puesta, caminando"
+            description="Sofi lo dice al mandarlo: «Te mando cómo se ve puesta»."
+          />
+        )}
+      </form.AppField>
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(submitting) => (
+          <SubmitButton type="submit" size="sm" className="self-end" pending={submitting}>
+            Guardar
+          </SubmitButton>
+        )}
+      </form.Subscribe>
+    </form>
+  )
+}
+
 /** El video corto: su póster, su duración y lo que muestra («Puesta, caminando»). */
 function VideoTile({
   video,
@@ -1206,7 +1270,6 @@ function VideoTile({
   const { store, edit } = useProductSheetContext()
   const [playing, setPlaying] = useState(false)
   const [naming, setNaming] = useState(false)
-  const [label, setLabel] = useState(video.label)
   const color = colorOf(sheet, video.colorId)
   const path = `/api/stores/${store.id}/videos/${video.id}`
   return (
@@ -1316,31 +1379,12 @@ function VideoTile({
           </DropdownMenu>
           <PopoverTrigger render={<span className="absolute top-2 right-2 size-0" />} />
           <PopoverContent align="end" className="w-72">
-            <form
-              className="flex flex-col gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                setNaming(false)
-                patch.mutate({ path, body: { label }, done: "Guardaste qué muestra el video" })
-              }}
-            >
-              <label htmlFor={`video-${video.id}`} className="text-sm font-medium">
-                Qué muestra el video
-              </label>
-              <Input
-                id={`video-${video.id}`}
-                value={label}
-                maxLength={60}
-                placeholder="Puesta, caminando"
-                onChange={(e) => setLabel(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
-                Sofi lo dice al mandarlo: «Te mando cómo se ve puesta».
-              </p>
-              <Button type="submit" size="sm" className="self-end">
-                Guardar
-              </Button>
-            </form>
+            <VideoLabelForm
+              video={video}
+              path={path}
+              patch={patch}
+              onSaved={() => setNaming(false)}
+            />
           </PopoverContent>
         </Popover>
       ) : null}

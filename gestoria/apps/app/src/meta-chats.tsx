@@ -16,8 +16,11 @@ import {
   SkeletonRegion,
   submitErrorMessage,
   useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
   useFormSurface,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Camera, Check, Copy, ExternalLink, MessageCircle, MessagesSquare } from "lucide-react"
@@ -914,7 +917,6 @@ function PagePicker({
   onBack: () => void
   onDone: () => void
 }) {
-  const queryClient = useQueryClient()
   const social = useQuery({
     queryKey: SOCIAL_KEY(storeId),
     queryFn: () => api<SocialChannels>(`/api/stores/${storeId}/social-channels`),
@@ -928,23 +930,7 @@ function PagePicker({
     retry: false,
   })
   const pages = selection.data?.pages ?? []
-  const [pageId, setPageId] = useState<string | null>(null)
-  const [alsoOff, setAlsoOff] = useState(false)
-  const chosen = pageId ?? defaultPage(pages)
-  const page = pages.find((item) => item.id === chosen)
   const storeHasInstagram = (social.data?.lines ?? []).some((line) => line.channel === "instagram")
-  const offer = offerInstagram(page, storeHasInstagram)
-  const connect = useMutation({
-    mutationFn: () =>
-      api<{ connected: string[] }>(
-        `/api/stores/${storeId}/social-channels/messenger/selection/${encodeURIComponent(selectionId)}`,
-        { method: "POST", body: { pageId: chosen, alsoInstagram: offer && !alsoOff } },
-      ),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: SOCIAL_KEY(storeId) })
-      onDone()
-    },
-  })
   const back = (
     <Button variant="outline" className="min-h-11" onClick={onBack}>
       Volver a intentar
@@ -982,39 +968,115 @@ function PagePicker({
           <div>{back}</div>
         </div>
       ) : (
-        <>
-          <RadioGroup
-            aria-labelledby="pick-page"
-            value={chosen}
-            onValueChange={(next) => setPageId(next as string)}
-            className="flex flex-col gap-2"
-          >
-            {pages.map((item) => (
-              <ChoiceRow
-                key={item.id}
-                value={item.id}
-                disabled={item.takenByOtherStore}
-                title={item.name}
-                detail={
-                  item.takenByOtherStore
-                    ? "Ya está conectada en otra tienda de gestorIA."
-                    : item.instagram
-                      ? `Instagram unido: ${handle(item.instagram.username)}`
-                      : "Sin Instagram unido"
-                }
-              />
-            ))}
-          </RadioGroup>
-          {offer && page?.instagram ? (
+        <PageChoice
+          storeId={storeId}
+          selectionId={selectionId}
+          pages={pages}
+          storeHasInstagram={storeHasInstagram}
+          onDone={onDone}
+        />
+      )}
+    </section>
+  )
+}
+
+/** Elegir la página (y, si se ofrece, su Instagram unido) y conectarla. */
+function PageChoice({
+  storeId,
+  selectionId,
+  pages,
+  storeHasInstagram,
+  onDone,
+}: {
+  storeId: string
+  selectionId: string
+  pages: PickPage[]
+  storeHasInstagram: boolean
+  onDone: () => void
+}) {
+  const queryClient = useQueryClient()
+  const connect = useMutation({
+    mutationFn: (body: { pageId: string; alsoInstagram: boolean }) =>
+      api<{ connected: string[] }>(
+        `/api/stores/${storeId}/social-channels/messenger/selection/${encodeURIComponent(selectionId)}`,
+        { method: "POST", body },
+      ),
+  })
+  const form = useAppForm({
+    defaultValues: { pageId: defaultPage(pages), alsoInstagram: true },
+    validators: {
+      onSubmit: z.object({
+        pageId: z.string().min(1, "Elige la página de tu tienda."),
+        alsoInstagram: z.boolean(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      const offer = offerInstagram(
+        pages.find((item) => item.id === value.pageId),
+        storeHasInstagram,
+      )
+      await connect.mutateAsync({
+        pageId: value.pageId,
+        alsoInstagram: offer && value.alsoInstagram,
+      })
+      await queryClient.invalidateQueries({ queryKey: SOCIAL_KEY(storeId) })
+      onDone()
+    },
+  })
+  const submit = useFormSubmit(form)
+  const error = useFormSubmitError(form)
+  const chosen = useStore(form.store, (state) => state.values.pageId)
+  const page = pages.find((item) => item.id === chosen)
+  const offer = offerInstagram(page, storeHasInstagram)
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <form.AppField name="pageId">
+        {(field) => (
+          <field.Group legend={<span className="sr-only">Páginas de Facebook</span>}>
+            {(control) => (
+              <RadioGroup
+                aria-labelledby="pick-page"
+                aria-invalid={control.invalid || undefined}
+                aria-describedby={control.describedBy}
+                value={field.state.value}
+                onValueChange={(next) => {
+                  field.handleChange(next as string)
+                  field.handleBlur()
+                }}
+                className="flex flex-col gap-2"
+              >
+                {pages.map((item) => (
+                  <ChoiceRow
+                    key={item.id}
+                    value={item.id}
+                    disabled={item.takenByOtherStore}
+                    title={item.name}
+                    detail={
+                      item.takenByOtherStore
+                        ? "Ya está conectada en otra tienda de gestorIA."
+                        : item.instagram
+                          ? `Instagram unido: ${handle(item.instagram.username)}`
+                          : "Sin Instagram unido"
+                    }
+                  />
+                ))}
+              </RadioGroup>
+            )}
+          </field.Group>
+        )}
+      </form.AppField>
+      {offer && page?.instagram ? (
+        <form.AppField name="alsoInstagram">
+          {(field) => (
             <FieldLabel className="flex min-h-11 w-full font-normal cursor-pointer items-start gap-3 rounded-lg bg-muted px-4 py-3">
               <Checkbox
-                checked={!alsoOff}
-                onCheckedChange={(next) => setAlsoOff(next !== true)}
+                checked={field.state.value}
+                onCheckedChange={(next) => field.handleChange(next === true)}
                 className="mt-0.5"
               />
               <span className="flex min-w-0 flex-col">
                 <span className="font-semibold">
-                  Conectar también {handle(page.instagram.username)}{" "}
+                  Conectar también {handle(page.instagram?.username)}{" "}
                   <Badge variant="success">Recomendado</Badge>
                 </span>
                 <span className="text-muted-foreground">
@@ -1023,24 +1085,20 @@ function PagePicker({
                 </span>
               </span>
             </FieldLabel>
-          ) : null}
-          {connect.isError ? (
-            <p role="alert" className="text-destructive">
-              {submitErrorMessage(connect.error)}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              className="min-h-11 w-full sm:w-auto"
-              disabled={!chosen || connect.isPending}
-              onClick={() => connect.mutate()}
-            >
-              {connect.isPending ? "Conectando…" : "Conectar esta página"}
-            </Button>
-          </div>
-        </>
-      )}
-    </section>
+          )}
+        </form.AppField>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={connect.isPending}>
+          {connect.isPending ? "Conectando…" : "Conectar esta página"}
+        </Button>
+      </div>
+    </form>
   )
 }
 

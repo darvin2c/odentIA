@@ -17,10 +17,13 @@ import {
   FormDrawer,
   RadioChips,
   submitErrorMessage,
+  submitForm,
   TimeSelect,
   useAppForm,
+  useFormSubmitError,
   useFormSurface,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
@@ -137,15 +140,42 @@ export function Start({
 }) {
   const { store } = useStoreContext()
   const refresh = useRefresh(store.id)
-  const [pin, setPin] = useState<LngLat | null>(setup.point)
+  // «Guardar solo el punto» guarda en el servidor; «Proponer mis zonas» sigue al paso 2 sin guardar.
+  const intent = useRef<"save" | "propose">("propose")
   const [locating, setLocating] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [wantPeru, setWantPeru] = useState(false)
   const [noMap, setNoMap] = useState(false)
-  const settled = useSettled(pin, 350)
-  const [frameAt, setFrameAt] = useState<LngLat | null>(setup.point)
   // Sin mapa, no se pide tocarlo.
   const byHand = noMap ? "elige tu distrito" : "toca el mapa o elige tu distrito"
+  const form = useAppForm({
+    defaultValues: { point: setup.point as LngLat | null },
+    validators: {
+      onSubmit: ({ value }) =>
+        value.point
+          ? undefined
+          : {
+              fields: {
+                point: `Pon el punto donde salen tus pedidos: usa tu ubicación, ${byHand}.`,
+              },
+            },
+    },
+    onSubmit: async ({ value }) => {
+      const point = value.point
+      if (!point) return
+      if (intent.current === "save") await saveOnly.mutateAsync(point)
+      else if (proposal.data) onProposal(point, proposal.data)
+    },
+  })
+  const pin = useStore(form.store, (state) => state.values.point)
+  const setPin = (point: LngLat | null) => form.setFieldValue("point", point)
+  const settled = useSettled(pin, 350)
+  const [frameAt, setFrameAt] = useState<LngLat | null>(setup.point)
+  const error = useFormSubmitError(form)
+  const send = (which: "save" | "propose") => {
+    intent.current = which
+    void submitForm(form, { fieldMap: () => "point" })
+  }
   const jump = (point: LngLat) => {
     setPin(point)
     setFrameAt(point)
@@ -178,7 +208,6 @@ export function Start({
       toast.success("Punto guardado. Tus zonas no cambian.")
       onCancel?.()
     },
-    onError: (error) => toast.error(submitErrorMessage(error)),
   })
   const locate = () => {
     if (!("geolocation" in navigator)) {
@@ -249,25 +278,35 @@ export function Start({
           {problem}
         </p>
       ) : null}
-      <DeliveryMap
-        districts={shapes.data ?? EMPTY}
-        loadBackground={backgroundLoader(provinces, setup.geo.version)}
-        colors={{}}
-        pin={pin}
-        onPin={setPin}
-        label="Mapa para poner tu punto de despacho"
-        gestures="cooperative"
-        frame={frameAt ? box(frameAt, 0.03) : box(LIMA, 0.12)}
-        className="h-72 sm:h-96 lg:h-[28rem]"
-        without="Elige tu distrito en el buscador o usa tu ubicación."
-        onUnavailable={() => setNoMap(true)}
-      >
-        {!pin ? (
-          <p className="pointer-events-none absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-full bg-background/95 px-3 py-1.5 text-center text-sm shadow">
-            Toca el mapa donde salen tus pedidos
-          </p>
-        ) : null}
-      </DeliveryMap>
+      <form.AppField name="point">
+        {(field) => (
+          <field.Group legend={<span className="sr-only">Punto de despacho</span>}>
+            {() => (
+              <>
+                <DeliveryMap
+                  districts={shapes.data ?? EMPTY}
+                  loadBackground={backgroundLoader(provinces, setup.geo.version)}
+                  colors={{}}
+                  pin={pin}
+                  onPin={setPin}
+                  label="Mapa para poner tu punto de despacho"
+                  gestures="cooperative"
+                  frame={frameAt ? box(frameAt, 0.03) : box(LIMA, 0.12)}
+                  className="h-72 sm:h-96 lg:h-[28rem]"
+                  without="Elige tu distrito en el buscador o usa tu ubicación."
+                  onUnavailable={() => setNoMap(true)}
+                >
+                  {!pin ? (
+                    <p className="pointer-events-none absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-full bg-background/95 px-3 py-1.5 text-center text-sm shadow">
+                      Toca el mapa donde salen tus pedidos
+                    </p>
+                  ) : null}
+                </DeliveryMap>
+              </>
+            )}
+          </field.Group>
+        )}
+      </form.AppField>
       <p className="min-h-5 text-sm" aria-live="polite">
         {pin ? (
           <>
@@ -297,6 +336,11 @@ export function Start({
           probar otra vez.
         </p>
       ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {onCancel ? (
           <Button variant="ghost" className="min-h-11" onClick={onCancel}>
@@ -307,8 +351,8 @@ export function Start({
           <Button
             variant="outline"
             className="min-h-11"
-            disabled={!pin || saveOnly.isPending}
-            onClick={() => pin && saveOnly.mutate(pin)}
+            disabled={saveOnly.isPending}
+            onClick={() => send("save")}
           >
             Guardar solo el punto
           </Button>
@@ -316,8 +360,9 @@ export function Start({
         <Button
           size="lg"
           className="min-h-11"
-          disabled={!ready || !proposal.data || proposal.isFetching}
-          onClick={() => pin && proposal.data && onProposal(pin, proposal.data)}
+          // Con el punto puesto, espera a que llegue la propuesta de ese punto; sin él, dice qué falta.
+          disabled={pin !== null && (!ready || !proposal.data || proposal.isFetching)}
+          onClick={() => send("propose")}
         >
           <Sparkles aria-hidden />
           Proponer mis zonas
@@ -1280,24 +1325,57 @@ function DistrictDrawer({
   const refresh = useRefresh(store.id)
   const change = useZoneChange(store.id, fleet.id)
   const before = fleet.zones.find((z) => z.districts.includes(code))?.name ?? null
-  const [zone, setZone] = useState<string>(before ?? "")
-  const [error, setError] = useState<string | null>(null)
   const name = feature?.properties.n ?? code
-  const target = fleet.zones.find((z) => z.name === zone) ?? null
-  const changes = zone !== (before ?? "")
-  const title = useId()
   const move = (from: string | null, to: string | null) =>
     change.mutateAsync({ op: "district", district: code, from, to })
+  const form = useAppForm({
+    defaultValues: { zone: before ?? "" },
+    validators: {
+      // Sin cambiar de zona no hay nada que mover: se dice en la elección, sin apagar el botón.
+      onSubmit: ({ value }) =>
+        value.zone === (before ?? "")
+          ? { fields: { zone: "Elige otra zona: esa es la de ahora." } }
+          : undefined,
+    },
+    onSubmit: async ({ value }) => {
+      const target = fleet.zones.find((z) => z.name === value.zone) ?? null
+      const to = target?.name ?? null
+      try {
+        await move(before, to)
+      } catch (e) {
+        if (!isStale(e)) throw e
+        await refresh()
+        throw new Error(STALE_SEEN)
+      }
+      await refresh()
+      toast.success(
+        target
+          ? `${name}: ahora ${target.name}, ${money(target.priceCents, store.currency)}. Sofi ya lo cotiza así.`
+          : `${name}: ya no entregas ahí. Sofi ofrece el recojo o la agencia.`,
+        {
+          action: {
+            label: "Deshacer",
+            onClick: () =>
+              void move(to, before)
+                .then(refresh)
+                .catch((e) => toast.error(isStale(e) ? STALE_SEEN : submitErrorMessage(e))),
+          },
+        },
+      )
+      onClose()
+    },
+  })
+  const surface = useFormSurface(form)
+  const zone = useStore(form.store, (state) => state.values.zone)
+  const target = fleet.zones.find((z) => z.name === zone) ?? null
+  const changes = zone !== (before ?? "")
   return (
     <FormDrawer
+      {...surface}
       open
       onClose={onClose}
       title={name}
       description={`A ${km1(km)} de tu tienda. Elige su zona: el precio y el día salen de ella.`}
-      isDirty={changes}
-      isSubmitting={change.isPending}
-      error={error}
-      submitDisabled={!changes}
       submitLabel={
         !changes
           ? "Elige otra zona"
@@ -1305,35 +1383,6 @@ function DistrictDrawer({
             ? `Pasar a ${target.name} · ${money(target.priceCents, store.currency)}`
             : "No entregar ahí"
       }
-      onSubmit={async (ev) => {
-        ev.preventDefault()
-        setError(null)
-        const to = target?.name ?? null
-        try {
-          await move(before, to)
-          await refresh()
-          toast.success(
-            target
-              ? `${name}: ahora ${target.name}, ${money(target.priceCents, store.currency)}. Sofi ya lo cotiza así.`
-              : `${name}: ya no entregas ahí. Sofi ofrece el recojo o la agencia.`,
-            {
-              action: {
-                label: "Deshacer",
-                onClick: () =>
-                  void move(to, before)
-                    .then(refresh)
-                    .catch((e) => toast.error(isStale(e) ? STALE_SEEN : submitErrorMessage(e))),
-              },
-            },
-          )
-          onClose()
-        } catch (e) {
-          if (isStale(e)) {
-            await refresh()
-            setError(STALE_SEEN)
-          } else setError(submitErrorMessage(e))
-        }
-      }}
     >
       <FieldGroup className="gap-4">
         {isLarge(feature) ? (
@@ -1343,40 +1392,54 @@ function DistrictDrawer({
             va entero a una zona.
           </p>
         ) : null}
-        <p id={title} className="text-sm font-medium">
-          Zona de {name}
-        </p>
-        <RadioGroup value={zone} onValueChange={(v) => setZone(String(v))} aria-labelledby={title}>
-          {[...fleet.zones, null].map((z, i) => {
-            const value = z?.name ?? ""
-            return (
-              // biome-ignore lint/a11y/noLabelWithoutControl: el control de la fila es su RadioGroupItem
-              <label
-                key={value || "fuera"}
-                className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 transition-colors has-data-checked:border-primary has-data-checked:bg-primary/5"
-              >
-                <RadioGroupItem value={value} />
-                <Swatch index={z ? i : null} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-medium">
-                    {z ? z.name : "No entrego ahí"}
-                    {value === (before ?? "") ? (
-                      <span className="font-normal text-muted-foreground"> · ahora</span>
-                    ) : null}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {z ? leadText(z) : "Sofi ofrece el recojo o la agencia"}
-                  </span>
-                </span>
-                {z ? (
-                  <span className="font-semibold tabular-nums">
-                    {money(z.priceCents, store.currency)}
-                  </span>
-                ) : null}
-              </label>
-            )
-          })}
-        </RadioGroup>
+        <form.AppField name="zone">
+          {(field) => (
+            <field.Group legend={`Zona de ${name}`}>
+              {(control) => (
+                <RadioGroup
+                  value={field.state.value}
+                  onValueChange={(v) => {
+                    field.handleChange(String(v))
+                    field.handleBlur()
+                  }}
+                  aria-label={`Zona de ${name}`}
+                  aria-invalid={control.invalid || undefined}
+                  aria-describedby={control.describedBy}
+                >
+                  {[...fleet.zones, null].map((z, i) => {
+                    const value = z?.name ?? ""
+                    return (
+                      // biome-ignore lint/a11y/noLabelWithoutControl: el control de la fila es su RadioGroupItem
+                      <label
+                        key={value || "fuera"}
+                        className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 transition-colors has-data-checked:border-primary has-data-checked:bg-primary/5"
+                      >
+                        <RadioGroupItem value={value} />
+                        <Swatch index={z ? i : null} />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="font-medium">
+                            {z ? z.name : "No entrego ahí"}
+                            {value === (before ?? "") ? (
+                              <span className="font-normal text-muted-foreground"> · ahora</span>
+                            ) : null}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {z ? leadText(z) : "Sofi ofrece el recojo o la agencia"}
+                          </span>
+                        </span>
+                        {z ? (
+                          <span className="font-semibold tabular-nums">
+                            {money(z.priceCents, store.currency)}
+                          </span>
+                        ) : null}
+                      </label>
+                    )
+                  })}
+                </RadioGroup>
+              )}
+            </field.Group>
+          )}
+        </form.AppField>
       </FieldGroup>
     </FormDrawer>
   )

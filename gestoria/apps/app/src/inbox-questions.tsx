@@ -1,7 +1,9 @@
 import { toPlain } from "@shared/text-format"
-import { Button, FormattedTextEditor, toast } from "@shared/ui"
+import { Button, toast } from "@shared/ui"
+import { useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
+import { z } from "zod"
 import { api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
 import { ImproveButton, ImproveResult, useImprove } from "./product/text"
@@ -79,9 +81,6 @@ function AnswerLine({ line }: { line: WaitingLine }) {
   const { store } = useStoreContext()
   const client = useQueryClient()
   const editor = store.permissions.includes("settings")
-  const [text, setText] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const improve = useImprove(store.id, text, 500)
   const who =
     line.people > 1 ? `las ${line.people} clientas` : line.customer?.trim() || "la clienta"
   const send = useMutation({
@@ -99,28 +98,31 @@ function AnswerLine({ line }: { line: WaitingLine }) {
       await client.invalidateQueries({ queryKey: WAITING_KEY(store.id) })
       void client.invalidateQueries({ queryKey: HOME_KEY(store.id) })
     },
-    onError: (e) => setError(e.message),
   })
+  // Lo que se le dice a la clienta y queda en la ficha: el texto con sus puntos, sin marcas.
+  const plain = (text: string) => toPlain(text, { lists: "bullets" }).trim()
+  const form = useAppForm({
+    defaultValues: { text: "" },
+    validators: {
+      onSubmit: z.object({ text: z.string() }).superRefine((value, ctx) => {
+        const answer = plain(value.text)
+        if (!answer)
+          ctx.addIssue({ code: "custom", path: ["text"], message: "Escribe la respuesta" })
+        else if (answer.length > 1000)
+          ctx.addIssue({ code: "custom", path: ["text"], message: "Máximo 1000 caracteres" })
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      await send.mutateAsync(plain(value.text))
+    },
+  })
+  const text = useStore(form.store, (state) => state.values.text)
+  const improve = useImprove(store.id, text, 500)
+  const submit = useFormSubmit(form, { fieldMap: { answer: "text" } })
+  const error = useFormSubmitError(form)
   const editorId = `respuesta-${line.ids[0]}`
   return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        // Lo que se le dice a la clienta y queda en la ficha: el texto con sus puntos, sin marcas.
-        const answer = toPlain(text, { lists: "bullets" }).trim()
-        if (!answer) {
-          setError("Escribe la respuesta")
-          return
-        }
-        if (answer.length > 1000) {
-          setError("Máximo 1000 caracteres")
-          return
-        }
-        setError(null)
-        send.mutate(answer)
-      }}
-    >
+    <form noValidate className="flex flex-col gap-3" onSubmit={submit}>
       <div className="flex flex-col gap-1">
         <p className="text-sm text-muted-foreground">
           {line.customer?.trim() || "Una clienta"}
@@ -130,36 +132,33 @@ function AnswerLine({ line }: { line: WaitingLine }) {
         <blockquote className="text-base">«{line.question}»</blockquote>
       </div>
       <div className="flex flex-col gap-2">
-        <label htmlFor={editorId} className="text-sm font-medium">
-          Tu respuesta
-        </label>
-        <FormattedTextEditor
-          id={editorId}
-          profile="list"
-          value={text}
-          maxLength={500}
-          placeholder="Escríbelo como se lo dirías."
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${editorId}-error` : undefined}
-          tools={
-            editor ? <ImproveButton pending={improve.pending} onClick={improve.run} /> : undefined
-          }
-          onChange={(next) => {
-            setText(next)
-            if (error) setError(null)
-          }}
-        />
+        <form.AppField name="text">
+          {(field) => (
+            <field.FormattedTextField
+              id={editorId}
+              label="Tu respuesta"
+              profile="list"
+              maxLength={500}
+              placeholder="Escríbelo como se lo dirías."
+              tools={
+                editor ? (
+                  <ImproveButton pending={improve.pending} onClick={improve.run} />
+                ) : undefined
+              }
+            />
+          )}
+        </form.AppField>
         <ImproveResult
           better={improve.better}
           short={improve.short}
           onUse={(better) => {
-            setText(better)
+            form.setFieldValue("text", better)
             improve.clear()
           }}
           onClear={improve.clear}
         />
         {error ? (
-          <p id={`${editorId}-error`} role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         ) : null}

@@ -1,5 +1,5 @@
 import { Button, cn, FieldGroup, toast } from "@shared/ui"
-import { RadioChips, useAppForm, useFormSurface } from "@shared/ui-patterns"
+import { RadioChips, submitForm, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CircleAlert, PencilLine } from "lucide-react"
@@ -28,6 +28,8 @@ import { NoticeField, type NoticePreview, useNoticePreview } from "./notice"
 
 const REASONS = ["No llegó a mi cuenta", "Es de otro pedido", "La captura no se lee"] as const
 const OTHER = "otro"
+/** El monto que el servidor rechaza se dice en «¿Cuánto llegó?». */
+const SERVER_FIELDS = { fieldMap: { receivedCents: "received" } }
 
 type Payment = OrderDetail["payments"][number]
 
@@ -299,7 +301,7 @@ function Confirm({
       drawer.done()
     },
   })
-  const surface = useFormSurface(form, { fieldMap: { receivedCents: "received" } })
+  const surface = useFormSurface(form, SERVER_FIELDS)
   const values = useStore(form.store, (s) => s.values)
   const typed = readMoney(values.received, cur)
   const received = typed && typed <= payment.amountCents ? typed : payment.amountCents
@@ -348,7 +350,11 @@ function Confirm({
               label: "Devolver",
               onClick: () => {
                 giveBack.current = true
-                void form.handleSubmit()
+                // Con `submitForm` lo que rechaza el servidor llega a su campo o junto a los botones.
+                // Si no llegó a enviarse (un monto que falta), el siguiente envío no es una devolución.
+                void submitForm(form, SERVER_FIELDS).finally(() => {
+                  giveBack.current = false
+                })
               },
             }
           : { label: "No coincide", onClick: onMismatch }

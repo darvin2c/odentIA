@@ -1,9 +1,19 @@
 import { Button, Textarea } from "@shared/ui"
-import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@shared/ui-patterns"
+import {
+  DetailDrawer,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
+} from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { MessageCircle } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { z } from "zod"
 import { SofiWaits } from "./inbox-questions"
 import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
@@ -724,21 +734,42 @@ function LinkCustomer({
   chatId: string
   linked: () => void
 }) {
-  const [query, setQuery] = useState("")
-  const [chosen, setChosen] = useState("")
+  // Sin lista a la vista, lo que falta se dice en «Buscar clienta»; con la lista, en la ficha.
+  const listShown = useRef(false)
+  const form = useAppForm({
+    defaultValues: { query: "", customerId: "" },
+    validators: {
+      onSubmit: ({ value }) =>
+        value.customerId
+          ? undefined
+          : {
+              fields: {
+                [listShown.current ? "customerId" : "query"]:
+                  "Busca a la clienta y elige su ficha comprobada.",
+              },
+            },
+    },
+    onSubmit: async ({ value }) => {
+      await link.mutateAsync(value.customerId)
+    },
+  })
+  const query = useStore(form.store, (state) => state.values.query)
   const people = useQuery({
     queryKey: ["inbox-customers", base, query],
     enabled: query.trim().length >= 2,
     queryFn: () => api<CustomerList>(base + "/customers?q=" + encodeURIComponent(query.trim())),
   })
   const link = useMutation({
-    mutationFn: () =>
+    mutationFn: (customerId: string) =>
       api(base + "/inbox/" + chatId, {
         method: "POST",
-        body: { action: "link_customer", customerId: chosen },
+        body: { action: "link_customer", customerId },
       }),
     onSuccess: linked,
   })
+  listShown.current = Boolean(people.data)
+  const submit = useFormSubmit(form, { fieldMap: () => "customerId" })
+  const error = useFormSubmitError(form)
   return (
     <details className="text-sm">
       <summary className="cursor-pointer">Vincular con su ficha</summary>
@@ -746,39 +777,39 @@ function LinkCustomer({
         Comprueba con quién hablas. Sofi podrá consultar los chats y pedidos de esa ficha en esta
         tienda.
       </p>
-      <label>
-        Buscar clienta
-        <input
-          className="block w-full rounded border p-2"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setChosen("")
-          }}
-        />
-      </label>
-      {people.isError && <ErrorState error={people.error} onRetry={() => void people.refetch()} />}
-      {people.data && (
-        <label>
-          Ficha de la tienda
-          <select
-            className="block w-full rounded border p-2"
-            value={chosen}
-            onChange={(e) => setChosen(e.target.value)}
-          >
-            <option value="">Elige la ficha comprobada</option>
-            {people.data.customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {c.phones[0] ?? "Sin celular"}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {link.error && <p role="alert">{link.error.message}</p>}
-      <Button size="sm" disabled={!chosen || link.isPending} onClick={() => link.mutate()}>
-        Confirmar vínculo
-      </Button>
+      <form noValidate onSubmit={submit} className="flex flex-col gap-2">
+        <form.AppField
+          name="query"
+          // Otra búsqueda, otra lista: la ficha elegida de la anterior ya no vale.
+          listeners={{ onChange: () => form.setFieldValue("customerId", "") }}
+        >
+          {(field) => <field.TextField label="Buscar clienta" />}
+        </form.AppField>
+        {people.isError && (
+          <ErrorState error={people.error} onRetry={() => void people.refetch()} />
+        )}
+        {people.data && (
+          <form.AppField name="customerId">
+            {(field) => (
+              <field.SelectField
+                label="Ficha de la tienda"
+                placeholder="Elige la ficha comprobada"
+                options={[
+                  { value: "", label: "Elige la ficha comprobada" },
+                  ...people.data.customers.map((c) => ({
+                    value: c.id,
+                    label: `${c.name} · ${c.phones[0] ?? "Sin celular"}`,
+                  })),
+                ]}
+              />
+            )}
+          </form.AppField>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <Button type="submit" size="sm" className="self-start" disabled={link.isPending}>
+          Confirmar vínculo
+        </Button>
+      </form>
     </details>
   )
 }

@@ -1,10 +1,22 @@
-import { Badge, Button, Input, Label, Textarea, toast } from "@shared/ui"
+import { Badge, Button, toast } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
-import { ErrorState, FormDrawer, SkeletonRegion, submitErrorMessage } from "@shared/ui-patterns"
+import {
+  ErrorState,
+  FormDrawer,
+  SkeletonRegion,
+  setSubmitErrors,
+  submitErrorMessage,
+  submitForm,
+  useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
+  useFormSurface,
+} from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { useEffect, useId, useState } from "react"
-import { ApiError, api } from "./lib/api"
+import { useId, useRef, useState } from "react"
+import { api } from "./lib/api"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -55,39 +67,11 @@ const MAX_PHRASE = 80
 
 export function WhatsAppProfilePage() {
   const { store } = useStoreContext()
-  const queryClient = useQueryClient()
   const key = ["whatsapp-profile", store.id]
   const view = useQuery({
     queryKey: key,
     queryFn: () => api<ProfileView>(`/api/stores/${store.id}/whatsapp/profile`),
   })
-  const [phrases, setPhrases] = useState<string[] | null>(null)
-  const [draft, setDraft] = useState("")
-  const draftId = useId()
-  useEffect(() => {
-    if (view.data && phrases === null) setPhrases(view.data.iceBreakers)
-  }, [view.data, phrases])
-  const save = useMutation({
-    mutationFn: (iceBreakers: string[] | null) =>
-      api<ProfileView>(`/api/stores/${store.id}/whatsapp/profile`, {
-        method: "PUT",
-        body: { iceBreakers },
-      }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(key, saved)
-      setPhrases(saved.iceBreakers)
-      toast.success(saved.problem ? "Guardado. Revisa el aviso de abajo." : "Guardado")
-    },
-  })
-  const list = phrases ?? []
-  const changed = view.data ? JSON.stringify(list) !== JSON.stringify(view.data.iceBreakers) : false
-  const add = () => {
-    const text = draft.trim()
-    if (!text || list.length >= MAX_PHRASES) return
-    if (list.some((p) => p.toLowerCase() === text.toLowerCase())) return
-    setPhrases([...list, text.slice(0, MAX_PHRASE)])
-    setDraft("")
-  }
 
   return (
     <>
@@ -129,94 +113,7 @@ export function WhatsAppProfilePage() {
               </Link>
             </p>
           </section>
-          <section aria-labelledby="frases" className="rounded-xl border bg-card px-5 py-4">
-            <h2 id="frases" className="font-semibold">
-              Frases para empezar
-            </h2>
-            <p className="mt-1 text-muted-foreground">
-              Tu clienta toca una y te llega como un mensaje suyo. Hasta {MAX_PHRASES}. Cámbialas,
-              quita las que no quieras o no pongas ninguna.
-            </p>
-            {list.length === 0 ? (
-              <p className="mt-3 rounded-lg bg-muted px-3 py-2">
-                Sin frases: tu clienta ve tu perfil y el chat vacío. Sofi responde igual.
-              </p>
-            ) : (
-              <ul className="mt-3 flex flex-col gap-2">
-                {list.map((phrase, index) => (
-                  <li
-                    key={phrase}
-                    className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                  >
-                    <span className="min-w-0 break-words">{phrase}</span>
-                    <Button
-                      variant="ghost"
-                      className="min-h-11"
-                      aria-label={`Quitar «${phrase}»`}
-                      onClick={() => setPhrases(list.filter((_, i) => i !== index))}
-                    >
-                      Quitar
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {list.length < MAX_PHRASES ? (
-              <form
-                className="mt-3 flex flex-wrap items-end gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  add()
-                }}
-              >
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <Label htmlFor={draftId}>Otra frase</Label>
-                  <Input
-                    id={draftId}
-                    className="min-h-11"
-                    value={draft}
-                    maxLength={MAX_PHRASE}
-                    onChange={(event) => setDraft(event.target.value)}
-                    placeholder="¿Hacen envíos?"
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  className="min-h-11"
-                  disabled={!draft.trim()}
-                >
-                  Agregar
-                </Button>
-              </form>
-            ) : (
-              <p className="mt-3 text-muted-foreground">
-                Ya tienes {MAX_PHRASES}. Quita una para escribir otra.
-              </p>
-            )}
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button
-                className="min-h-11"
-                disabled={!changed || save.isPending}
-                onClick={() => save.mutate(list)}
-              >
-                {save.isPending ? "Guardando…" : "Guardar"}
-              </Button>
-              <Button
-                variant="ghost"
-                className="min-h-11"
-                disabled={save.isPending}
-                onClick={() => save.mutate(null)}
-              >
-                Volver a las sugeridas
-              </Button>
-            </div>
-            {save.isError ? (
-              <p role="alert" className="mt-2 text-destructive">
-                {submitErrorMessage(save.error)}
-              </p>
-            ) : null}
-          </section>
+          <PhrasesSection data={view.data} storeId={store.id} />
           {view.data.problem ? (
             <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 px-4 py-3">
               WhatsApp no dejó escribirlo desde gestorIA: «{view.data.problem}». Cópialo en tu app
@@ -230,6 +127,147 @@ export function WhatsAppProfilePage() {
         </div>
       )}
     </>
+  )
+}
+
+/** «Frases para empezar»: se arma la lista aquí y se guarda toda junta, o se vuelve a las sugeridas. */
+function PhrasesSection({ data, storeId }: { data: ProfileView; storeId: string }) {
+  const queryClient = useQueryClient()
+  const key = ["whatsapp-profile", storeId]
+  const draftId = useId()
+  // «Guardar» manda la lista; «Volver a las sugeridas» manda `null` (las de gestorIA).
+  const intent = useRef<"save" | "suggested">("save")
+  const save = useMutation({
+    mutationFn: (iceBreakers: string[] | null) =>
+      api<ProfileView>(`/api/stores/${storeId}/whatsapp/profile`, {
+        method: "PUT",
+        body: { iceBreakers },
+      }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(key, saved)
+      toast.success(saved.problem ? "Guardado. Revisa el aviso de abajo." : "Guardado")
+    },
+  })
+  const form = useAppForm({
+    defaultValues: { phrases: data.iceBreakers, draft: "" },
+    onSubmit: async ({ value }) => {
+      const saved = await save.mutateAsync(intent.current === "suggested" ? null : value.phrases)
+      form.reset({ phrases: saved.iceBreakers, draft: "" })
+    },
+  })
+  const phrases = useStore(form.store, (state) => state.values.phrases)
+  const changed = JSON.stringify(phrases) !== JSON.stringify(data.iceBreakers)
+  const submit = useFormSubmit(form, { fieldMap: { iceBreakers: "phrases" } })
+  const error = useFormSubmitError(form)
+  const say = (message: string) => setSubmitErrors(form, { fields: { draft: message } })
+  const add = () => {
+    const text = form.getFieldValue("draft").trim()
+    if (!text) return say("Escribe la frase y toca «Agregar».")
+    if (phrases.some((p) => p.toLowerCase() === text.toLowerCase()))
+      return say("Esa frase ya está en la lista.")
+    form.setFieldValue("phrases", [...phrases, text.slice(0, MAX_PHRASE)])
+    form.setFieldValue("draft", "")
+  }
+  return (
+    <section aria-labelledby="frases" className="rounded-xl border bg-card px-5 py-4">
+      <h2 id="frases" className="font-semibold">
+        Frases para empezar
+      </h2>
+      <p className="mt-1 text-muted-foreground">
+        Tu clienta toca una y te llega como un mensaje suyo. Hasta {MAX_PHRASES}. Cámbialas, quita
+        las que no quieras o no pongas ninguna.
+      </p>
+      {phrases.length === 0 ? (
+        <p className="mt-3 rounded-lg bg-muted px-3 py-2">
+          Sin frases: tu clienta ve tu perfil y el chat vacío. Sofi responde igual.
+        </p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-2">
+          {phrases.map((phrase, index) => (
+            <li
+              key={phrase}
+              className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+            >
+              <span className="min-w-0 break-words">{phrase}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11"
+                aria-label={`Quitar «${phrase}»`}
+                onClick={() =>
+                  form.setFieldValue(
+                    "phrases",
+                    phrases.filter((_, i) => i !== index),
+                  )
+                }
+              >
+                Quitar
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form noValidate onSubmit={submit}>
+        {phrases.length < MAX_PHRASES ? (
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <form.AppField name="draft">
+              {(field) => (
+                <field.TextField
+                  id={draftId}
+                  label="Otra frase"
+                  className="min-w-0 flex-1"
+                  inputClassName="min-h-11"
+                  maxLength={MAX_PHRASE}
+                  placeholder="¿Hacen envíos?"
+                  // Enter agrega la frase a la lista; lo que se envía al servidor es «Guardar».
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+                    event.preventDefault()
+                    add()
+                  }}
+                />
+              )}
+            </form.AppField>
+            <Button type="button" variant="outline" className="min-h-11" onClick={add}>
+              Agregar
+            </Button>
+          </div>
+        ) : (
+          <p className="mt-3 text-muted-foreground">
+            Ya tienes {MAX_PHRASES}. Quita una para escribir otra.
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            className="min-h-11"
+            disabled={!changed || save.isPending}
+            onClick={() => {
+              intent.current = "save"
+            }}
+          >
+            {save.isPending ? "Guardando…" : "Guardar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-11"
+            disabled={save.isPending}
+            onClick={() => {
+              intent.current = "suggested"
+              void submitForm(form, { fieldMap: { iceBreakers: "phrases" } })
+            }}
+          >
+            Volver a las sugeridas
+          </Button>
+        </div>
+        {error ? (
+          <p role="alert" className="mt-2 text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </form>
+    </section>
   )
 }
 
@@ -448,8 +486,8 @@ function AdjustNotice({
   onClose: () => void
   onSaved: (view: NoticesView) => void
 }) {
-  const [body, setBody] = useState(row.custom ?? row.suggested)
-  const textId = useId()
+  // «Volver al texto sugerido» envía `null`; «Enviar a revisión», lo escrito (o `null` si es lo sugerido).
+  const intent = useRef<"write" | "suggested">("write")
   const save = useMutation({
     mutationFn: (next: string | null) =>
       api<NoticesView>(`/api/stores/${storeId}/whatsapp/notices`, {
@@ -457,54 +495,51 @@ function AdjustNotice({
         body: { notice: row.notice, body: next },
       }),
   })
-  const fieldError = save.error instanceof ApiError ? (save.error.fields.body ?? null) : null
-  const finish = (next: string | null) =>
-    save.mutate(next, {
-      onSuccess: (view) => {
-        onSaved(view)
-        toast.success(
-          next ? "Lo mandamos a revisión de WhatsApp" : "Vuelve a salir el texto sugerido",
-        )
-        onClose()
-      },
-    })
+  const form = useAppForm({
+    defaultValues: { body: row.custom ?? row.suggested },
+    onSubmit: async ({ value }) => {
+      const text = value.body.trim()
+      const next = intent.current === "suggested" || text === row.suggested ? null : text
+      const view = await save.mutateAsync(next)
+      onSaved(view)
+      toast.success(
+        next ? "Lo mandamos a revisión de WhatsApp" : "Vuelve a salir el texto sugerido",
+      )
+      onClose()
+    },
+  })
+  const surface = useFormSurface(form)
+  const body = useStore(form.store, (state) => state.values.body)
   return (
     <FormDrawer
+      {...surface}
       className="[&_button]:min-h-11 [&_textarea]:min-h-32"
       open
       title={`Ajustar «${row.label}»`}
       description="Cambia las palabras, no los datos del pedido ni el botón."
       onClose={onClose}
       submitLabel="Enviar a revisión"
-      isSubmitting={save.isPending}
-      error={save.isError && !fieldError ? submitErrorMessage(save.error) : null}
       onSubmit={(event) => {
-        event.preventDefault()
-        finish(body.trim() === row.suggested ? null : body.trim())
+        intent.current = "write"
+        surface.onSubmit(event)
       }}
     >
       <div className="flex flex-col gap-4 text-sm">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={textId}>Texto del aviso</Label>
-          <Textarea
-            id={textId}
-            value={body}
-            maxLength={600}
-            aria-invalid={fieldError ? true : undefined}
-            aria-describedby={`${textId}-hint`}
-            onChange={(event) => setBody(event.target.value)}
-          />
-          <p id={`${textId}-hint`} className="text-muted-foreground">
-            Usa {"{nombre}"}, {"{pedido}"}, {"{tienda}"}
-            {row.notice === "payment" ? <> y {"{monto}"}</> : null}: gestorIA los pone en cada
-            pedido.
-          </p>
-          {fieldError ? (
-            <p role="alert" className="text-destructive">
-              {fieldError}
-            </p>
-          ) : null}
-        </div>
+        <form.AppField name="body">
+          {(field) => (
+            <field.TextareaField
+              label="Texto del aviso"
+              maxLength={600}
+              description={
+                <>
+                  Usa {"{nombre}"}, {"{pedido}"}, {"{tienda}"}
+                  {row.notice === "payment" ? <> y {"{monto}"}</> : null}: gestorIA los pone en cada
+                  pedido.
+                </>
+              }
+            />
+          )}
+        </form.AppField>
         <div className="rounded-lg bg-muted px-3 py-2">
           <p className="text-xs text-muted-foreground">Así se lee</p>
           <p>
@@ -525,7 +560,10 @@ function AdjustNotice({
             type="button"
             variant="ghost"
             disabled={save.isPending}
-            onClick={() => finish(null)}
+            onClick={() => {
+              intent.current = "suggested"
+              void submitForm(form)
+            }}
           >
             Volver al texto sugerido
           </Button>
