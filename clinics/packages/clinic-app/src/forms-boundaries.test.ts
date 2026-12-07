@@ -61,10 +61,6 @@ const FILES = {
   tomography: "clinics/packages/clinic-app/src/components/patient/tomography-upload.tsx",
   newPatient: "clinics/packages/clinic-app/src/components/patient/new-patient-drawer.tsx",
   permissions: "clinics/packages/clinic-app/src/components/patient/message-permissions-section.tsx",
-  booking: "clinics/packages/clinic-app/src/components/agenda/booking-drawer.tsx",
-  appointment: "clinics/packages/clinic-app/src/components/agenda/appointment-drawer.tsx",
-  when: "clinics/packages/clinic-app/src/components/agenda/when.tsx",
-  followUp: "clinics/packages/clinic-app/src/components/patient/follow-up-scheduler.tsx",
   choose: "clinics/packages/clinic-app/src/components/public/choose-appointment.tsx",
   responder: "clinics/packages/clinic-app/src/components/public/budget-responder.tsx",
   panel: "clinics/packages/clinic-app/src/components/person/person-panel.tsx",
@@ -77,11 +73,6 @@ const FILES = {
 } as const
 
 const PENDING: Pending[] = [
-  // Agenda: B1, B2, B3 y «Programar control» van juntos (comparten `useWhen`).
-  { file: FILES.booking, what: "Agenda · B1 Nueva cita: servicios y controles marcados", still: /markedControls/ },
-  { file: FILES.appointment, what: "Agenda · B2 Mover cita: «Ya confirmó conmigo el día nuevo»", still: /stillConfirmed/ },
-  { file: FILES.when, what: "Agenda · B3 «Cuándo» (`useWhen`)", still: /useState/ },
-  { file: FILES.followUp, what: "Agenda · «Programar control»", still: /useWhen/ },
   // Mensajes: B7, B8 y A12 van juntos (Bandeja, entrega ambigua).
   { file: FILES.panel, what: "Mensajes · B7 Respuesta a la persona (borrador a mano)", still: /writePanelDraft/ },
   { file: FILES.thread, what: "Mensajes · B8 Compositor de la Bandeja", still: /onSubmit=/ },

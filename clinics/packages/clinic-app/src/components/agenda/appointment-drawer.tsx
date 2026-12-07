@@ -335,8 +335,8 @@ function RealAppointmentDrawer({
     Date.parse(target.start) === Date.parse(appointment.startsAt) &&
     Date.parse(target.end) === Date.parse(appointment.endsAt)
   const targetSaid = target ? whenSaid(target.start, timeZone, today) : ""
-  // Confirmó otro día: al cambiarla de día vuelve a «por confirmar», salvo que ya lo haya dicho.
-  const [stillConfirmed, setStillConfirmed] = React.useState(false)
+  // Confirmó otro día: al cambiarla de día vuelve a «por confirmar», salvo que ya lo haya dicho
+  // (`stillConfirmed`, un dato del formulario de mover).
   const asksConfirmed =
     appointment.status === "confirmada" &&
     target != null &&
@@ -345,7 +345,6 @@ function RealAppointmentDrawer({
   // vista, junto al botón: queda debajo de las horas.
   const targetDay = target ? zonedDateOf(target.start, timeZone) : ""
   const confirmedRef = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => setStillConfirmed(false), [targetDay, asksConfirmed])
   // Con cada hora elegida (y su aviso, si lo trae) la casilla vuelve a quedar a la vista.
   const targetStart = target?.start ?? ""
   const targetState = when.state
@@ -354,7 +353,7 @@ function RealAppointmentDrawer({
   }, [targetStart, targetState, asksConfirmed])
   const move = useMutation({
     // Sin unidad dental: la cita conserva la suya o pasa a una libre a la nueva hora.
-    mutationFn: (range: { start: string; end: string; columnId: string }) =>
+    mutationFn: ({ range, stillConfirmed }: { range: { start: string; end: string; columnId: string }; stillConfirmed: boolean }) =>
       apiFetch<{ data: AgendaAppointment }>(`/api/appointments/${appointment.id}/move`, {
         method: "POST",
         body: JSON.stringify({
@@ -363,25 +362,30 @@ function RealAppointmentDrawer({
           endsAt: range.end,
           professionalUserId: range.columnId,
           ...exceptionFlags(when.exception),
-          ...(asksConfirmed && stillConfirmed ? { stillConfirmed: true } : {}),
+          ...(stillConfirmed ? { stillConfirmed: true } : {}),
         }),
       }),
   })
   const moveRoot = React.useRef<HTMLDivElement>(null)
   const moveForm = useAppForm({
-    defaultValues: { when: EMPTY_WHEN },
-    onSubmit: async () => {
+    defaultValues: { when: EMPTY_WHEN, stillConfirmed: false },
+    onSubmit: async ({ value }) => {
       // El «cuándo» ya validó que hay una hora libre distinta de la de ahora.
       if (!when.shown) return
+      // Un envío a la vez: un doble clic o un Enter repetido no mueve dos veces.
+      if (move.isPending) return
       try {
-        const result = await move.mutateAsync(when.shown)
+        const result = await move.mutateAsync({
+          range: when.shown,
+          stillConfirmed: asksConfirmed && value.stillConfirmed,
+        })
         warnUnsentNotice(result.data, { change: "movida", when: whenSaid(result.data.startsAt, timeZone, today) })
         toast.success(
           `Cita de ${result.data.patientName} movida ${whenSaid(result.data.startsAt, timeZone, today)}`,
           // Confirmó otro día: el nuevo queda por confirmar, y se dice.
           { description: movedNote(appointment, result.data) },
         )
-        setStillConfirmed(false)
+        moveForm.setFieldValue("stillConfirmed", false, { dontUpdateMeta: true })
         setMode("view")
         await onChanged()
       } catch (cause) {
@@ -392,6 +396,11 @@ function RealAppointmentDrawer({
       }
     },
   })
+  // La marca vale para el día que se eligió; no la marcó la persona al cambiarla solo, así que no cuenta como cambio.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambia el día elegido o si se pregunta.
+  React.useEffect(() => {
+    moveForm.setFieldValue("stillConfirmed", false, { dontUpdateMeta: true })
+  }, [targetDay, asksConfirmed])
   const moveError = useFormSubmitError(moveForm)
   const movingNow = useStore(moveForm.store, (state) => state.isSubmitting)
 
@@ -441,7 +450,6 @@ function RealAppointmentDrawer({
   const back = () => {
     setActionError("")
     moveForm.reset()
-    setStillConfirmed(false)
     setMode("view")
   }
   const error = mode === "move" ? moveError : mode === "edit" ? editError : actionError || null
@@ -527,12 +535,16 @@ function RealAppointmentDrawer({
             {asksConfirmed ? (
               <div ref={confirmedRef} data-draft-ignore className="grid gap-1.5">
                 <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="cita-mover-ya-confirmo"
-                    checked={stillConfirmed}
-                    onCheckedChange={(checked) => setStillConfirmed(checked === true)}
-                    aria-describedby="cita-mover-ya-confirmo-ayuda"
-                  />
+                  <moveForm.AppField name="stillConfirmed">
+                    {(field) => (
+                      <Checkbox
+                        id="cita-mover-ya-confirmo"
+                        checked={field.state.value}
+                        onCheckedChange={(checked) => field.handleChange(checked === true)}
+                        aria-describedby="cita-mover-ya-confirmo-ayuda"
+                      />
+                    )}
+                  </moveForm.AppField>
                   <FieldLabel htmlFor="cita-mover-ya-confirmo" className="font-normal">
                     Ya confirmó conmigo el día nuevo
                   </FieldLabel>
