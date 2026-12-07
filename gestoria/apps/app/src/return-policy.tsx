@@ -16,6 +16,7 @@ import { Switch } from "@shared/ui/components/switch"
 import {
   AiSuggestion,
   ErrorState,
+  type FieldControl,
   FormDrawer,
   FormFieldGroup,
   RadioChips,
@@ -671,7 +672,7 @@ function customerPart(customer: CustomerPolicy, which: Drawer) {
   }
 }
 
-function PartDrawer({
+export function PartDrawer({
   which,
   screen,
   onClose,
@@ -690,6 +691,14 @@ function PartDrawer({
   const off = lineKey !== null && !screen.policy[SWITCH[lineKey]]
   const form = useAppForm({
     defaultValues: screen.policy,
+    // Los días que no valen se dicen en su campo; el plazo de la otra tarjeta no está en pantalla.
+    validators: {
+      onSubmit: ({ value }) => {
+        const key = which === "exchange" ? "exchangeDays" : which === "return" ? "returnDays" : null
+        const problem = key ? daysProblem(value[key]) : undefined
+        return key && problem ? { fields: { [key]: problem } } : undefined
+      },
+    },
     onSubmit: async ({ value }) => {
       if (lineKey && off) {
         const before = screen.policy
@@ -785,11 +794,23 @@ function PartDrawer({
 
         {which === "exchange" ? (
           <>
-            <DaysField
-              legend="¿Hasta cuándo puede cambiarlo ella?"
-              value={values.exchangeDays}
-              onChange={(d) => set("exchangeDays", d)}
-            />
+            <form.AppField
+              name="exchangeDays"
+              validators={{ onChange: ({ value }) => daysProblem(value) }}
+            >
+              {(field) => (
+                <field.Group legend="¿Hasta cuándo puede cambiarlo ella?">
+                  {(control) => (
+                    <DaysChoice
+                      legend="¿Hasta cuándo puede cambiarlo ella?"
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      control={control}
+                    />
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
             <Choices
               legend="¿Cuánto le cuesta a ella cada cambio?"
               value={values.exchangeCost}
@@ -874,11 +895,23 @@ function PartDrawer({
 
         {which === "return" ? (
           <>
-            <DaysField
-              legend="¿Hasta cuándo puede devolverlo ella?"
-              value={values.returnDays}
-              onChange={(d) => set("returnDays", d)}
-            />
+            <form.AppField
+              name="returnDays"
+              validators={{ onChange: ({ value }) => daysProblem(value) }}
+            >
+              {(field) => (
+                <field.Group legend="¿Hasta cuándo puede devolverlo ella?">
+                  {(control) => (
+                    <DaysChoice
+                      legend="¿Hasta cuándo puede devolverlo ella?"
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      control={control}
+                    />
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
             <Choices
               legend="¿Cómo recupera lo que pagó?"
               value={values.returnMoney}
@@ -1151,29 +1184,44 @@ function Choices<T extends string>({
   onChange: (value: T) => void
   options: readonly { value: T; label: string; description?: string }[]
 }) {
-  const id = useId()
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 text-sm font-medium">{legend}</legend>
       {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
-      <RadioGroup value={value} onValueChange={(next) => onChange(next as T)} className="gap-1">
-        {options.map((option) => (
-          <label
-            key={option.value}
-            htmlFor={`${id}-${option.value}`}
-            className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted/60"
-          >
-            <RadioGroupItem id={`${id}-${option.value}`} value={option.value} className="mt-0.5" />
-            <span className="flex flex-col text-sm">
-              {option.label}
-              {option.description ? (
-                <span className="text-xs text-muted-foreground">{option.description}</span>
-              ) : null}
-            </span>
-          </label>
-        ))}
-      </RadioGroup>
+      <ChoiceList value={value} onChange={onChange} options={options} />
     </fieldset>
+  )
+}
+
+/** Las opciones de `Choices` sin su leyenda (la pone un `field.Group`, que también dice el error). */
+function ChoiceList<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T
+  onChange: (value: T) => void
+  options: readonly { value: T; label: string; description?: string }[]
+}) {
+  const id = useId()
+  return (
+    <RadioGroup value={value} onValueChange={(next) => onChange(next as T)} className="gap-1">
+      {options.map((option) => (
+        <label
+          key={option.value}
+          htmlFor={`${id}-${option.value}`}
+          className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted/60"
+        >
+          <RadioGroupItem id={`${id}-${option.value}`} value={option.value} className="mt-0.5" />
+          <span className="flex flex-col text-sm">
+            {option.label}
+            {option.description ? (
+              <span className="text-xs text-muted-foreground">{option.description}</span>
+            ) : null}
+          </span>
+        </label>
+      ))}
+    </RadioGroup>
   )
 }
 
@@ -1216,27 +1264,36 @@ function CheckRow({
   )
 }
 
-/** 3, 7, 15 o 30 días, u «Otro» con su número. */
-function DaysField({
+/** Lo que se dice cuando los días no valen: el rango es el del servidor (`days` de `return-policy.ts`). */
+const DAYS_PROBLEM = "Escribe los días con un número entero de 1 a 365."
+
+/** Los días valen si son un entero de 1 a 365; si no, se dice en su campo (nunca se guarda otro número). */
+const daysProblem = (days: number): string | undefined =>
+  Number.isInteger(days) && days >= 1 && days <= 365 ? undefined : DAYS_PROBLEM
+
+/**
+ * 3, 7, 15 o 30 días, u «Otro» con su número. Va dentro de un `field.Group` (que pone la leyenda y
+ * dice el error). Lo escrito que no vale (0, 999, vacío, un decimal) llega al formulario tal cual
+ * (vacío y texto, como 0) para que el campo lo diga: antes se ignoraba y quedaba guardado el plazo anterior.
+ */
+function DaysChoice({
   legend,
   value,
   onChange,
+  control,
 }: {
   legend: string
   value: number
   onChange: (days: number) => void
+  control: FieldControl
 }) {
   const preset = (DAY_PRESETS as readonly number[]).includes(value)
   const [other, setOther] = useState(!preset)
   const [text, setText] = useState(preset ? "" : String(value))
-  const inputId = useId()
   return (
-    <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium" id={`${inputId}-l`}>
-        {legend}
-      </span>
+    <>
       <RadioChips
-        aria-labelledby={`${inputId}-l`}
+        aria-label={legend}
         value={other ? "other" : String(value)}
         options={[
           ...DAY_PRESETS.map((d) => ({ value: String(d), label: `${d} días` })),
@@ -1255,21 +1312,23 @@ function DaysField({
       {other ? (
         <div className="flex items-center gap-2">
           <Input
-            id={inputId}
+            id={control.id}
             inputMode="numeric"
             aria-label="Cuántos días"
+            aria-invalid={control.props["aria-invalid"]}
+            aria-describedby={control.describedBy}
             className="w-24"
             value={text}
             onChange={(e) => {
               setText(e.target.value)
               const n = Number(e.target.value)
-              if (Number.isInteger(n) && n >= 1 && n <= 365) onChange(n)
+              onChange(e.target.value.trim() === "" || Number.isNaN(n) ? 0 : n)
             }}
           />
           <span className="text-sm">días</span>
         </div>
       ) : null}
-    </div>
+    </>
   )
 }
 
@@ -1568,7 +1627,7 @@ function ruleOf(
  * con esta regla cambiada, agregada o quitada («Quitar la regla», con «Deshacer»). Una regla de antes
  * (un grupo) solo cambia su regla, no a quién se aplica.
  */
-function RuleDrawer({
+export function RuleDrawer({
   screen,
   index,
   onClose,
@@ -1595,6 +1654,19 @@ function RuleDrawer({
       kind: existing?.kind ?? "none",
       days: existing?.days ?? 15,
     } as RuleDraft,
+    // Lo que falta se dice en su campo (antes «Guardar» se apagaba sin decir por qué).
+    validators: {
+      onSubmit: ({ value }) => {
+        const fields: Record<string, string> = {}
+        if (value.target === "category" && !value.category) fields.category = "Elige una categoría."
+        if (value.target === "product" && !value.productId) fields.productId = "Elige el producto."
+        if (value.kind === "days") {
+          const problem = daysProblem(value.days)
+          if (problem) fields.days = problem
+        }
+        return Object.keys(fields).length > 0 ? { fields } : undefined
+      },
+    },
     onSubmit: async ({ value }) => {
       const product = catalog.data?.products.find((p) => p.id === value.productId)
       const rule = ruleOf(value, existing, product?.name ?? existing?.productName ?? null)
@@ -1691,7 +1763,7 @@ function RuleDrawer({
       description="Si le llega fallado, vale la garantía, no estas reglas."
       onClose={onClose}
       submitLabel="Guardar"
-      submitDisabled={!chosen || taken >= 0 || removing}
+      submitDisabled={removing}
       secondaryAction={
         existing
           ? {
@@ -1721,17 +1793,23 @@ function RuleDrawer({
         )}
         {values.target === "category" ? (
           screen.categories.length ? (
-            <Choices
-              legend="Categoría"
-              description="Las que ya pusiste en tus productos."
-              value={values.category}
-              onChange={(v) => set("category", v)}
-              options={screen.categories.map((c) => ({
-                value: c.name,
-                label: c.name,
-                description: `${c.products} ${c.products === 1 ? "producto" : "productos"}`,
-              }))}
-            />
+            <form.AppField name="category">
+              {(field) => (
+                <field.Group legend="Categoría" description="Las que ya pusiste en tus productos.">
+                  {() => (
+                    <ChoiceList
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      options={screen.categories.map((c) => ({
+                        value: c.name,
+                        label: c.name,
+                        description: `${c.products} ${c.products === 1 ? "producto" : "productos"}`,
+                      }))}
+                    />
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
           ) : (
             <p className="text-sm text-muted-foreground">
               Tus productos todavía no tienen categoría. Ponla en su ficha, o elige un producto.
@@ -1774,7 +1852,20 @@ function RuleDrawer({
           options={RULE_KIND_OPTIONS}
         />
         {values.kind === "days" ? (
-          <DaysField legend="¿Cuál plazo?" value={values.days} onChange={(d) => set("days", d)} />
+          <form.AppField name="days" validators={{ onChange: ({ value }) => daysProblem(value) }}>
+            {(field) => (
+              <field.Group legend="¿Cuál plazo?">
+                {(control) => (
+                  <DaysChoice
+                    legend="¿Cuál plazo?"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    control={control}
+                  />
+                )}
+              </field.Group>
+            )}
+          </form.AppField>
         ) : null}
       </FieldGroup>
     </FormDrawer>

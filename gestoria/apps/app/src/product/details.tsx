@@ -12,7 +12,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
   toast,
 } from "@shared/ui"
 import {
@@ -24,6 +23,7 @@ import {
   useFormSubmitError,
   useFormSurface,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, MessageCircleQuestion, Plus, Settings2, Trash2 } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
@@ -602,8 +602,66 @@ function TemplateDrawer({
   )
 }
 
+/**
+ * La respuesta a una pregunta que Sofi no supo: un formulario por pregunta. Lo escrito queda en
+ * `drafts` de la ficha (no se pierde si otra pregunta se contesta y la lista se reordena) y el aviso
+ * de salir cuenta lo que falta guardar. Vacía no se envía y lo dice en su caja; el rechazo del
+ * servidor sale junto a ella.
+ */
+function AnswerBox({
+  q,
+  edit,
+  draft,
+  onDraft,
+  onSend,
+}: {
+  q: SheetQuestion
+  edit: boolean
+  draft: string | undefined
+  onDraft: (text: string) => void
+  onSend: (answer: string) => Promise<void>
+}) {
+  const form = useAppForm({
+    defaultValues: { answer: draft ?? q.answer ?? "" },
+    validators: {
+      onSubmit: z.object({ answer: z.string().trim().min(1, "Escribe tu respuesta.") }),
+    },
+    onSubmit: async ({ value }) => {
+      await onSend(value.answer.trim())
+    },
+  })
+  const submit = useFormSubmit(form)
+  const error = useFormSubmitError(form)
+  const sending = useStore(form.store, (state) => state.isSubmitting)
+  return (
+    <form noValidate className="flex flex-col gap-2" onSubmit={submit}>
+      <form.AppField name="answer" listeners={{ onChange: ({ value }) => onDraft(value) }}>
+        {(field) => (
+          <field.TextareaField
+            label={`Tu respuesta a «${q.question}»`}
+            hideLabel
+            rows={2}
+            maxLength={1000}
+            placeholder="Tu respuesta. Sofi la usará la próxima vez."
+          />
+        )}
+      </form.AppField>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end">
+        <Button type="submit" size="sm" disabled={sending}>
+          {edit ? "Guardar en la ficha" : "Proponer la respuesta"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 /** Lo que Sofi no supo y las preguntas respondidas de la ficha. */
-function Questions() {
+export function Questions() {
   const { sheet, store, edit } = useProductSheetContext()
   const queryClient = useQueryClient()
   const answers = store.permissions.includes("sales.handle")
@@ -629,40 +687,6 @@ function Questions() {
   const saved = sheet.questions.filter((q) => q.savedAt)
   // Una respuesta a medias no se pierde sin avisar: salir pregunta, como en «Te toca».
   const halfWritten = open.filter((q) => (drafts[q.id] ?? "").trim())
-
-  const answerBox = (q: SheetQuestion) => {
-    const text = drafts[q.id] ?? q.answer ?? ""
-    return (
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!text.trim()) return
-          act.mutate({
-            path: `/questions/${q.id}/answer`,
-            body: { answer: text.trim(), save: true },
-            message: edit
-              ? "Guardado en la ficha: Sofi ya lo sabe"
-              : "Propuesta enviada: la guarda el Dueño",
-          })
-        }}
-      >
-        <Textarea
-          aria-label={`Tu respuesta a «${q.question}»`}
-          rows={2}
-          maxLength={1000}
-          placeholder="Tu respuesta. Sofi la usará la próxima vez."
-          value={text}
-          onChange={(e) => setDrafts({ ...drafts, [q.id]: e.target.value })}
-        />
-        <div className="flex justify-end">
-          <Button type="submit" size="sm" disabled={!text.trim() || act.isPending}>
-            {edit ? "Guardar en la ficha" : "Proponer la respuesta"}
-          </Button>
-        </div>
-      </form>
-    )
-  }
 
   return (
     <>
@@ -696,7 +720,27 @@ function Questions() {
                     </span>
                   </span>
                 </span>
-                {answers || edit ? answerBox(q) : null}
+                {answers || edit ? (
+                  <AnswerBox
+                    q={q}
+                    edit={edit}
+                    draft={drafts[q.id]}
+                    onDraft={(text) => setDrafts((all) => ({ ...all, [q.id]: text }))}
+                    onSend={async (answer) => {
+                      // La respuesta se guarda en la ficha que Sofi usa con clientas: solo con el sí de quien la envía.
+                      const result = await api<{ product: Sheet }>(
+                        `/api/stores/${store.id}/questions/${q.id}/answer`,
+                        { method: "POST", body: { answer, save: true } },
+                      )
+                      done(
+                        result.product,
+                        edit
+                          ? "Guardado en la ficha: Sofi ya lo sabe"
+                          : "Propuesta enviada: la guarda el Dueño",
+                      )
+                    }}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>

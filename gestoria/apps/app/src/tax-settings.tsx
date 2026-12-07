@@ -1,15 +1,20 @@
-import { Badge, Button, Input } from "@shared/ui"
+import { Badge, Button } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
 import {
+  addSubmitErrors,
+  clearSubmitErrors,
   ErrorState,
   LoadingState,
+  SUBMIT_ERROR_WORDS,
+  submitErrorOf,
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { type FormEvent, type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { IntegrationsCrumb } from "./integrations-crumb"
 import { api } from "./lib/api"
@@ -182,10 +187,325 @@ function TrialForm({
   )
 }
 
+/** Lo más que pesa el certificado que se manda (el servidor guarda hasta 200 000 en base64). */
+const CERTIFICATE_MAX_BYTES = 150_000
+
+const credentialsShape = z.object({
+  pfx: z.custom<File | null>().superRefine((file, ctx) => {
+    if (!(file instanceof File) || file.size === 0)
+      ctx.addIssue({ code: "custom", message: "Elige un certificado .pfx de hasta 150 kB." })
+    else if (file.size > CERTIFICATE_MAX_BYTES)
+      ctx.addIssue({
+        code: "custom",
+        message: "El certificado pesa más de 150 kB. Elige un .pfx de hasta 150 kB.",
+      })
+  }),
+  certificatePassword: z.string().max(200, "La contraseña del certificado es demasiado larga."),
+  solUser: z
+    .string()
+    .trim()
+    .min(1, "Escribe el usuario secundario.")
+    .max(50, "El usuario secundario tiene hasta 50 caracteres."),
+  solPassword: z.string().min(1, "Escribe la clave.").max(200, "La clave es demasiado larga."),
+  ubigeo: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{6}$/, "Escribe los seis dígitos del distrito de tu domicilio fiscal."),
+})
+
+interface CredentialsBody {
+  pfx: string
+  certificatePassword: string
+  solUser: string
+  solPassword: string
+  ubigeo: string
+}
+
+/**
+ * «Tus claves de SUNAT». El certificado (en base64) y las claves viven solo en el formulario y
+ * viajan solo en el cuerpo del PUT: nunca en la dirección, en el almacenamiento del navegador ni
+ * en un borrador. Al guardar bien se vacían.
+ */
+function CredentialsForm({
+  solUser,
+  ubigeo,
+  available,
+  onSave,
+}: {
+  solUser: string | null
+  /** El ubigeo que ya se escribió en la prueba (valor inicial). */
+  ubigeo: string
+  available: boolean
+  onSave: (body: CredentialsBody) => Promise<void>
+}) {
+  const [initialUbigeo] = useState(ubigeo)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const form = useAppForm({
+    defaultValues: {
+      pfx: null as File | null,
+      certificatePassword: "",
+      solUser: solUser ?? "",
+      solPassword: "",
+      ubigeo: initialUbigeo,
+    },
+    validators: { onSubmit: credentialsShape },
+    onSubmit: async ({ value }) => {
+      const file = value.pfx as File
+      const body = {
+        pfx: await encodeCertificate(file),
+        certificatePassword: value.certificatePassword,
+        solUser: value.solUser.trim(),
+        solPassword: value.solPassword,
+        ubigeo: value.ubigeo.trim(),
+      }
+      await onSave(body)
+      // Guardado: nada de lo secreto se queda en la pantalla.
+      form.reset({
+        pfx: null,
+        certificatePassword: "",
+        solUser: body.solUser,
+        solPassword: "",
+        ubigeo: body.ubigeo,
+      })
+      if (fileInput.current) fileInput.current.value = ""
+    },
+  })
+  const submit = useFormSubmit(form)
+  const error = useFormSubmitError(form)
+  const sending = useStore(form.store, (state) => state.isSubmitting)
+  const chosen = useStore(form.store, (state) => state.values.pfx)
+  return (
+    <form noValidate onSubmit={submit} className="grid gap-4 rounded-xl border bg-card p-4">
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold">Tus claves de SUNAT</h2>
+          <Badge variant="outline">{solUser ? "Guardadas" : "Falta"}</Badge>
+        </div>
+      </div>
+      <fieldset disabled={sending || !available} className="grid gap-3 sm:grid-cols-2">
+        <form.AppField name="pfx">
+          {(field) => (
+            <field.Control label="Elegir el certificado" hideLabel className="sm:col-span-2">
+              {(control) => (
+                <div className="relative grid min-h-20 place-content-center rounded-xl border border-dashed bg-muted/30 p-3 text-center text-sm focus-within:ring-2 focus-within:ring-ring">
+                  <strong>{chosen?.name || "Elegir el certificado"}</strong>
+                  <span className="text-muted-foreground">.pfx o .p12</span>
+                  <input
+                    ref={fileInput}
+                    id={control.id}
+                    name="pfx"
+                    type="file"
+                    accept=".pfx,.p12"
+                    aria-invalid={control.invalid || undefined}
+                    aria-describedby={control.describedBy}
+                    className="absolute inset-0 w-full cursor-pointer opacity-0"
+                    onBlur={control.onBlur}
+                    onChange={(event) => field.handleChange(event.currentTarget.files?.[0] ?? null)}
+                  />
+                </div>
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <div className={`gap-3 sm:col-span-2 sm:grid-cols-2 ${chosen ? "grid" : "hidden md:grid"}`}>
+          <form.AppField name="certificatePassword">
+            {(field) => (
+              <field.TextField
+                label="Contraseña del certificado"
+                type="password"
+                autoComplete="off"
+                className="sm:col-span-2"
+                inputClassName="rounded-lg"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="solUser">
+            {(field) => (
+              <field.TextField label="Usuario secundario" maxLength={50} inputClassName="rounded-lg" />
+            )}
+          </form.AppField>
+          <form.AppField name="solPassword">
+            {(field) => (
+              <field.TextField
+                label="Clave"
+                type="password"
+                autoComplete="off"
+                inputClassName="rounded-lg"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="ubigeo">
+            {(field) => (
+              <field.TextField
+                label="Ubigeo fiscal"
+                description="Emitay pide los seis dígitos del distrito de tu domicilio fiscal."
+                inputMode="numeric"
+                className="sm:col-span-2"
+                inputClassName="rounded-lg"
+              />
+            )}
+          </form.AppField>
+        </div>
+        <p className="text-xs text-muted-foreground sm:col-span-2">
+          No es tu Clave SOL de siempre: SUNAT pide un usuario secundario. El certificado y las
+          claves no se guardan en gestorIA: pasan directo al servicio que firma.
+        </p>
+        {error ? (
+          <p role="alert" className="text-sm text-destructive sm:col-span-2">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">
+          <a
+            className="text-sm font-medium text-primary hover:underline"
+            href="https://cpe.sunat.gob.pe/certificado-digital"
+            target="_blank"
+            rel="noreferrer"
+          >
+            ¿No tienes certificado?
+          </a>
+          <Button type="submit" className="min-h-11 grow rounded-lg sm:grow-0">
+            {sending ? "Revisando…" : "Guardar y revisar"}
+          </Button>
+        </div>
+      </fieldset>
+      {!available ? (
+        <p className="text-sm text-muted-foreground">
+          La emisión electrónica todavía no está disponible.
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+type Autosaved = Record<SeriesField, string> & { issueAutomatically: boolean }
+
+const autosavedOf = (state: Settings): Autosaved => ({
+  receiptSeries: state.receiptSeries,
+  invoiceSeries: state.invoiceSeries,
+  creditReceiptSeries: state.creditReceiptSeries,
+  creditInvoiceSeries: state.creditInvoiceSeries,
+  issueAutomatically: state.issueAutomatically,
+})
+
+/**
+ * «Numeración» y «Cuándo sale»: no tienen «Guardar». Cada serie se guarda al salir del campo y el
+ * modo al tocarlo, una a una y en el orden en que se tocaron (una cola: dos PATCH nunca corren a
+ * la vez). Lo que el servidor rechaza se dice en el campo y no se da por guardado.
+ */
+function AutosavedSettings({
+  state,
+  save,
+}: {
+  state: Settings
+  /** Manda el cambio y vuelve a leer lo guardado; lanza si el servidor lo rechaza. */
+  save: (patch: Partial<Autosaved>) => Promise<void>
+}) {
+  const saved = useRef<Autosaved>(autosavedOf(state))
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  useEffect(() => {
+    saved.current = autosavedOf(state)
+  }, [state])
+  const form = useAppForm({ defaultValues: autosavedOf(state) })
+
+  function change(name: keyof Autosaved, raw: string | boolean) {
+    const value = typeof raw === "string" ? raw.trim().toUpperCase() : raw
+    const run = async () => {
+      if (value === saved.current[name]) {
+        // Sin cambio de fondo: solo queda escrito como se guardaría («b002 » → «B002»).
+        if (typeof value === "string") form.setFieldValue(name as SeriesField, value)
+        return
+      }
+      try {
+        await save({ [name]: value })
+        saved.current = { ...saved.current, [name]: value }
+        form.setFieldValue(name, value as never)
+        clearSubmitErrors(form, (field) => field === name)
+      } catch (error) {
+        const { form: general, fields } = submitErrorOf(error)
+        // Un modo que no se pudo guardar vuelve a lo guardado; una serie queda escrita para corregirla.
+        if (name === "issueAutomatically") form.setFieldValue(name, saved.current[name])
+        addSubmitErrors(form, {
+          [name]: fields[name] ?? general ?? Object.values(fields)[0] ?? SUBMIT_ERROR_WORDS.invalid,
+        })
+      }
+    }
+    queue.current = queue.current.then(run, run)
+    return queue.current
+  }
+
+  return (
+    <>
+      <TaxSettingsSection title="Numeración">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {series.map(([name, label]) => (
+            <form.AppField
+              key={name}
+              name={name}
+              listeners={{ onBlur: ({ value }) => void change(name, value) }}
+            >
+              {(field) => (
+                <field.TextField
+                  label={label}
+                  maxLength={4}
+                  disabled={state.seriesLocked}
+                  inputClassName="rounded-lg"
+                />
+              )}
+            </form.AppField>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Cada serie tiene 4 caracteres: las de boletas y sus notas empiezan con B; las de
+          facturas y sus notas, con F. Emitay asigna el correlativo (hasta 8 dígitos). Si ya
+          emites en otro sistema, usa series distintas para que los números no se crucen.
+        </p>
+      </TaxSettingsSection>
+      <TaxSettingsSection title="Cuándo sale">
+        <form.AppField name="issueAutomatically">
+          {(field) => (
+            <field.Group legend={<span className="sr-only">Cuándo sale</span>}>
+              {() => (
+                <div className="grid gap-3">
+                  {(
+                    [
+                      [true, "Sola, cuando el pedido queda pagado"],
+                      [false, "Cuando yo la emita"],
+                    ] as const
+                  ).map(([automatic, label]) => (
+                    <label
+                      key={label}
+                      className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold ${field.state.value === automatic ? "border-primary bg-primary/5" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        className="accent-primary"
+                        name="issueWhen"
+                        checked={field.state.value === automatic}
+                        onChange={() => {
+                          field.handleChange(automatic)
+                          void change("issueAutomatically", automatic)
+                        }}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </field.Group>
+          )}
+        </form.AppField>
+        <p className="text-xs text-muted-foreground">
+          Tus precios ya incluyen el IGV; el comprobante lo separa solo.
+        </p>
+      </TaxSettingsSection>
+    </>
+  )
+}
+
 export function TaxSettingsPage() {
   const { store } = useStoreContext()
   const base = `/api/stores/${store.id}`
-  const [certificate, setCertificate] = useState("")
   const [trialOpen, setTrialOpen] = useState(false)
   const [trialCode, setTrialCode] = useState("")
   const [trialId, setTrialId] = useState(() => crypto.randomUUID())
@@ -198,31 +518,20 @@ export function TaxSettingsPage() {
     queryKey: ["tax-store-details", store.id],
     queryFn: async () => (await api<{ details: StoreProfile }>(`${base}/details`)).details,
   })
-  const settings = useMutation({
-    mutationFn: (input: Partial<Settings>) =>
-      api(`${base}/settings/tax`, { method: "PATCH", body: input }),
-    onSuccess: () => query.refetch(),
-  })
+  /** Guarda un cambio de «Numeración» o «Cuándo sale» y lee lo guardado; lanza si lo rechazan. */
+  async function saveSettings(patch: Partial<Autosaved>) {
+    await api(`${base}/settings/tax`, { method: "PATCH", body: patch })
+    await query.refetch()
+  }
   const documentChoice = useMutation({
     mutationFn: (issuesInvoices: boolean) =>
       api(`${base}/details`, { method: "PATCH", body: { issuesInvoices } }),
     onSuccess: () => details.refetch(),
   })
-  const credentials = useMutation({
-    mutationFn: async (form: HTMLFormElement) => {
-      const data = new FormData(form)
-      const file = data.get("pfx")
-      if (!(file instanceof File) || !file.size || file.size > 150_000)
-        throw new Error("Elige un certificado .pfx de hasta 150 kB.")
-      await api(`${base}/settings/tax/credentials`, {
-        method: "PUT",
-        body: { ...Object.fromEntries(data), pfx: await encodeCertificate(file) },
-      })
-      form.reset()
-      setCertificate("")
-    },
-    onSuccess: () => query.refetch(),
-  })
+  async function saveCredentials(body: CredentialsBody) {
+    await api(`${base}/settings/tax/credentials`, { method: "PUT", body })
+    await query.refetch()
+  }
   const trial = useMutation({
     // `requestId` es la clave de idempotencia: cambia solo al salir bien, nunca al fallar.
     mutationFn: (ubigeo: string) =>
@@ -253,18 +562,9 @@ export function TaxSettingsPage() {
       await query.refetch()
     },
   })
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    credentials.mutate(event.currentTarget)
-  }
   const state = query.data
   const tax = details.data?.tax
-  const problem =
-    credentials.error ??
-    settings.error ??
-    documentChoice.error ??
-    trialPdf.error ??
-    disconnect.error
+  const problem = documentChoice.error ?? trialPdf.error ?? disconnect.error
   const canInvoice = Boolean(tax && !tax.invoiceBlock)
   return (
     <>
@@ -304,101 +604,12 @@ export function TaxSettingsPage() {
               </p>
               <p className="text-xs text-muted-foreground">Viene de Datos de la tienda.</p>
             </section>
-            <form onSubmit={submit} className="grid gap-4 rounded-xl border bg-card p-4">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-semibold">Tus claves de SUNAT</h2>
-                  <Badge variant="outline">{state.solUser ? "Guardadas" : "Falta"}</Badge>
-                </div>
-              </div>
-              <fieldset
-                disabled={credentials.isPending || !state.available}
-                className="grid gap-3 sm:grid-cols-2"
-              >
-                <label className="relative grid min-h-20 place-content-center rounded-xl border border-dashed bg-muted/30 p-3 text-center text-sm focus-within:ring-2 focus-within:ring-ring sm:col-span-2">
-                  <strong>{certificate || "Elegir el certificado"}</strong>
-                  <span className="text-muted-foreground">.pfx o .p12</span>
-                  <input
-                    name="pfx"
-                    type="file"
-                    accept=".pfx,.p12"
-                    required
-                    aria-label="Elegir el certificado"
-                    className="absolute inset-0 w-full cursor-pointer opacity-0"
-                    onChange={(event) => setCertificate(event.currentTarget.files?.[0]?.name ?? "")}
-                  />
-                </label>
-                <div
-                  className={`gap-3 sm:col-span-2 sm:grid-cols-2 ${certificate ? "grid" : "hidden md:grid"}`}
-                >
-                  <label className="grid gap-1 text-sm sm:col-span-2">
-                    Contraseña del certificado{" "}
-                    <Input
-                      className="rounded-lg"
-                      name="certificatePassword"
-                      type="password"
-                      autoComplete="off"
-                    />
-                  </label>
-                  <label className="grid gap-1 text-sm">
-                    Usuario secundario{" "}
-                    <Input
-                      className="rounded-lg"
-                      name="solUser"
-                      defaultValue={state.solUser ?? ""}
-                      maxLength={50}
-                      required
-                    />
-                  </label>
-                  <label className="grid gap-1 text-sm">
-                    Clave{" "}
-                    <Input
-                      className="rounded-lg"
-                      name="solPassword"
-                      type="password"
-                      autoComplete="off"
-                      required
-                    />
-                  </label>
-                  <label className="grid gap-1 text-sm sm:col-span-2">
-                    Ubigeo fiscal{" "}
-                    <Input
-                      className="rounded-lg"
-                      name="ubigeo"
-                      defaultValue={trialCode}
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      required
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      Emitay pide los seis dígitos del distrito de tu domicilio fiscal.
-                    </span>
-                  </label>
-                </div>
-                <p className="text-xs text-muted-foreground sm:col-span-2">
-                  No es tu Clave SOL de siempre: SUNAT pide un usuario secundario. El certificado y
-                  las claves no se guardan en gestorIA: pasan directo al servicio que firma.
-                </p>
-                <div className="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">
-                  <a
-                    className="text-sm font-medium text-primary hover:underline"
-                    href="https://cpe.sunat.gob.pe/certificado-digital"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    ¿No tienes certificado?
-                  </a>
-                  <Button type="submit" className="min-h-11 grow rounded-lg sm:grow-0">
-                    {credentials.isPending ? "Revisando…" : "Guardar y revisar"}
-                  </Button>
-                </div>
-              </fieldset>
-              {!state.available ? (
-                <p className="text-sm text-muted-foreground">
-                  La emisión electrónica todavía no está disponible.
-                </p>
-              ) : null}
-            </form>
+            <CredentialsForm
+              solUser={state.solUser}
+              ubigeo={trialCode}
+              available={state.available}
+              onSave={saveCredentials}
+            />
             <section className="grid gap-3 rounded-xl border bg-card p-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold">Prueba</h2>
@@ -491,58 +702,7 @@ export function TaxSettingsPage() {
                 ve «¿Necesitas factura?».
               </p>
             </TaxSettingsSection>
-            <TaxSettingsSection title="Numeración">
-              <div className="grid gap-3 sm:grid-cols-2">
-                {series.map(([name, label]) => (
-                  <label key={name} className="grid gap-1 text-sm">
-                    {label}
-                    <Input
-                      className="rounded-lg"
-                      key={state[name]}
-                      defaultValue={state[name]}
-                      maxLength={4}
-                      disabled={settings.isPending || state.seriesLocked}
-                      onBlur={(event) => {
-                        const value = event.currentTarget.value.trim().toUpperCase()
-                        if (value !== state[name]) settings.mutate({ [name]: value })
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Cada serie tiene 4 caracteres: las de boletas y sus notas empiezan con B; las de
-                facturas y sus notas, con F. Emitay asigna el correlativo (hasta 8 dígitos). Si ya
-                emites en otro sistema, usa series distintas para que los números no se crucen.
-              </p>
-            </TaxSettingsSection>
-            <TaxSettingsSection title="Cuándo sale">
-              <fieldset className="grid gap-3" disabled={settings.isPending}>
-                {(
-                  [
-                    [true, "Sola, cuando el pedido queda pagado"],
-                    [false, "Cuando yo la emita"],
-                  ] as const
-                ).map(([automatic, label]) => (
-                  <label
-                    key={label}
-                    className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold ${state.issueAutomatically === automatic ? "border-primary bg-primary/5" : ""}`}
-                  >
-                    <input
-                      type="radio"
-                      className="accent-primary"
-                      name="issueWhen"
-                      checked={state.issueAutomatically === automatic}
-                      onChange={() => settings.mutate({ issueAutomatically: automatic })}
-                    />
-                    {label}
-                  </label>
-                ))}
-              </fieldset>
-              <p className="text-xs text-muted-foreground">
-                Tus precios ya incluyen el IGV; el comprobante lo separa solo.
-              </p>
-            </TaxSettingsSection>
+            <AutosavedSettings state={state} save={saveSettings} />
           </div>
           {problem ? (
             <p role="alert" className="text-sm text-destructive md:col-span-2">

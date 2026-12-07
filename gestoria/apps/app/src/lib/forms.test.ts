@@ -43,13 +43,6 @@ const NOT_FORMS: Record<string, string> = {
  * migrar un archivo se quita de aquí (la prueba también falla si queda uno que ya cumple).
  */
 const PENDING: Record<string, string> = {
-  "tax-settings.tsx":
-    "entrega «dinero y comprobantes» (A5 series que se guardan solas, A6 claves de SUNAT); la boleta de prueba (A7) ya es useAppForm",
-  "order/tax.tsx":
-    "entrega «dinero y comprobantes» (A8 emitir boleta o factura, A9 nota de crédito)",
-  "promotion-form.tsx": "entrega «dinero y comprobantes» (A12 promoción)",
-  "inventory.tsx": "entrega «dinero y comprobantes» (A13 movimiento de inventario)",
-  "product/details.tsx": "entrega «dinero y comprobantes» (B4 respuesta a «Lo que Sofi no supo»)",
   "inbox.tsx": "entrega «mensajes y Meta» (C1 responder a la clienta)",
   "create-store.tsx": "entrega «mensajes y Meta» (C6 «Crea tu tienda»)",
   "promotion-meta.tsx": "entrega «mensajes y Meta» (C8 publicar en redes, C9 anuncio)",
@@ -66,9 +59,7 @@ const PENDING: Record<string, string> = {
  * Pendientes que esta prueba no puede ver por su forma (no tienen `<form>` ni controles sueltos que
  * delaten el problema): se anotan a mano y se quitan al migrar.
  */
-const PENDING_BY_HAND: Record<string, string> = {
-  "return-policy.tsx": "entrega «dinero y comprobantes» (A10 «Productos con otra regla»)",
-}
+const PENDING_BY_HAND: Record<string, string> = {}
 
 const REMEDY =
   "Usa `useAppForm` de @shared/ui-patterns (con `useFormSurface` o `useFormSubmit`; el rechazo del servidor, con `submitForm`) y dilo en el campo. Si de verdad no guarda nada, anótalo en NOT_FORMS de esta prueba con su motivo."
