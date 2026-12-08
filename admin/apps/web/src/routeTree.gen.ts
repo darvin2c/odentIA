@@ -18,6 +18,7 @@ import { Route as AppClientsRouteImport } from './routes/_app/clients'
 import { Route as AppCommissionsRouteImport } from './routes/_app/commissions'
 import { Route as AppComplaintsRouteImport } from './routes/_app/complaints'
 import { Route as AppDemosRouteImport } from './routes/_app/demos'
+import { Route as AppEarningsRouteImport } from './routes/_app/earnings'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppKairosRouteImport } from './routes/_app/kairos'
 import { Route as AppOrganizationsRouteImport } from './routes/_app/organizations'
@@ -27,6 +28,7 @@ import { Route as AppSupportRouteImport } from './routes/_app/support'
 import { Route as AppTeamRouteImport } from './routes/_app/team'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppWaitlistRouteImport } from './routes/_app/waitlist'
+import { Route as PartnerCodeRouteImport } from './routes/partner.$code'
 import { Route as AppAccountsAccountIdRouteImport } from './routes/_app/accounts.$accountId'
 import { Route as AppClientsClientIdRouteImport } from './routes/_app/clients_.$clientId'
 import { Route as AppOrganizationsOrganizationIdRouteImport } from './routes/_app/organizations_.$organizationId'
@@ -75,6 +77,11 @@ const AppDemosRoute = AppDemosRouteImport.update({
   path: '/demos',
   getParentRoute: () => AppRoute,
 } as any)
+const AppEarningsRoute = AppEarningsRouteImport.update({
+  id: '/earnings',
+  path: '/earnings',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
@@ -120,6 +127,11 @@ const AppWaitlistRoute = AppWaitlistRouteImport.update({
   path: '/waitlist',
   getParentRoute: () => AppRoute,
 } as any)
+const PartnerCodeRoute = PartnerCodeRouteImport.update({
+  id: '/partner/$code',
+  path: '/partner/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAccountsAccountIdRoute = AppAccountsAccountIdRouteImport.update({
   id: '/accounts/$accountId',
   path: '/accounts/$accountId',
@@ -146,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/commissions': typeof AppCommissionsRoute
   '/complaints': typeof AppComplaintsRoute
   '/demos': typeof AppDemosRoute
+  '/earnings': typeof AppEarningsRoute
   '/inbox': typeof AppInboxRoute
   '/kairos': typeof AppKairosRoute
   '/organizations': typeof AppOrganizationsRoute
@@ -155,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AppTeamRoute
   '/users': typeof AppUsersRoute
   '/waitlist': typeof AppWaitlistRoute
+  '/partner/$code': typeof PartnerCodeRoute
   '/accounts/$accountId': typeof AppAccountsAccountIdRoute
   '/clients/$clientId': typeof AppClientsClientIdRoute
   '/organizations/$organizationId': typeof AppOrganizationsOrganizationIdRoute
@@ -167,6 +181,7 @@ export interface FileRoutesByTo {
   '/commissions': typeof AppCommissionsRoute
   '/complaints': typeof AppComplaintsRoute
   '/demos': typeof AppDemosRoute
+  '/earnings': typeof AppEarningsRoute
   '/inbox': typeof AppInboxRoute
   '/kairos': typeof AppKairosRoute
   '/organizations': typeof AppOrganizationsRoute
@@ -176,6 +191,7 @@ export interface FileRoutesByTo {
   '/team': typeof AppTeamRoute
   '/users': typeof AppUsersRoute
   '/waitlist': typeof AppWaitlistRoute
+  '/partner/$code': typeof PartnerCodeRoute
   '/': typeof AppIndexRoute
   '/accounts/$accountId': typeof AppAccountsAccountIdRoute
   '/clients/$clientId': typeof AppClientsClientIdRoute
@@ -191,6 +207,7 @@ export interface FileRoutesById {
   '/_app/commissions': typeof AppCommissionsRoute
   '/_app/complaints': typeof AppComplaintsRoute
   '/_app/demos': typeof AppDemosRoute
+  '/_app/earnings': typeof AppEarningsRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/kairos': typeof AppKairosRoute
   '/_app/organizations': typeof AppOrganizationsRoute
@@ -200,6 +217,7 @@ export interface FileRoutesById {
   '/_app/team': typeof AppTeamRoute
   '/_app/users': typeof AppUsersRoute
   '/_app/waitlist': typeof AppWaitlistRoute
+  '/partner/$code': typeof PartnerCodeRoute
   '/_app/': typeof AppIndexRoute
   '/_app/accounts/$accountId': typeof AppAccountsAccountIdRoute
   '/_app/clients_/$clientId': typeof AppClientsClientIdRoute
@@ -216,6 +234,7 @@ export interface FileRouteTypes {
     | '/commissions'
     | '/complaints'
     | '/demos'
+    | '/earnings'
     | '/inbox'
     | '/kairos'
     | '/organizations'
@@ -225,6 +244,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/users'
     | '/waitlist'
+    | '/partner/$code'
     | '/accounts/$accountId'
     | '/clients/$clientId'
     | '/organizations/$organizationId'
@@ -237,6 +257,7 @@ export interface FileRouteTypes {
     | '/commissions'
     | '/complaints'
     | '/demos'
+    | '/earnings'
     | '/inbox'
     | '/kairos'
     | '/organizations'
@@ -246,6 +267,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/users'
     | '/waitlist'
+    | '/partner/$code'
     | '/'
     | '/accounts/$accountId'
     | '/clients/$clientId'
@@ -260,6 +282,7 @@ export interface FileRouteTypes {
     | '/_app/commissions'
     | '/_app/complaints'
     | '/_app/demos'
+    | '/_app/earnings'
     | '/_app/inbox'
     | '/_app/kairos'
     | '/_app/organizations'
@@ -269,6 +292,7 @@ export interface FileRouteTypes {
     | '/_app/team'
     | '/_app/users'
     | '/_app/waitlist'
+    | '/partner/$code'
     | '/_app/'
     | '/_app/accounts/$accountId'
     | '/_app/clients_/$clientId'
@@ -279,6 +303,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
   SecurityRoute: typeof SecurityRoute
+  PartnerCodeRoute: typeof PartnerCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -346,6 +371,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDemosRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/earnings': {
+      id: '/_app/earnings'
+      path: '/earnings'
+      fullPath: '/earnings'
+      preLoaderRoute: typeof AppEarningsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/inbox': {
       id: '/_app/inbox'
       path: '/inbox'
@@ -409,6 +441,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWaitlistRouteImport
       parentRoute: typeof AppRoute
     }
+    '/partner/$code': {
+      id: '/partner/$code'
+      path: '/partner/$code'
+      fullPath: '/partner/$code'
+      preLoaderRoute: typeof PartnerCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/accounts/$accountId': {
       id: '/_app/accounts/$accountId'
       path: '/accounts/$accountId'
@@ -439,6 +478,7 @@ interface AppRouteChildren {
   AppCommissionsRoute: typeof AppCommissionsRoute
   AppComplaintsRoute: typeof AppComplaintsRoute
   AppDemosRoute: typeof AppDemosRoute
+  AppEarningsRoute: typeof AppEarningsRoute
   AppInboxRoute: typeof AppInboxRoute
   AppKairosRoute: typeof AppKairosRoute
   AppOrganizationsRoute: typeof AppOrganizationsRoute
@@ -460,6 +500,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCommissionsRoute: AppCommissionsRoute,
   AppComplaintsRoute: AppComplaintsRoute,
   AppDemosRoute: AppDemosRoute,
+  AppEarningsRoute: AppEarningsRoute,
   AppInboxRoute: AppInboxRoute,
   AppKairosRoute: AppKairosRoute,
   AppOrganizationsRoute: AppOrganizationsRoute,
@@ -481,6 +522,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
   SecurityRoute: SecurityRoute,
+  PartnerCodeRoute: PartnerCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -240,6 +240,9 @@ beforeAll(async () => {
   appDb = createAppDb(`postgres://dentalagent_app:dentalagent_app@${host}/dentalagent`)
   before = migrationsBefore(MIGRATION)
   await migrate(ownerDb, { migrationsFolder: before })
+  // El código de hoy escribe lo que trajo el plan de partners (0169): mientras se arman los
+  // datos de antes se pone con su misma migración, y se quita antes de desplegar la 0152.
+  await ownerDb.execute(sql.raw(readFileSync(join(FOLDER, "0169_plan_de_partners.sql"), "utf8").replaceAll("--> statement-breakpoint", "")))
 
   // Lo de la administración: un plan en soles, uno en dólares con Informa, su forma de pago y un vendedor.
   await ownerDb
@@ -302,7 +305,8 @@ beforeAll(async () => {
   await assignSaasSeller(ownerDb, FUNDADORES, ADMIN, sellerId)
   await ownerDb
     .update(saasSubscription)
-    .set({ discountBps: 5000, guaranteedUntil: new Date("2027-11-01T00:00:00Z") })
+    // Una venta de antes del plan de partners: cobra su 10 %.
+    .set({ discountBps: 5000, guaranteedUntil: new Date("2027-11-01T00:00:00Z"), sellerPlan: null })
     .where(eq(saasSubscription.organizationId, FUNDADORES))
   const fundCharge = await charge(FUNDADORES, "dolares", 10)
   const settledPayment = await pay(FUNDADORES, fundOwner, fundCharge.id, 2900)
@@ -371,6 +375,17 @@ beforeAll(async () => {
     values (null, 'No puedo entrar', ${randomUUID()}, ${penOwner}, 'acceso')`)
 
   moneyBefore = await everything()
+  await ownerDb.execute(sql.raw(`
+    DROP TABLE admin.saas_reward_achievement, admin.saas_reward_level, admin.saas_partner_plan;
+    ALTER TABLE admin.saas_seller DROP CONSTRAINT saas_seller_parent_fkey, DROP CONSTRAINT saas_seller_invite_code_uidx,
+      DROP CONSTRAINT saas_seller_parent_check, DROP COLUMN parent_seller_id, DROP COLUMN invite_code, DROP COLUMN pending_since;
+    ALTER TABLE admin.saas_seller_commission DROP CONSTRAINT saas_seller_commission_payment_tier_uidx,
+      DROP CONSTRAINT saas_seller_commission_tier_check, DROP COLUMN tier, DROP COLUMN first_payment,
+      ADD CONSTRAINT saas_seller_commission_payment_uidx UNIQUE (payment_id);
+    ALTER TABLE saas_subscription DROP COLUMN seller_plan;
+    ALTER TABLE admin.admin_audit DROP CONSTRAINT admin_audit_actor_role_check;
+    ALTER TABLE admin.admin_audit ADD CONSTRAINT admin_audit_actor_role_check CHECK (((actor_role IS NULL) OR (actor_role = ANY (ARRAY['admin'::text, 'support'::text, 'system'::text]))));
+  `))
   await migrate(ownerDb, { migrationsFolder: FOLDER })
 }, 300_000)
 

@@ -161,9 +161,10 @@ export function createAdminSupportRoute(deps: AdminSupportDeps) {
 
   /** La conversación de la revisión, solo con el permiso de la clínica y mientras dure; queda auditado. */
   app.get("/cases/:id/review/conversation", (c) =>
-    runService(c, 200, () =>
-      deps.ownerDb.transaction((tx) => readReviewConversation(tx as Db, teamOf(c), c.req.param("id"))),
-    ),
+    runService(c, 200, async () => {
+      const actor = teamOf(c)
+      return deps.ownerDb.transaction((tx) => readReviewConversation(tx as Db, actor, c.req.param("id")))
+    }),
   )
 
   /** Respuesta pública al cliente: mensaje, caso y auditoría en una transacción. */
@@ -195,31 +196,32 @@ export function createAdminSupportRoute(deps: AdminSupportDeps) {
     const parsed = manyInput.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return validationError(c, parsed.error.issues)
     const input = parsed.data
-    return runService(c, 201, () =>
-      deps.ownerDb.transaction((tx) =>
-        replyToSupportCasesMany(tx as Db, adminOf(c), {
+    return runService(c, 201, async () => {
+      const actor = adminOf(c)
+      return deps.ownerDb.transaction((tx) =>
+        replyToSupportCasesMany(tx as Db, actor, {
           caseIds: input.caseIds,
           body: input.body,
           confirmOrganizationIds: input.confirmOrganizationIds,
         }),
-      ),
-    )
+      )
+    })
   })
 
   app.post("/cases/:id/assign", async (c) => {
     const parsed = assignInput.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return validationError(c, parsed.error.issues)
-    return runService(c, 200, () =>
-      deps.ownerDb.transaction(async (tx) => {
-        const actor = staffOf(c)
-        // El partner toma el caso para sí o lo suelta; no reparte a otros.
-        if (actor.role === "partner" && parsed.data.staffUserId !== null && parsed.data.staffUserId !== actor.userId) {
-          throw new ServiceError("FORBIDDEN", 403, "Solo puedes tomar el caso tú o pasarlo a Soporte")
-        }
+    return runService(c, 200, async () => {
+      const actor = staffOf(c)
+      // El partner toma el caso para sí o lo suelta; no reparte a otros.
+      if (actor.role === "partner" && parsed.data.staffUserId !== null && parsed.data.staffUserId !== actor.userId) {
+        throw new ServiceError("FORBIDDEN", 403, "Solo puedes tomar el caso tú o pasarlo a Soporte")
+      }
+      return deps.ownerDb.transaction(async (tx) => {
         await assignSupportCase(tx as Db, actor, c.req.param("id"), parsed.data.staffUserId)
         return { ok: true }
-      }),
-    )
+      })
+    })
   })
 
   /**
@@ -287,20 +289,22 @@ export function createAdminSupportRoute(deps: AdminSupportDeps) {
 
   /** «Falta en la guía»: la marca del equipo en el caso (encender y apagar). */
   app.put("/cases/:id/guide-gap", (c) =>
-    runService(c, 200, () =>
-      deps.ownerDb.transaction(async (tx) => {
-        await markGuideGap(tx as Db, teamOf(c), c.req.param("id"))
+    runService(c, 200, async () => {
+      const actor = teamOf(c)
+      return deps.ownerDb.transaction(async (tx) => {
+        await markGuideGap(tx as Db, actor, c.req.param("id"))
         return { ok: true }
-      }),
-    ),
+      })
+    }),
   )
   app.delete("/cases/:id/guide-gap", (c) =>
-    runService(c, 200, () =>
-      deps.ownerDb.transaction(async (tx) => {
-        await unmarkGuideGap(tx as Db, teamOf(c), c.req.param("id"))
+    runService(c, 200, async () => {
+      const actor = teamOf(c)
+      return deps.ownerDb.transaction(async (tx) => {
+        await unmarkGuideGap(tx as Db, actor, c.req.param("id"))
         return { ok: true }
-      }),
-    ),
+      })
+    }),
   )
 
   app.post("/cases/:id/attachments", async (c) => {

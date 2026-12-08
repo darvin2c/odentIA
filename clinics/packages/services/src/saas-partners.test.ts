@@ -7,8 +7,9 @@
 import { randomUUID } from "node:crypto"
 import { member, user } from "@clinics/db/schema/auth"
 import { saasRewardAchievement, saasRewardLevel, saasSeller, saasSellerCommission, saasSubscription } from "@clinics/db/schema/saas-billing"
-import { asc, eq } from "drizzle-orm"
+import { asc, eq, sql } from "drizzle-orm"
 import { beforeEach, expect, it } from "vitest"
+import { getSupportCaseForStaff, listSupportCasesForStaff } from "./admin-support.js"
 import {
   createSaasCharge,
   createSaasPlan,
@@ -205,3 +206,27 @@ it("un partner no queda debajo de su propia gente", async () => {
   ).rejects.toMatchObject({ fields: { parentSellerId: expect.any(String) } })
 })
 
+
+it("en soporte el partner ve solo los casos de sus clientes, nunca los de cobro", async () => {
+  const mine = "partner-08a"
+  const other = "partner-08b"
+  await insertOrg(ownerDb, mine, mine)
+  await insertOrg(ownerDb, other, other)
+  const open = async (orgId: string, kind: string) => {
+    const [row] = await ownerDb.execute<{ id: string }>(sql`
+      insert into support_case (organization_id, question, dedupe_key, opened_by, kind)
+      values (${orgId}, 'Ayuda', ${randomUUID()}, ${admin}, ${kind}) returning id`)
+    return row!.id
+  }
+  const myCase = await open(mine, "pregunta")
+  const myBilling = await open(mine, "cobro")
+  const otherCase = await open(other, "pregunta")
+  const actor = { userId: admin, role: "partner" as const, partner: { sellerId: randomUUID(), organizationIds: [mine] } }
+  const list = await listSupportCasesForStaff(ownerDb, actor)
+  expect(list.items.map((item) => item.id)).toEqual([myCase])
+  await expect(getSupportCaseForStaff(ownerDb, actor, otherCase)).rejects.toMatchObject({ status: 404 })
+  await expect(getSupportCaseForStaff(ownerDb, actor, myBilling)).rejects.toMatchObject({ status: 404 })
+  // Sin clientes no ve nada.
+  const none = await listSupportCasesForStaff(ownerDb, { ...actor, partner: { sellerId: actor.partner.sellerId, organizationIds: [] } })
+  expect(none.items).toEqual([])
+})

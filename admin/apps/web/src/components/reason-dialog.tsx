@@ -21,6 +21,7 @@ export function ReasonDialog({
   description,
   confirmLabel,
   placeholder,
+  label = "Motivo",
   id,
   onConfirm,
   onClose,
@@ -30,6 +31,8 @@ export function ReasonDialog({
   description: string
   confirmLabel: string
   placeholder: string
+  /** Lo que dice el campo; por omisión «Motivo». */
+  label?: string
   /** Id del campo del motivo. */
   id: string
   /** Hace la acción con el motivo ya recortado; si lanza, el error queda en el diálogo. */
@@ -62,7 +65,7 @@ export function ReasonDialog({
       }}
     >
       <form.AppField name="reason">
-        {(field) => <field.TextareaField id={id} label="Motivo" placeholder={placeholder} maxLength={2000} />}
+        {(field) => <field.TextareaField id={id} label={label} placeholder={placeholder} maxLength={2000} />}
       </form.AppField>
     </ConfirmDialog>
   )

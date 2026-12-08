@@ -56,3 +56,7 @@ INSERT INTO "admin"."saas_reward_level" ("name", "gift", "min_billing_cents", "m
   ('Oro', 'Celular', 400000, 40, NULL),
   ('Platino', 'Viaje dentro del país para dos', 1000000, 100, 5),
   ('Diamante', 'Viaje fuera del país para dos', 2500000, 250, 10);
+--> statement-breakpoint
+-- Lo que hace un partner en la administración (su soporte) queda auditado con su rol.
+ALTER TABLE admin.admin_audit DROP CONSTRAINT admin_audit_actor_role_check;--> statement-breakpoint
+ALTER TABLE admin.admin_audit ADD CONSTRAINT admin_audit_actor_role_check CHECK (((actor_role IS NULL) OR (actor_role = ANY (ARRAY['admin'::text, 'support'::text, 'partner'::text, 'system'::text]))));
