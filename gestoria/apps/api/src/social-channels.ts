@@ -32,6 +32,7 @@ import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
 import {
   conversationFor,
+  inReview,
   isDemoStore,
   pasteAllowed,
   SERVICE_WINDOW_MS,
@@ -58,13 +59,17 @@ export const socialContext = (storeId: string, channel: Channel) =>
 const graphVersionOf = (deps: WhatsAppDeps) =>
   deps.app?.graphVersion ?? deps.graphVersion ?? "v25.0"
 
-/** Los botones que el servidor puede ofrecer: cada uno con su configuración en Meta. */
+/**
+ * Los botones que el servidor puede ofrecer: cada uno con su configuración en Meta y ya aprobado
+ * por Meta (`inReview`). Uno apagado se ve con «Muy pronto».
+ */
 export function socialButtons(deps: WhatsAppDeps) {
   const ready = Boolean(deps.secretsKey && deps.apiURL)
+  const messenger = ready && Boolean(deps.app) && !inReview(deps, "messenger")
   return {
-    instagram: ready && Boolean(deps.instagramApp),
-    messenger: ready && Boolean(deps.app && deps.pagesConfigId),
-    messengerPublish: ready && Boolean(deps.app && deps.publishConfigId),
+    instagram: ready && Boolean(deps.instagramApp) && !inReview(deps, "instagram"),
+    messenger: messenger && Boolean(deps.pagesConfigId),
+    messengerPublish: messenger && Boolean(deps.publishConfigId),
   }
 }
 

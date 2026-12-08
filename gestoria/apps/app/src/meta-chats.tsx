@@ -24,7 +24,7 @@ import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Camera, Check, Copy, ExternalLink, MessageCircle, MessagesSquare } from "lucide-react"
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
 import { IntegrationsCrumb } from "./integrations-crumb"
 import { ApiError, api } from "./lib/api"
@@ -189,6 +189,27 @@ export function SofiLine({ where, canEdit }: { where: string; canEdit: boolean }
 }
 
 /** El otro camino, siempre abajo y aparte: tu propia app de Meta. */
+/**
+ * El botón de Meta que Meta todavía no habilita para gestorIA: se ve en su lugar, apagado y con
+ * «Muy pronto», para que la tienda sepa que viene; mientras tanto conecta con su propia app.
+ */
+export function SoonButton({ label }: { label: string }) {
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button className="min-h-11 w-full sm:w-fit" disabled aria-describedby={id}>
+          {label}
+        </Button>
+        <Badge variant="outline">Muy pronto</Badge>
+      </div>
+      <p id={id} className="text-muted-foreground">
+        Meta todavía no habilita este botón. Mientras tanto, conéctalo con tu propia app de Meta.
+      </p>
+    </div>
+  )
+}
+
 export function OwnAppLink({ channel }: { channel: MetaChannel }) {
   const { store } = useStoreContext()
   return (
@@ -544,10 +565,9 @@ function NotConnectedSocial({
               : "Conectar con Facebook"}
         </Button>
       ) : (
-        <p className="text-muted-foreground">
-          Meta todavía no habilita este botón. Mientras tanto, conéctalo con tu propia app de Meta:
-          Soporte te ayuda.
-        </p>
+        <SoonButton
+          label={channel === "instagram" ? "Conectar con Instagram" : "Conectar con Facebook"}
+        />
       )}
       {channel === "messenger" ? (
         <details className="rounded-lg border px-4 py-3">

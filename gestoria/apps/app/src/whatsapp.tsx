@@ -21,6 +21,7 @@ import {
   LostBox,
   OwnAppLink,
   SofiLine,
+  SoonButton,
   TryIt,
   useCanEdit,
   WHATSAPP_KEY,
@@ -193,30 +194,6 @@ function NotConnected({
             </Button>
           ) : null}
         </div>
-      ) : !status.facebook ? (
-        <>
-          <p className="text-muted-foreground">
-            El botón de Facebook todavía no está listo. Mientras tanto, conéctalo con tu propia app
-            de Meta: Soporte te ayuda.
-          </p>
-          {reconnect ? (
-            <div>
-              <Button
-                className="min-h-11"
-                render={
-                  <Link
-                    to="/s/$id/settings/integrations/whatsapp/own-app"
-                    params={{ id: storeId }}
-                  />
-                }
-              >
-                Volver a conectar con tu propia app de Meta
-              </Button>
-            </div>
-          ) : (
-            <OwnAppLink channel="whatsapp" />
-          )}
-        </>
       ) : (
         <>
           <section aria-labelledby="wa-number" className="flex flex-col gap-2">
@@ -274,12 +251,16 @@ function NotConnected({
               : "tu Facebook y el celular donde te llega el código del número nuevo, por SMS o llamada. Toma unos cinco minutos."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <FacebookConnect
-              storeId={storeId}
-              config={status.facebook}
-              label={label}
-              number={number}
-            />
+            {status.facebook ? (
+              <FacebookConnect
+                storeId={storeId}
+                config={status.facebook}
+                label={label}
+                number={number}
+              />
+            ) : (
+              <SoonButton label={label} />
+            )}
             {onDisconnect ? (
               <Button variant="ghost" className="min-h-11" onClick={onDisconnect}>
                 Desconectar
