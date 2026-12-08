@@ -129,4 +129,37 @@ describe("Crea tu tienda", () => {
       currency: "PEN",
     })
   })
+
+  it("«Empezar de nuevo» conserva el nombre y los apellidos que la persona corrigió", async () => {
+    window.localStorage.setItem(
+      "gestoria.crear-tienda.u2",
+      JSON.stringify({
+        step: 1,
+        name: "Tortas",
+        link: "tortas",
+        linkEdited: false,
+        country: "PE",
+        currency: "PEN",
+        currencyEdited: false,
+        firstName: "A",
+        lastName: "B",
+      }),
+    )
+    render(
+      <NewStoreWizard
+        me={{ ...me, person: { userId: "u2", email: "c@x.pe", name: "" } } as never}
+      />,
+    )
+    await onStep(2)
+    await userEvent.click(screen.getByRole("button", { name: /1\. Tienda/ }))
+    await onStep(1)
+    await userEvent.clear(screen.getByLabelText("Tu nombre"))
+    await userEvent.type(screen.getByLabelText("Tu nombre"), "Ana")
+    await userEvent.click(screen.getByRole("button", { name: "Continuar" }))
+    await onStep(2)
+    await userEvent.click(screen.getByRole("button", { name: "Empezar de nuevo" }))
+    await onStep(1)
+    expect(screen.getByLabelText("Tu nombre")).toHaveProperty("value", "Ana")
+    expect(screen.getByLabelText("Nombre de tu tienda")).toHaveProperty("value", "")
+  })
 })

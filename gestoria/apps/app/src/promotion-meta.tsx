@@ -471,6 +471,23 @@ export function PromotionMeta({ promotionId }: { promotionId: string }) {
 
 /* ------------------------------------------------------------------------ publicar */
 
+/** La publicación que el panel creó en una red y lo último que se supo de ella. */
+interface KnownPost {
+  id: string
+  key: string
+  state: PostState
+}
+
+/**
+ * Cómo está esa publicación: lo que respondió el servidor la última vez, salvo una «En duda» que la
+ * persona ya resolvió en la lista (entonces manda la lista).
+ */
+function stateOfKnown(known: KnownPost | undefined, posts: Post[]): PostState | undefined {
+  if (!known) return undefined
+  const row = posts.find((p) => p.id === known.id)
+  return known.state === "unknown" && row && row.state !== "unknown" ? row.state : known.state
+}
+
 export function PublishPanel({
   data,
   storeName,
@@ -492,12 +509,12 @@ export function PublishPanel({
   const root = useRef<HTMLDivElement>(null)
   // Qué botón se pulsó: «Publicar ahora» o «Programar». Las dos salen por el mismo formulario.
   const intent = useRef<"now" | "schedule">("now")
-  // Lo que ya salió a cada red: un reintento solo manda las que faltan, nunca duplica una que salió.
-  const progress = useRef({
-    done: new Set<Network>(),
-    unsure: new Set<Network>(),
-    made: new Map<Network, { key: string; postId: string }>(),
-  })
+  // La publicación que este panel creó en cada red y lo último que se supo de ella: un reintento solo
+  // manda las que faltan y reutiliza el borrador. Lo que la persona resuelve en la lista (una «En duda»)
+  // se lee de `data.posts`, que es del servidor.
+  const [known, setKnown] = useState<Partial<Record<Network, KnownPost>>>({})
+  const latest = useRef({ known, posts: data.posts })
+  latest.current = { known, posts: data.posts }
   const form = useAppForm({
     defaultValues: {
       facebook: can.facebookPublish,
@@ -530,48 +547,69 @@ export function PublishPanel({
         intent.current === "schedule"
           ? new Date(`${value.atDay}T${value.atTime}`).toISOString()
           : null
-      const state = progress.current
+      const next = { ...latest.current.known }
+      const failures: string[] = []
+      const doubtful: Network[] = []
       for (const network of chosenOf(value)) {
-        if (state.done.has(network) || state.unsure.has(network)) continue
-        let published = false
+        const before = next[network]
+        const was = stateOfKnown(before, latest.current.posts)
+        // Lo que ya salió (o quedó en duda) no se vuelve a mandar: el panel lo dice.
+        if (was === "published" || was === "scheduled" || was === "unknown" || was === "sending")
+          continue
+        let sent = false
         try {
           const key = JSON.stringify([value.text, value.photoIds, when])
-          let made = state.made.get(network)
-          // Si ya se creó con lo mismo, se reutiliza: reintentar no deja otro borrador.
-          if (!made || made.key !== key) {
-            const response = await api<{ post: { id: string } }>(`${path}/posts`, {
-              method: "POST",
-              body: { network, text: value.text, photoIds: value.photoIds, scheduledAt: when },
-            })
-            made = { key, postId: response.post.id }
-            state.made.set(network, made)
+          let made = before && before.key === key ? { ...before, state: was ?? before.state } : null
+          if (!made) {
+            const response = await api<{ post: { id: string; state: PostState } }>(
+              `${path}/posts`,
+              {
+                method: "POST",
+                body: { network, text: value.text, photoIds: value.photoIds, scheduledAt: when },
+              },
+            )
+            made = { id: response.post.id, key, state: response.post.state }
           }
-          if (!when) {
-            published = true
-            await api(`${path}/posts/${made.postId}/publish`, { method: "POST" })
+          next[network] = made
+          if (when) {
+            if (made.state !== "scheduled")
+              failures.push(`${NETWORK[network]}: no quedó programada.`)
+            continue
           }
-          state.done.add(network)
-        } catch (error) {
-          // Sin saber si Meta la recibió, no se vuelve a mandar: se mira en la lista («En duda»).
-          if (published && isUnconfirmedSubmit(error)) state.unsure.add(network)
-          onChange()
-          const already = [...state.done].map((n) => NETWORK[n])
-          throw new Error(
-            `${already.length > 0 ? `Ya salió en ${already.join(" y ")}. ` : ""}${
-              state.unsure.has(network)
-                ? `No sabemos si salió en ${NETWORK[network]}: míralo en la lista de publicaciones antes de volver a intentarlo.`
-                : `No salió en ${NETWORK[network]}: ${submitErrorMessage(error)}`
-            }`,
+          sent = true
+          const response = await api<{ post: { state: PostState; error: string | null } }>(
+            `${path}/posts/${made.id}/publish`,
+            { method: "POST" },
           )
+          next[network] = { ...made, state: response.post.state }
+          // El servidor responde 200 aunque Meta no la haya publicado: manda lo que dice `state`.
+          if (response.post.state === "failed" || response.post.state === "draft")
+            failures.push(
+              `${NETWORK[network]}: ${response.post.error ?? "No salió. Prueba de nuevo."}`,
+            )
+          else if (response.post.state !== "published") doubtful.push(network)
+        } catch (error) {
+          const made = next[network]
+          // Sin saber si Meta la recibió, no se vuelve a mandar: se mira en la lista («En duda»).
+          if (sent && made && isUnconfirmedSubmit(error)) {
+            next[network] = { ...made, state: "unknown" }
+            doubtful.push(network)
+          } else failures.push(`${NETWORK[network]}: ${submitErrorMessage(error)}`)
         }
       }
-      if (state.unsure.size > 0) {
-        onChange()
-        throw new Error(
-          `No sabemos si salió en ${[...state.unsure].map((n) => NETWORK[n]).join(" y ")}: míralo en la lista de publicaciones antes de volver a intentarlo.`,
-        )
-      }
-      toast.success(when ? "Publicación programada." : "Listo: se envió a Meta.")
+      setKnown(next)
+      if (failures.length > 0 || doubtful.length > 0) onChange()
+      if (failures.length > 0) throw new Error(failures.join(" "))
+      const unclear = (Object.keys(next) as Network[]).filter(
+        (n) => stateOfKnown(next[n], latest.current.posts) === "unknown",
+      )
+      toast.success(
+        unclear.length > 0
+          ? `Listo, menos ${unclear.map((n) => NETWORK[n]).join(" y ")}: quedó en duda. Míralo en la lista de publicaciones.`
+          : when
+            ? "Publicación programada."
+            : "Listo: se envió a Meta.",
+      )
       onDone()
     },
   })
@@ -724,6 +762,22 @@ export function PublishPanel({
             {error}
           </p>
         )}
+        {(["facebook", "instagram"] as const).map((n) => {
+          const state = stateOfKnown(known[n], data.posts)
+          const note =
+            state === "published"
+              ? `Ya salió en ${NETWORK[n]}: no se vuelve a enviar.`
+              : state === "scheduled"
+                ? `Ya está programada en ${NETWORK[n]}: no se vuelve a enviar.`
+                : state === "unknown" || state === "sending"
+                  ? `${NETWORK[n]} está en duda: míralo en la lista de publicaciones y dinos si salió.`
+                  : null
+          return note ? (
+            <p key={n} role="status" className="text-sm text-muted-foreground">
+              {note}
+            </p>
+          ) : null
+        })}
         {scheduling && (
           <div className="flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
             <div className="flex gap-2 text-sm">
@@ -1029,17 +1083,37 @@ export function AdPanel({
       }
       const ad = created.current
       if (intent.current === "submit") {
-        // Es dinero en Meta: si no se sabe si lo recibió, no se manda otra vez a ciegas.
-        if (ad.unsure)
+        // Es dinero en Meta: si no se sabe si lo recibió, no se manda otra vez a ciegas. Cuando la
+        // persona lo resuelve (el anuncio ya no está «En duda»), se puede volver a enviar.
+        const resolved = data.ad?.id === ad.adId && data.ad.state !== "unknown"
+        if (ad.unsure && !resolved)
           throw new Error(
             "No sabemos si Meta recibió el anuncio. Mira su estado abajo antes de volver a enviarlo.",
           )
+        ad.unsure = false
+        let sent: { ad: { state: AdState; error: string | null } }
         try {
-          await api(`${path}/ads/${ad.adId}/submit`, { method: "POST" })
+          sent = await api(`${path}/ads/${ad.adId}/submit`, { method: "POST" })
         } catch (error) {
-          if (isUnconfirmedSubmit(error)) ad.unsure = true
+          if (isUnconfirmedSubmit(error) || (error as { code?: string }).code === "AD_UNKNOWN")
+            ad.unsure = true
           onChange()
           throw error
+        }
+        // El servidor responde 200 aunque Meta no lo haya creado: manda lo que dice `state`.
+        if (sent.ad.state === "unknown") {
+          ad.unsure = true
+          onChange()
+          throw new Error(
+            sent.ad.error ??
+              "Meta no respondió. No lo enviamos de nuevo solo: míralo en tu cuenta de anuncios.",
+          )
+        }
+        if (sent.ad.state !== "in_review" && sent.ad.state !== "active") {
+          onChange()
+          throw new Error(
+            sent.ad.error ?? "Meta no aceptó el anuncio. Revisa los datos y prueba de nuevo.",
+          )
         }
       }
       toast.success(

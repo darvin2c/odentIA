@@ -308,8 +308,10 @@ export function NewStoreWizard({ me }: { me: Me }) {
   function resetWizard() {
     clearStoreDraft(userId)
     setResumed(false)
+    // El nombre y los apellidos de la persona no son de la tienda: lo que corrigió se queda.
     form.reset({
-      ...defaults(),
+      firstName: form.state.values.firstName,
+      lastName: form.state.values.lastName,
       name: "",
       link: "",
       country: DEFAULT_COUNTRY,
