@@ -1,6 +1,7 @@
 import { clinicalProfileFor } from "@clinics/clinical"
 import { Button, cn, ScrollArea } from "@shared/ui"
-import { applySubmitError, clearSubmitErrors, EmptyState, ErrorState, LoadingState, PersonAvatar, SubmitButton, submitForm, useFormSubmitError } from "@shared/ui-patterns"
+import { applySubmitError, clearSubmitErrors, EmptyState, ErrorState, LoadingState, PersonAvatar, SubmitButton, submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CalendarX, Check, ChevronLeft, ChevronRight, MapPin, Users } from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
@@ -38,6 +39,12 @@ import { capital, hourOf, longDay, timeLabel, type WeekSlot } from "./week-slots
 export type ChooseMode = "reservar" | "cambiar" | "tratamiento" | "otra"
 type Mode = ChooseMode
 type Step = "sede" | "cuando" | "revisa"
+/** Lo que se elige antes de revisar: sede, con quién (`null` = sin elegir aún) y hora. */
+interface Choice {
+  branchId: string | null
+  who: string | null
+  slot: WeekSlot | null
+}
 
 /** Sin preferencia: cada hora con quien la tenga libre. */
 const ANYONE = "cualquiera"
@@ -177,11 +184,20 @@ export function ChooseAppointment({
   const [shownStep, setStep] = useState<Step>(initialPick ? "cuando" : (steps[0] ?? "cuando"))
   // Si una pantalla deja de tener sentido (la sede, al llegar con una sola), se sigue con la que corresponde.
   const step: Step = steps.includes(shownStep) ? shownStep : (steps[0] ?? "cuando")
-  const [branchId, setBranchId] = useState<string | null>(
-    initialPick?.pick.branchId ?? fixedBranchId ?? (view.branches.length === 1 ? (view.branches[0]?.id ?? null) : null),
-  )
-  // Lo elegido: se conserva al volver atrás; cambiar la sede o con quién borra lo que deja de valer.
-  const [who, setWho] = useState<string | null>(initialPick?.pick.professionalUserId ?? null)
+  // Lo elegido (sede, con quién y hora) es un formulario: se conserva al volver atrás; cambiar la sede o con
+  // quién borra lo que deja de valer. Los valores iniciales se fijan una vez, como en `useYouForm`.
+  const [choiceDefaults] = useState<Choice>(() => ({
+    branchId: initialPick?.pick.branchId ?? fixedBranchId ?? (view.branches.length === 1 ? (view.branches[0]?.id ?? null) : null),
+    who: initialPick?.pick.professionalUserId ?? null,
+    slot: null,
+  }))
+  const choice = useAppForm({ defaultValues: choiceDefaults })
+  const branchId = useStore(choice.store, (state) => state.values.branchId)
+  const who = useStore(choice.store, (state) => state.values.who)
+  const slot = useStore(choice.store, (state) => state.values.slot)
+  const setBranchId = (next: string | null) => choice.setFieldValue("branchId", next)
+  const setWho = (next: string | null) => choice.setFieldValue("who", next)
+  const setSlot = (next: WeekSlot | null) => choice.setFieldValue("slot", next)
   const [windowStart, setWindowStart] = useState<string | null>(() => {
     if (!initialPick) return null
     const chosen = dayKey(initialPick.pick.startsAt, initialPick.timeZone)
@@ -189,7 +205,6 @@ export function ChooseAppointment({
     return chosen < today ? today : chosen
   })
   const [day, setDay] = useState<string | null>(initialPick ? dayKey(initialPick.pick.startsAt, initialPick.timeZone) : null)
-  const [slot, setSlot] = useState<WeekSlot | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [jumped, setJumped] = useState<string | null>(null)
   const [registered, setRegistered] = useState(false)

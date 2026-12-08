@@ -60,8 +60,6 @@ const FILES = {
   budgetResponse: "clinics/packages/clinic-app/src/components/patient/plan/budget-response.tsx",
   tomography: "clinics/packages/clinic-app/src/components/patient/tomography-upload.tsx",
   newPatient: "clinics/packages/clinic-app/src/components/patient/new-patient-drawer.tsx",
-  choose: "clinics/packages/clinic-app/src/components/public/choose-appointment.tsx",
-  responder: "clinics/packages/clinic-app/src/components/public/budget-responder.tsx",
   brandColor: "clinics/packages/clinic-app/src/components/settings/clinic-brand-color.tsx",
   letterhead: "clinics/packages/clinic-app/src/components/settings/clinic-letterhead.tsx",
   prescriptions: "clinics/apps/optical-clinic/src/product/optical/prescriptions-section.tsx",
@@ -70,9 +68,6 @@ const FILES = {
 } as const
 
 const PENDING: Pending[] = [
-  // Reserva pública: B4 y B5 (B6 ya pasó, junto con los formularios simples).
-  { file: FILES.choose, what: "Reserva pública · B4 Sede, quién y hora", still: /useState/ },
-  { file: FILES.responder, what: "Reserva pública · B5 Responder presupuesto", still: /useState/ },
   // Atención: A1 y A3 juntos; A4-A7 y A13 en otra.
   { file: FILES.editor, what: "Atención · A1 Examen de la atención (autoguardado)", still: /valuesRef/ },
   { file: FILES.editor, what: "Atención · A3 Cierre y firma: respuestas del diálogo", still: /useState<SessionAnswers>/ },

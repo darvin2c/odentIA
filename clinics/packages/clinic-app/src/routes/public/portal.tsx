@@ -880,7 +880,7 @@ function GrantSwitcher({ sessionToken, currentPatientId, onSessionToken }: { ses
  * opcional. En una sesión o un control se le dice a qué viene y solo se le pregunta si le duele.
  * De lo enviado solo se dice cuándo llegó, nunca qué respondió.
  */
-function VisitBlock({ sessionToken }: { sessionToken: string }) {
+export function VisitBlock({ sessionToken }: { sessionToken: string }) {
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ["portal-visit", sessionToken],

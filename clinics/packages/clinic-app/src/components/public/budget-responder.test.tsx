@@ -249,4 +249,28 @@ describe("BudgetResponder", () => {
       "Corona cerámica · pieza 16",
     ])
   })
+
+  // Elegir otra opción limpia lo desmarcado, y «aceptar» manda las líneas de la opción elegida.
+  it("elegir otra opción limpia lo desmarcado y manda las líneas de la elegida", () => {
+    const onAnswer = vi.fn()
+    const base = twoOptions(true)
+    const second = { ...plain.items[0]!, planItemId: "i3", optionId: "o1", title: "Limpieza", lineTotalCents: 10000 }
+    render(<BudgetResponder budget={{ ...base, items: [base.items[0]!, second, base.items[1]!] }} pending={false} error={null} onAnswer={onAnswer} />)
+    // La B va elegida (es la recomendada): se desmarca su línea, se pasa a la A y se vuelve a la B.
+    fireEvent.click(screen.getByRole("checkbox", { name: /Exodoncia/ }))
+    expect(screen.getByRole("checkbox", { name: /Exodoncia/ }).getAttribute("aria-checked")).toBe("false")
+    fireEvent.click(screen.getByRole("radio", { name: /Opción A/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /Opción B/ }))
+    expect(screen.getByRole("checkbox", { name: /Exodoncia/ }).getAttribute("aria-checked")).toBe("true")
+    fireEvent.click(screen.getByRole("radio", { name: /Opción A/ }))
+    fireEvent.click(screen.getByRole("checkbox", { name: /Limpieza/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Elijo la opción A" }))
+    expect(onAnswer).toHaveBeenCalledWith({
+      optionId: "o1",
+      decisions: [
+        { planItemId: "i1", decision: "aceptado" },
+        { planItemId: "i3", decision: "pospuesto" },
+      ],
+    })
+  })
 })
