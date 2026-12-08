@@ -186,7 +186,7 @@ describe("el dominio de una app que es otro sistema (gestorIA, ADR 0201)", () =>
     // El acceso a administración responde sin revelar nada cuando no hay sesión.
     const adminAccess = await at("/api/account/admin-access")
     expect(adminAccess.status).toBe(200)
-    expect(await adminAccess.json()).toEqual({ data: { staff: false, registered: false } })
+    expect(await adminAccess.json()).toEqual({ data: { staff: false, registered: false, partner: null } })
     // Una escritura que no viene de sus pantallas no entra, ni con la sesión.
     const close = (origin?: string) =>
       at("/api/account/close", {
