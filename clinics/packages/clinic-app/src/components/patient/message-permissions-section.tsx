@@ -1,8 +1,17 @@
-import { Button, cn, FieldLabel, FieldLegend, FieldSet, RadioGroup, RadioGroupItem } from "@shared/ui"
+import { Button, cn, FieldLabel, RadioGroup, RadioGroupItem } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
-import { ConfirmDialog, ErrorState, LoadingState, submitErrorMessage } from "@shared/ui-patterns"
+import {
+  clearSubmitErrors,
+  ConfirmDialog,
+  ErrorState,
+  LoadingState,
+  submitForm,
+  useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { apiFetch } from "../../lib/api"
 import { useCan } from "../../lib/crm"
 import { activeOrgLocale } from "../../lib/locale"
@@ -92,9 +101,13 @@ export function MessagePermissionsSection({
     enabled: !!contactId,
     queryFn: () => apiFetch<{ data: MessagePermission[] }>(`/api/agent/admin/people/${contactId}/permissions`),
   })
-  // El cambio a medias: antes de guardar se pide cómo lo dijo la persona.
-  const [editing, setEditing] = useState<{ choice: Choice; receive: boolean; how: How } | null>(null)
+  // El cambio a medias (qué interruptor y hacia dónde): cambiarlo no guarda nada. Cómo lo dijo la persona es
+  // el dato del formulario, y «Guardar» envía los dos juntos.
+  const [editing, setEditing] = useState<{ choice: Choice; receive: boolean } | null>(null)
   const [confirmNothing, setConfirmNothing] = useState(false)
+  // Lo que el envío lee al momento de guardar.
+  const latest = useRef({ editing, confirmNothing })
+  latest.current = { editing, confirmNothing }
   const save = useMutation({
     mutationFn: (input: { choice: Choice; receive: boolean; how: How }) =>
       apiFetch<{ data: MessagePermission[] }>(`/api/agent/admin/people/${contactId}/permissions`, {
@@ -107,11 +120,32 @@ export function MessagePermissionsSection({
       setConfirmNothing(false)
     },
   })
+  const form = useAppForm({
+    defaultValues: { how: "telefono" as How },
+    onSubmit: async ({ value }) => {
+      const { editing: change, confirmNothing: confirmed } = latest.current
+      if (!change) return
+      // Dejar de recibir todo se confirma antes de guardar: el envío espera el «Sí» del diálogo.
+      if (change.choice === "ninguno" && !change.receive && !confirmed) {
+        setConfirmNothing(true)
+        return
+      }
+      // Lanza si el servidor lo rechaza: el formulario lo dice junto a «Guardar».
+      await save.mutateAsync({ choice: change.choice, receive: change.receive, how: value.how })
+    },
+  })
+  const submit = useFormSubmit(form, { fieldMap: { source: "how" } })
+  // Siempre hay una opción elegida: lo que rechace el servidor es del cambio entero, junto a «Guardar».
+  const error = useFormSubmitError(form)
+
+  /** Abre el cambio a medias, sin el error de antes y con la respuesta de siempre elegida. */
+  const startEditing = (choice: Choice, receive: boolean, how: How) => {
+    clearSubmitErrors(form)
+    form.reset({ how })
+    setEditing({ choice, receive })
+  }
   if (!contactId) return null
   const rows = query.data?.data ?? []
-  // Siempre hay una opción elegida: lo que rechace el servidor es del cambio entero, junto a «Guardar».
-  const error = save.error ? submitErrorMessage(save.error) : null
-
   const rowOf = (purpose: Purpose): MessagePermission =>
     rows.find((candidate) => candidate.purpose === purpose) ?? { purpose, granted: null, source: null, at: null }
   const nothing = rowOf("avisos").granted === false
@@ -127,47 +161,49 @@ export function MessagePermissionsSection({
   /** Cómo lo dijo, antes de guardar un cambio. */
   const howChooser = (choice: Choice) =>
     editing && editing.choice === choice ? (
-      <FieldSet className="gap-2">
-        <FieldLegend variant="label" className="mb-0 font-medium">
-          {editing.receive ? "¿Cómo lo pidió?" : "¿Cómo pidió dejar de recibirlos?"}
-        </FieldLegend>
-        <RadioGroup
-          className="flex flex-wrap gap-2"
-          value={editing.how}
-          aria-describedby={error && !confirmNothing ? errorId : undefined}
-          onValueChange={(how) => setEditing({ ...editing, how: how as How })}
-        >
-          {HOW.map((option) => (
-            <FieldLabel
-              key={option.id}
-              className={cn(
-                "flex h-10 w-auto cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-normal",
-                editing.how === option.id && "border-primary bg-primary-soft",
+      <form noValidate onSubmit={submit} className="flex flex-col gap-2">
+        <form.AppField name="how">
+          {(field) => (
+            <field.Group legend={editing.receive ? "¿Cómo lo pidió?" : "¿Cómo pidió dejar de recibirlos?"} className="gap-2">
+              {(control) => (
+                <RadioGroup
+                  className="flex flex-wrap gap-2"
+                  value={field.state.value}
+                  aria-invalid={control.invalid || undefined}
+                  aria-describedby={control.describedBy}
+                  onValueChange={(how) => field.handleChange(how as How)}
+                >
+                  {HOW.map((option) => (
+                    <FieldLabel
+                      key={option.id}
+                      className={cn(
+                        "flex h-10 w-auto cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-normal",
+                        field.state.value === option.id && "border-primary bg-primary-soft",
+                      )}
+                    >
+                      <RadioGroupItem value={option.id} />
+                      {option.label}
+                    </FieldLabel>
+                  ))}
+                </RadioGroup>
               )}
-            >
-              <RadioGroupItem value={option.id} />
-              {option.label}
-            </FieldLabel>
-          ))}
-        </RadioGroup>
+            </field.Group>
+          )}
+        </form.AppField>
         {error && !confirmNothing ? (
           <p id={errorId} role="alert" className="text-destructive">
             {error}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            disabled={save.isPending}
-            onClick={() => (editing.choice === "ninguno" && !editing.receive ? setConfirmNothing(true) : save.mutate(editing))}
-          >
+          <Button type="submit" size="sm" disabled={save.isPending}>
             {save.isPending ? "Guardando…" : "Guardar"}
           </Button>
-          <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => setEditing(null)}>
+          <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={() => setEditing(null)}>
             Cancelar
           </Button>
         </div>
-      </FieldSet>
+      </form>
     ) : null
 
   return (
@@ -199,7 +235,7 @@ export function MessagePermissionsSection({
                     disabled={save.isPending}
                     onClick={() => {
                       save.reset()
-                      setEditing({ choice: "ninguno", receive: true, how: "presencial" })
+                      startEditing("ninguno", true, "presencial")
                     }}
                   >
                     Volver a enviarle mensajes
@@ -229,7 +265,8 @@ export function MessagePermissionsSection({
                     onCheckedChange={(receive: boolean) => {
                       save.reset()
                       // Volver al estado guardado cancela el cambio que estaba a medias.
-                      setEditing(receive === on ? null : { choice: item.purpose, receive, how: "telefono" })
+                      if (receive === on) setEditing(null)
+                      else startEditing(item.purpose, receive, "telefono")
                     }}
                   />
                 </div>
@@ -260,7 +297,7 @@ export function MessagePermissionsSection({
               disabled={save.isPending}
               onClick={() => {
                 save.reset()
-                setEditing({ choice: "ninguno", receive: false, how: "telefono" })
+                startEditing("ninguno", false, "telefono")
               }}
             >
               No quiere ningún mensaje de la clínica
@@ -283,7 +320,8 @@ export function MessagePermissionsSection({
         error={confirmNothing ? error : null}
         pending={save.isPending}
         onConfirm={() => {
-          if (editing) save.mutate(editing)
+          // El «Sí» del diálogo envía el mismo formulario; si el servidor lo rechaza, el diálogo lo dice.
+          void submitForm(form, { fieldMap: { source: "how" } })
         }}
       />
     </div>

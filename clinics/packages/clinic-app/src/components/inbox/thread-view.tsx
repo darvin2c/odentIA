@@ -36,7 +36,18 @@ import {
   PromptInputTools,
   usePromptInputAttachments,
 } from "@shared/ui/components/ai-elements/prompt-input"
-import { ConfirmDialog, EmptyState, ErrorState, RowActions, SpeechInput } from "@shared/ui-patterns"
+import {
+  clearSubmitErrors,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  RowActions,
+  SpeechInput,
+  submitForm,
+  useAppForm,
+  useFormSubmitError,
+} from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { ThreadSkeleton } from "../skeletons/inbox"
 import { TopicList } from "./topic-list"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -185,7 +196,49 @@ export function ThreadView({
   const switchingRef = useRef(false)
   // Si el último cambio de `id` fue «Responder por»: lo leen los efectos que vienen después.
   const lastSwitchRef = useRef(false)
-  const [composer, setComposer] = useState("")
+  // El texto del mensaje es del formulario; los adjuntos siguen en `PromptInput`, que los conserva si el envío falla.
+  const pendingFiles = useRef<PromptInputMessage["files"]>([])
+  // El envío no salió pero no es un error que decir: WhatsApp cerró la ventana y la zona ofrece los mensajes aprobados.
+  const windowClosedNow = useRef(false)
+  const composerForm = useAppForm({
+    defaultValues: { text: "" },
+    onSubmit: async ({ value }) => {
+      const text = value.text.trim()
+      const files = pendingFiles.current ?? []
+      setUploading(true)
+      try {
+        if (text) {
+          await sendMutation.mutateAsync({
+            text,
+            replyToMessageId: effectiveReplyTo,
+            ...(viaWhatsapp ? { viaWhatsapp: true } : {}),
+          })
+        }
+        for (const file of files) {
+          const blob = await (await fetch(file.url)).blob()
+          const upload = new FormData()
+          upload.set("file", new File([blob], file.filename ?? "adjunto", { type: file.mediaType }))
+          await apiUpload(`/api/conversations/${id}/messages/media`, upload)
+        }
+        setComposer("")
+        setWindowClosed(false)
+        invalidate()
+      } catch (error) {
+        // Lo escrito y los adjuntos se conservan (PromptInput no los limpia si el envío lanza).
+        // Si el texto ya salió y falló un adjunto, `sendMutation.onSuccess` ya lo quitó: el reintento manda solo los archivos.
+        if (windowClosedWords(error)) {
+          windowClosedNow.current = true
+          return
+        }
+        throw error
+      } finally {
+        setUploading(false)
+      }
+    },
+  })
+  const composer = useStore(composerForm.store, (state) => state.values.text)
+  const setComposer = (value: string) => composerForm.setFieldValue("text", value)
+  const sendError = useFormSubmitError(composerForm)
   const [older, setOlder] = useState<ChatMessage[]>([])
   const [olderCursor, setOlderCursor] = useState<string | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -197,7 +250,6 @@ export function ThreadView({
     expiresAt: string
   } | null>(null)
   const [registrationError, setRegistrationError] = useState<string | null>(null)
-  const [sendError, setSendError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [uploading, setUploading] = useState(false)
   const intentConsumedRef = useRef(false)
@@ -301,7 +353,7 @@ export function ThreadView({
     }
     setWindowClosed(false)
     setMarkedRef(null)
-    setSendError(null)
+    clearSubmitErrors(composerForm)
     setOpenTrace(null)
     setCorrecting(null)
     setConfirming(null)
@@ -411,7 +463,6 @@ export function ThreadView({
     onSuccess: (result, input) => {
       setComposer("")
       setWindowClosed(false)
-      setSendError(null)
       // Después de enviar la caja no elige otro tema: un segundo mensaje seguido lo citaría y lo cerraría.
       setReplyTo(null)
       if (input.viaWhatsapp) {
@@ -428,7 +479,7 @@ export function ThreadView({
       invalidate()
       invalidateAgentWork(queryClient)
     },
-    onError: sendFailed,
+    // Si falla, lo dice el formulario del compositor (`composerForm`): el envío entra por `mutateAsync`.
   })
 
   // «Tomar este tema», «Pasar este tema a…», «Resolver» y «Dejar pendiente» (ADR 0050 y 0122).
@@ -478,53 +529,32 @@ export function ThreadView({
   /**
    * Un envío que no salió. Si WhatsApp cerró la ventana de 24 horas mientras se
    * escribía, la zona pasa a ofrecer los mensajes aprobados y lo escrito se
-   * conserva; en lo demás se dice el motivo con las palabras del servidor.
+   * conserva (devuelve `true`: no hay error que decir); en lo demás el error
+   * llega al formulario del compositor, que dice el motivo con las palabras
+   * del servidor.
    */
-  function sendFailed(error: unknown) {
+  function windowClosedWords(error: unknown): boolean {
     const closedNow = error instanceof ApiError && error.shape.code === "WINDOW_CLOSED"
     if (closedNow && detail?.connection.capabilities?.templates) {
       setWindowClosed(true)
-      setSendError(null)
       void queryClient.invalidateQueries({ queryKey: ["conversation", id] })
-      return
+      return true
     }
-    // Conexión desactivada u otro fallo real: bloquear el envío con el motivo.
-    setSendError(error instanceof ApiError ? error.message : "No se pudo enviar el mensaje")
+    return false
   }
 
-  // Envía texto y/o adjuntos del composer. Lanza en error para que PromptInput
+  // Envía texto y/o adjuntos del compositor. Lanza si no salió para que PromptInput
   // conserve el texto y los adjuntos (permite reintentar sin perder nada).
-  async function handleComposerSubmit(message: PromptInputMessage) {
-    const text = message.text.trim()
+  async function handleComposerSubmit(message: PromptInputMessage, event: React.FormEvent<HTMLFormElement>) {
     const files = message.files ?? []
-    if (!text && files.length === 0) return
+    if (!composerForm.state.values.text.trim() && files.length === 0) return
     // Todavía se ve el canal anterior: se conserva lo escrito y se envía cuando llegue.
     if (detailQuery.isPlaceholderData) throw new Error("Cambiando de canal")
-    setUploading(true)
-    try {
-      if (text) {
-        await sendMutation.mutateAsync({
-          text,
-          replyToMessageId: effectiveReplyTo,
-          ...(viaWhatsapp ? { viaWhatsapp: true } : {}),
-        })
-      }
-      for (const file of files) {
-        const blob = await (await fetch(file.url)).blob()
-        const form = new FormData()
-        form.set("file", new File([blob], file.filename ?? "adjunto", { type: file.mediaType }))
-        await apiUpload(`/api/conversations/${id}/messages/media`, form)
-      }
-      setComposer("")
-      setWindowClosed(false)
-      setSendError(null)
-      invalidate()
-    } catch (error) {
-      sendFailed(error)
-      throw error
-    } finally {
-      setUploading(false)
-    }
+    pendingFiles.current = files
+    windowClosedNow.current = false
+    // `event.target`, no `currentTarget`: PromptInput espera antes de llamar y para entonces es nulo.
+    const sent = await submitForm(composerForm, { root: event.target as HTMLFormElement })
+    if (!sent || windowClosedNow.current) throw new Error("El mensaje no se envió")
   }
 
   // Tomar, devolver al agente, resolver, cerrar sin resolver, reabrir y asignar:
@@ -1262,6 +1292,10 @@ export function ThreadView({
                   </Button>
                 </div>
               ) : null}
+            <composerForm.AppField name="text">
+              {(field) => (
+                <field.Control label="Mensaje" hideLabel id="bandeja-mensaje">
+                  {(control) => (
               <PromptInput
                 accept="image/jpeg,image/png,image/webp,application/pdf,audio/ogg,audio/mpeg"
                 multiple
@@ -1353,15 +1387,13 @@ export function ThreadView({
                 <PromptInputBody>
                   <PromptInputAttachmentsRow />
                   <PromptInputTextarea
+                    {...control.props}
                     aria-label="Mensaje"
                     rows={1}
                     className="max-sm:min-h-10"
                     placeholder={replyTopic ? "Tu respuesta… (Enter envía y resuelve)" : "Escribe un mensaje… (Enter para enviar)"}
-                    value={composer}
-                    onChange={(e) => {
-                      setComposer(e.target.value)
-                      if (sendError) setSendError(null)
-                    }}
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
                   />
                 </PromptInputBody>
                 <PromptInputFooter className="flex-wrap max-sm:gap-y-1">
@@ -1379,7 +1411,7 @@ export function ThreadView({
                       lang={activeOrgLocale() ?? "es"}
                       size="icon-sm"
                       aria-label="Dictar"
-                      onTranscriptionChange={(text) => setComposer((previous) => (previous ? `${previous} ` : "") + text)}
+                      onTranscriptionChange={(text) => setComposer((composerForm.state.values.text ? `${composerForm.state.values.text} ` : "") + text)}
                     />
                     {canRegister && detail.missingData && !linkPasted && detail.whatsappWindow?.open !== false && !windowClosed ? (
                       <Button
@@ -1412,11 +1444,15 @@ export function ThreadView({
                   </div>
                 </PromptInputFooter>
               </PromptInput>
-              {sendError && (
+                  )}
+                </field.Control>
+              )}
+            </composerForm.AppField>
+              {sendError ? (
                 <p className="text-sm text-destructive" role="alert">
                   {sendError}
                 </p>
-              )}
+              ) : null}
             </div>
           )}
         </div>
