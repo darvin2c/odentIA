@@ -49,7 +49,7 @@ export interface SocialLine {
   /** @usuario o el nombre de la página. */
   name: string
   accountId: string
-  via: "instagram" | "facebook"
+  via: "instagram" | "facebook" | "unified"
   connectedWith: "button" | "own_app"
   connectedAt: string
   connectedByName: string | null
