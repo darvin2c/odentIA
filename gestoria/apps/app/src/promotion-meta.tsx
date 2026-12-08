@@ -1,14 +1,20 @@
-import { Badge, Button, Input, Label, Textarea, toast } from "@shared/ui"
+import { Badge, Button, toast } from "@shared/ui"
 import {
   DatePickerButton,
   ErrorState,
+  isUnconfirmedSubmit,
   LoadingState,
   submitErrorMessage,
+  submitForm,
   TimeSelect,
+  useAppForm,
+  useFormSubmitError,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
+import { MoneyInput } from "./fields"
 import { api } from "./lib/api"
 import { money, readMoney } from "./lib/store"
 import { useStoreContext } from "./stores"
@@ -422,6 +428,7 @@ export function PromotionMeta({ promotionId }: { promotionId: string }) {
             void refresh()
           }}
           path={path}
+          onChange={() => void refresh()}
         />
       )}
       {mode === "ad" && data.canAdvertise && (
@@ -430,6 +437,7 @@ export function PromotionMeta({ promotionId }: { promotionId: string }) {
           storeName={store.name}
           currency={store.currency}
           path={path}
+          onChange={() => void refresh()}
           onDone={() => {
             setMode(null)
             void refresh()
@@ -463,76 +471,146 @@ export function PromotionMeta({ promotionId }: { promotionId: string }) {
 
 /* ------------------------------------------------------------------------ publicar */
 
-function PublishPanel({
+export function PublishPanel({
   data,
   storeName,
   path,
   busy,
   onDone,
+  onChange,
 }: {
   data: MetaView
   storeName: string
   path: string
   busy: boolean
   onDone: () => void
+  /** Algo cambió en Meta aunque no terminó todo: la lista de publicaciones se vuelve a leer. */
+  onChange: () => void
 }) {
   const can = data.availability
-  const [networks, setNetworks] = useState<Record<Network, boolean>>({
-    facebook: can.facebookPublish,
-    instagram: can.instagramPublish,
-  })
-  const [photoIds, setPhotoIds] = useState<string[]>(data.draft.photos.slice(0, 3).map((p) => p.id))
-  const [text, setText] = useState(data.draft.text)
   const [scheduling, setScheduling] = useState(false)
-  const [atDay, setAtDay] = useState("")
-  const [atTime, setAtTime] = useState("")
-  const at = atDay && atTime ? `${atDay}T${atTime}` : ""
-  const [working, setWorking] = useState(false)
-  const chosen = (Object.keys(networks) as Network[]).filter((n) => networks[n])
-  const photo = data.draft.photos.find((p) => p.id === photoIds[0])?.url ?? null
-  const send = async (when: string | null) => {
-    setWorking(true)
-    try {
-      for (const network of chosen) {
-        const made = await api<{ post: { id: string } }>(`${path}/posts`, {
-          method: "POST",
-          body: { network, text, photoIds, scheduledAt: when },
-        })
-        if (!when) await api(`${path}/posts/${made.post.id}/publish`, { method: "POST" })
+  const root = useRef<HTMLDivElement>(null)
+  // Qué botón se pulsó: «Publicar ahora» o «Programar». Las dos salen por el mismo formulario.
+  const intent = useRef<"now" | "schedule">("now")
+  // Lo que ya salió a cada red: un reintento solo manda las que faltan, nunca duplica una que salió.
+  const progress = useRef({
+    done: new Set<Network>(),
+    unsure: new Set<Network>(),
+    made: new Map<Network, { key: string; postId: string }>(),
+  })
+  const form = useAppForm({
+    defaultValues: {
+      facebook: can.facebookPublish,
+      instagram: can.instagramPublish,
+      photoIds: data.draft.photos.slice(0, 3).map((p) => p.id),
+      text: data.draft.text,
+      link: data.draft.link ?? "",
+      atDay: "",
+      atTime: "",
+    },
+    validators: {
+      onSubmit: ({ value }) => {
+        const fields: Record<string, string> = {}
+        const networks = chosenOf(value)
+        if (networks.length === 0) fields.facebook = "Elige dónde publicar."
+        if (!value.text.trim()) fields.text = "Escribe el texto de la publicación."
+        if (networks.includes("instagram") && value.photoIds.length === 0)
+          fields.photoIds = "Instagram pide al menos una foto."
+        if (intent.current === "now" && !data.draft.link)
+          fields.link = "Guarda primero el enlace de tu tienda en Tu marca."
+        if (intent.current === "schedule") {
+          if (!value.atDay) fields.atDay = "Elige el día."
+          if (!value.atTime) fields.atTime = "Elige la hora."
+        }
+        return Object.keys(fields).length > 0 ? { fields } : undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const when =
+        intent.current === "schedule"
+          ? new Date(`${value.atDay}T${value.atTime}`).toISOString()
+          : null
+      const state = progress.current
+      for (const network of chosenOf(value)) {
+        if (state.done.has(network) || state.unsure.has(network)) continue
+        let published = false
+        try {
+          const key = JSON.stringify([value.text, value.photoIds, when])
+          let made = state.made.get(network)
+          // Si ya se creó con lo mismo, se reutiliza: reintentar no deja otro borrador.
+          if (!made || made.key !== key) {
+            const response = await api<{ post: { id: string } }>(`${path}/posts`, {
+              method: "POST",
+              body: { network, text: value.text, photoIds: value.photoIds, scheduledAt: when },
+            })
+            made = { key, postId: response.post.id }
+            state.made.set(network, made)
+          }
+          if (!when) {
+            published = true
+            await api(`${path}/posts/${made.postId}/publish`, { method: "POST" })
+          }
+          state.done.add(network)
+        } catch (error) {
+          // Sin saber si Meta la recibió, no se vuelve a mandar: se mira en la lista («En duda»).
+          if (published && isUnconfirmedSubmit(error)) state.unsure.add(network)
+          onChange()
+          const already = [...state.done].map((n) => NETWORK[n])
+          throw new Error(
+            `${already.length > 0 ? `Ya salió en ${already.join(" y ")}. ` : ""}${
+              state.unsure.has(network)
+                ? `No sabemos si salió en ${NETWORK[network]}: míralo en la lista de publicaciones antes de volver a intentarlo.`
+                : `No salió en ${NETWORK[network]}: ${submitErrorMessage(error)}`
+            }`,
+          )
+        }
+      }
+      if (state.unsure.size > 0) {
+        onChange()
+        throw new Error(
+          `No sabemos si salió en ${[...state.unsure].map((n) => NETWORK[n]).join(" y ")}: míralo en la lista de publicaciones antes de volver a intentarlo.`,
+        )
       }
       toast.success(when ? "Publicación programada." : "Listo: se envió a Meta.")
       onDone()
-    } catch (error) {
-      toast.error(submitErrorMessage(error))
-    } finally {
-      setWorking(false)
-    }
-  }
-  const toggle = (id: string) =>
-    setPhotoIds((ids) =>
-      ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id].slice(0, 10),
+    },
+  })
+  const chosenOf = (value: { facebook: boolean; instagram: boolean }): Network[] =>
+    (["facebook", "instagram"] as const).filter(
+      (n) => value[n] && (n === "facebook" ? can.facebookPublish : can.instagramPublish),
     )
+  const values = useStore(form.store, (state) => state.values)
+  const sending = useStore(form.store, (state) => state.isSubmitting)
+  const error = useFormSubmitError(form)
+  const chosen = chosenOf(values)
+  const photo = data.draft.photos.find((p) => p.id === values.photoIds[0])?.url ?? null
+  const run = (next: "now" | "schedule") => {
+    intent.current = next
+    void submitForm(form, { root: root.current })
+  }
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div ref={root} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="space-y-4">
         <Card title="Dónde">
           {(["facebook", "instagram"] as const).map((n) => {
             const allowed = n === "facebook" ? can.facebookPublish : can.instagramPublish
             return (
-              <label key={n} className="flex min-h-11 items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={networks[n] && allowed}
-                  disabled={!allowed}
-                  onChange={(e) => setNetworks({ ...networks, [n]: e.target.checked })}
-                />
-                <span>
-                  <b>{NETWORK[n]}</b>
-                  {!allowed && (
-                    <span className="text-sm text-muted-foreground"> · falta el permiso</span>
-                  )}
-                </span>
-              </label>
+              <form.AppField key={n} name={n}>
+                {(field) => (
+                  <field.CheckboxField
+                    disabled={!allowed}
+                    className="min-h-11 items-center"
+                    label={
+                      <>
+                        <b>{NETWORK[n]}</b>
+                        {!allowed && (
+                          <span className="text-sm text-muted-foreground"> · falta el permiso</span>
+                        )}
+                      </>
+                    }
+                  />
+                )}
+              </form.AppField>
             )
           })}
         </Card>
@@ -542,43 +620,77 @@ function PublishPanel({
               Los productos de la promoción no tienen fotos. Instagram pide al menos una.
             </p>
           ) : (
-            <ul className="flex flex-wrap gap-2">
-              {data.draft.photos.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    aria-pressed={photoIds.includes(p.id)}
-                    aria-label={`Foto de ${p.productName}`}
-                    onClick={() => toggle(p.id)}
-                    className="size-20 overflow-hidden rounded-lg border-2 border-transparent aria-pressed:border-primary"
-                  >
-                    {p.url && <img src={p.url} alt="" className="size-full object-cover" />}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <form.AppField name="photoIds">
+              {(field) => (
+                <field.Group legend={<span className="sr-only">Fotos</span>}>
+                  {() => (
+                    <ul className="flex flex-wrap gap-2">
+                      {data.draft.photos.map((p) => {
+                        const on = field.state.value.includes(p.id)
+                        return (
+                          <li key={p.id}>
+                            <button
+                              type="button"
+                              aria-pressed={on}
+                              aria-label={`Foto de ${p.productName}`}
+                              onClick={() =>
+                                field.handleChange(
+                                  on
+                                    ? field.state.value.filter((i) => i !== p.id)
+                                    : [...field.state.value, p.id].slice(0, 10),
+                                )
+                              }
+                              className="size-20 overflow-hidden rounded-lg border-2 border-transparent aria-pressed:border-primary"
+                            >
+                              {p.url && (
+                                <img src={p.url} alt="" className="size-full object-cover" />
+                              )}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
           )}
           <p className="text-sm text-muted-foreground">
             Las del producto. Sale la primera foto que elijas.
           </p>
         </Card>
         <Card title="Texto">
-          <Textarea
-            aria-label="Texto de la publicación"
-            rows={5}
-            maxLength={2000}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
+          <form.AppField name="text">
+            {(field) => (
+              <field.TextareaField
+                label="Texto de la publicación"
+                hideLabel
+                rows={5}
+                maxLength={2000}
+              />
+            )}
+          </form.AppField>
           <p className="text-sm text-muted-foreground">
             Lo arma gestorIA con los datos de la promoción: precio, hasta cuándo y unidades. Puedes
             cambiarlo. Si cambias el precio de la promoción después, lo publicado no cambia solo.
           </p>
         </Card>
         <Card title="El link">
-          <p className="rounded-md border bg-muted px-3 py-2 font-mono text-sm break-all">
-            {data.draft.link ?? "Guarda primero el enlace de tu tienda en Tu marca."}
-          </p>
+          <form.AppField name="link">
+            {(field) => (
+              <field.Control label="El link" hideLabel>
+                {(control) => (
+                  <p
+                    id={control.id}
+                    aria-describedby={control.describedBy}
+                    className="rounded-md border bg-muted px-3 py-2 font-mono text-sm break-all"
+                  >
+                    {data.draft.link ?? "Guarda primero el enlace de tu tienda en Tu marca."}
+                  </p>
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
           <p className="text-sm text-muted-foreground">
             Lleva a la promoción en tu vitrina. Con él gestorIA cuenta quién entró, escribió y
             compró. En Instagram los links del texto no se pueden tocar: ahí el texto dice «link en
@@ -591,33 +703,68 @@ function PublishPanel({
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             className="min-h-11"
+            type="button"
             variant="outline"
-            disabled={working || busy || chosen.length === 0 || !text.trim()}
+            disabled={sending || busy}
             onClick={() => setScheduling(!scheduling)}
           >
             Programar…
           </Button>
           <Button
             className="min-h-11"
-            disabled={working || busy || chosen.length === 0 || !text.trim() || !data.draft.link}
-            onClick={() => void send(null)}
+            type="button"
+            disabled={sending || busy}
+            onClick={() => run("now")}
           >
-            {working ? "Enviando…" : "Publicar ahora"}
+            {sending && intent.current === "now" ? "Enviando…" : "Publicar ahora"}
           </Button>
         </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         {scheduling && (
           <div className="flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
-            <div className="text-sm">
-              <Label>Cuándo</Label>
-              <div className="flex gap-2">
-                <DatePickerButton aria-label="Día de la publicación" value={atDay} onChange={setAtDay} />
-                <TimeSelect aria-label="Hora de la publicación" value={atTime} onChange={setAtTime} />
-              </div>
+            <div className="flex gap-2 text-sm">
+              <form.AppField name="atDay">
+                {(field) => (
+                  <field.Control label="Cuándo: día">
+                    {(control) => (
+                      <DatePickerButton
+                        aria-label="Día de la publicación"
+                        id={control.id}
+                        aria-invalid={control.invalid || undefined}
+                        aria-describedby={control.describedBy}
+                        value={field.state.value}
+                        onChange={(day) => field.handleChange(day)}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+              <form.AppField name="atTime">
+                {(field) => (
+                  <field.Control label="Hora">
+                    {(control) => (
+                      <TimeSelect
+                        aria-label="Hora de la publicación"
+                        id={control.id}
+                        invalid={control.invalid}
+                        aria-describedby={control.describedBy}
+                        value={field.state.value}
+                        onChange={(time) => field.handleChange(time)}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
             </div>
             <Button
               className="min-h-11"
-              disabled={working || !at}
-              onClick={() => void send(new Date(at).toISOString())}
+              type="button"
+              disabled={sending}
+              onClick={() => run("schedule")}
             >
               Programar
             </Button>
@@ -631,7 +778,7 @@ function PublishPanel({
             <Preview
               network={n}
               name={storeName}
-              text={text}
+              text={values.text}
               photo={photo}
               link={data.draft.link}
             />
@@ -801,80 +948,159 @@ function dayEnd(day: string) {
   return new Date(`${day}T23:59:59`)
 }
 
-function AdPanel({
+export function AdPanel({
   data,
   storeName,
   currency,
   path,
   onDone,
+  onChange,
 }: {
   data: MetaView
   storeName: string
   currency: string
   path: string
   onDone: () => void
+  /** Algo cambió en Meta aunque no terminó todo: se vuelve a leer el anuncio. */
+  onChange: () => void
 }) {
   const published = data.posts.filter((p) => p.state === "published")
   const today = new Date().toISOString().slice(0, 10)
   const last = data.promotion.endsAt.slice(0, 10)
-  const [postId, setPostId] = useState(published[0]?.id ?? "")
-  const [goal, setGoal] = useState<"traffic" | "whatsapp">("traffic")
-  const [budget, setBudget] = useState("")
-  const [from, setFrom] = useState(today)
-  const [to, setTo] = useState(last < today ? today : last)
-  const [ageMin, setAgeMin] = useState("18")
-  const [ageMax, setAgeMax] = useState("65")
-  const [gender, setGender] = useState<"all" | "men" | "women">("all")
-  const [working, setWorking] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  // «Guardar sin enviar» o «Enviar a Meta»: las dos salen por el mismo formulario.
+  const intent = useRef<"save" | "submit">("submit")
+  // El anuncio ya creado con estos datos: si el envío a Meta falla, reintentar no crea otro.
+  const created = useRef<{ key: string; adId: string; unsure: boolean } | null>(null)
+  const form = useAppForm({
+    defaultValues: {
+      postId: published[0]?.id ?? "",
+      goal: "traffic" as "traffic" | "whatsapp",
+      budget: "",
+      from: today,
+      to: last < today ? today : last,
+      ageMin: "18",
+      ageMax: "65",
+      gender: "all" as "all" | "men" | "women",
+    },
+    validators: {
+      onSubmit: ({ value }) => {
+        const fields: Record<string, string> = {}
+        if (!published.some((p) => p.id === value.postId))
+          fields.postId = "Elige la publicación que se anuncia."
+        const budget = readMoney(value.budget, currency)
+        if (budget === null)
+          fields.budget = "Escribe cuánto quieres gastar en total, por ejemplo 60.00."
+        else if (budget <= 0) fields.budget = "El presupuesto tiene que ser mayor que cero."
+        if (!value.from) fields.from = "Elige el día en que empieza."
+        if (!value.to) fields.to = "Elige el día en que termina."
+        else if (value.from && value.from > value.to)
+          fields.to = "«Hasta» no puede ser antes de «Desde»."
+        const min = readAge(value.ageMin)
+        const max = readAge(value.ageMax)
+        if (min === null) fields.ageMin = "Escribe la edad con números, de 18 a 65."
+        if (max === null) fields.ageMax = "Escribe la edad con números, de 18 a 65."
+        if (min !== null && max !== null && min > max)
+          fields.ageMax = "La edad final no puede ser menor que la inicial."
+        return Object.keys(fields).length > 0 ? { fields } : undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const key = JSON.stringify(value)
+      if (created.current?.key !== key) {
+        const start = dayStart(value.from)
+        const made = await api<{ ad: { id: string } }>(`${path}/ads`, {
+          method: "POST",
+          body: {
+            postId: value.postId,
+            goal: value.goal,
+            budgetCents: readMoney(value.budget, currency),
+            // Si empieza hoy, empieza ahora; el fin es el final del último día.
+            startsAt: (start.getTime() < Date.now() ? new Date() : start).toISOString(),
+            endsAt: dayEnd(value.to).toISOString(),
+            audience: {
+              ageMin: readAge(value.ageMin),
+              ageMax: readAge(value.ageMax),
+              gender: value.gender,
+            },
+          },
+        })
+        created.current = { key, adId: made.ad.id, unsure: false }
+      }
+      const ad = created.current
+      if (intent.current === "submit") {
+        // Es dinero en Meta: si no se sabe si lo recibió, no se manda otra vez a ciegas.
+        if (ad.unsure)
+          throw new Error(
+            "No sabemos si Meta recibió el anuncio. Mira su estado abajo antes de volver a enviarlo.",
+          )
+        try {
+          await api(`${path}/ads/${ad.adId}/submit`, { method: "POST" })
+        } catch (error) {
+          if (isUnconfirmedSubmit(error)) ad.unsure = true
+          onChange()
+          throw error
+        }
+      }
+      toast.success(
+        intent.current === "submit"
+          ? "Enviado a Meta: lo revisan antes de mostrarlo."
+          : "Anuncio guardado.",
+      )
+      onDone()
+    },
+  })
+  const values = useStore(form.store, (state) => state.values)
+  const sending = useStore(form.store, (state) => state.isSubmitting)
+  const error = useFormSubmitError(form)
+  const { postId, goal, budget, from, to } = values
   const post = published.find((p) => p.id === postId)
   const cents = readMoney(budget, currency)
   const days = Math.max(
     1,
-    Math.round((dayEnd(to).getTime() - dayStart(from).getTime()) / 86_400_000),
+    Math.round((dayEnd(to || today).getTime() - dayStart(from || today).getTime()) / 86_400_000),
   )
-  const valid = Boolean(post && cents && cents > 0 && from <= to)
-  const send = async (submit: boolean) => {
-    if (!valid || !cents) return
-    setWorking(true)
-    try {
-      const start = dayStart(from)
-      const made = await api<{ ad: { id: string } }>(`${path}/ads`, {
-        method: "POST",
-        body: {
-          postId,
-          goal,
-          budgetCents: cents,
-          // Si empieza hoy, empieza ahora; el fin es el final del último día.
-          startsAt: (start.getTime() < Date.now() ? new Date() : start).toISOString(),
-          endsAt: dayEnd(to).toISOString(),
-          audience: { ageMin: Number(ageMin), ageMax: Number(ageMax), gender },
-        },
-      })
-      if (submit) await api(`${path}/ads/${made.ad.id}/submit`, { method: "POST" })
-      toast.success(submit ? "Enviado a Meta: lo revisan antes de mostrarlo." : "Anuncio guardado.")
-      onDone()
-    } catch (error) {
-      toast.error(submitErrorMessage(error))
-    } finally {
-      setWorking(false)
-    }
+  const valid = Boolean(post && cents && cents > 0 && from && to && from <= to)
+  const run = (next: "save" | "submit") => {
+    intent.current = next
+    void submitForm(form, {
+      root: root.current,
+      fieldMap: {
+        "audience.ageMin": "ageMin",
+        "audience.ageMax": "ageMax",
+        budgetCents: "budget",
+        startsAt: "from",
+        endsAt: "to",
+      },
+    })
   }
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+    <div ref={root} className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div className="space-y-4">
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             className="min-h-11"
+            type="button"
             variant="outline"
-            disabled={!valid || working}
-            onClick={() => void send(false)}
+            disabled={sending}
+            onClick={() => run("save")}
           >
             Guardar sin enviar
           </Button>
-          <Button className="min-h-11" disabled={!valid || working} onClick={() => void send(true)}>
-            {working ? "Enviando…" : "Enviar a Meta"}
+          <Button
+            className="min-h-11"
+            type="button"
+            disabled={sending}
+            onClick={() => run("submit")}
+          >
+            {sending && intent.current === "submit" ? "Enviando…" : "Enviar a Meta"}
           </Button>
         </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <Card title="Tu cuenta de anuncios">
           <p className="font-medium">{data.availability.adAccountId}</p>
           <p className="text-sm text-muted-foreground">
@@ -884,34 +1110,34 @@ function AdPanel({
         </Card>
         <Card title="Qué se anuncia">
           <div className="grid gap-2 sm:grid-cols-2">
-            <label className="rounded-lg border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
-              <input
-                type="radio"
-                name="ad-source"
-                className="mr-2"
-                checked
-                readOnly
-                aria-describedby="ad-source-help"
-              />
-              <b>La publicación que ya hiciste</b>
+            <div className="rounded-lg border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
+              <label>
+                <input
+                  type="radio"
+                  name="ad-source"
+                  className="mr-2"
+                  checked
+                  readOnly
+                  aria-describedby="ad-source-help"
+                />
+                <b>La publicación que ya hiciste</b>
+              </label>
               <span id="ad-source-help" className="block text-sm text-muted-foreground">
                 Con su foto y su texto
               </span>
               {published.length > 1 && (
-                <select
-                  aria-label="Publicación"
-                  className="mt-2 w-full rounded border p-2 text-sm"
-                  value={postId}
-                  onChange={(e) => setPostId(e.target.value)}
-                >
-                  {published.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {NETWORK[p.network]}
-                    </option>
-                  ))}
-                </select>
+                <form.AppField name="postId">
+                  {(field) => (
+                    <field.SelectField
+                      label="Publicación"
+                      hideLabel
+                      className="mt-2"
+                      options={published.map((p) => ({ value: p.id, label: NETWORK[p.network] }))}
+                    />
+                  )}
+                </form.AppField>
               )}
-            </label>
+            </div>
             <div className="rounded-lg border border-dashed p-3 text-muted-foreground">
               <b>Una nueva, solo para el anuncio</b>
               <span className="block text-sm">Con otra foto u otro texto. Todavía no está.</span>
@@ -919,61 +1145,107 @@ function AdPanel({
           </div>
         </Card>
         <Card title="Qué quieres lograr">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(
-              [
-                [
-                  "traffic",
-                  "Que entren a tu vitrina",
-                  "Al tocar el anuncio llegan a la promoción, con su link.",
-                ],
-                [
-                  "whatsapp",
-                  "Que te escriban por WhatsApp",
-                  "Al tocarlo se abre el chat con Sofi. Meta avisa de qué anuncio vino cada chat.",
-                ],
-              ] as const
-            ).map(([value, title, help]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={goal === value}
-                onClick={() => setGoal(value)}
-                className="rounded-lg border p-3 text-left aria-pressed:border-primary aria-pressed:bg-primary-soft"
-              >
-                <b>{title}</b>
-                <span className="block text-sm text-muted-foreground">{help}</span>
-              </button>
-            ))}
-          </div>
+          <form.AppField name="goal">
+            {(field) => (
+              <field.Group legend={<span className="sr-only">Qué quieres lograr</span>}>
+                {() => (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        [
+                          "traffic",
+                          "Que entren a tu vitrina",
+                          "Al tocar el anuncio llegan a la promoción, con su link.",
+                        ],
+                        [
+                          "whatsapp",
+                          "Que te escriban por WhatsApp",
+                          "Al tocarlo se abre el chat con Sofi. Meta avisa de qué anuncio vino cada chat.",
+                        ],
+                      ] as const
+                    ).map(([value, title, help]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={goal === value}
+                        onClick={() => field.handleChange(value)}
+                        className="rounded-lg border p-3 text-left aria-pressed:border-primary aria-pressed:bg-primary-soft"
+                      >
+                        <b>{title}</b>
+                        <span className="block text-sm text-muted-foreground">{help}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </field.Group>
+            )}
+          </form.AppField>
         </Card>
         <Card title="Cuánto y qué días">
           <div className="flex flex-wrap gap-3">
-            <div className="text-sm">
-              <Label htmlFor="promotion-meta-field-2">Presupuesto total</Label>
-              <Input
-                id="promotion-meta-field-2"
-                inputMode="decimal"
-                placeholder="60.00"
-                value={budget}
-                onChange={(e) => setBudget(e.target.value)}
-                aria-describedby="ad-budget-help"
-              />
-            </div>
-            <div className="text-sm">
-              <Label>Desde</Label>
-              <DatePickerButton
-                aria-label="Desde"
-                value={from}
-                min={today}
-                max={last}
-                onChange={setFrom}
-              />
-            </div>
-            <div className="text-sm">
-              <Label>Hasta</Label>
-              <DatePickerButton aria-label="Hasta" value={to} min={from} max={last} onChange={setTo} />
-            </div>
+            <form.AppField name="budget">
+              {(field) => (
+                <field.Control
+                  label="Presupuesto total"
+                  id="promotion-meta-field-2"
+                  className="w-auto text-sm"
+                >
+                  {(control) => (
+                    <MoneyInput
+                      control={{
+                        ...control,
+                        props: {
+                          ...control.props,
+                          "aria-describedby": [control.describedBy, "ad-budget-help"]
+                            .filter(Boolean)
+                            .join(" "),
+                        },
+                      }}
+                      currency={currency}
+                      placeholder="60.00"
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+            <form.AppField name="from">
+              {(field) => (
+                <field.Control label="Desde" className="w-auto text-sm">
+                  {(control) => (
+                    <DatePickerButton
+                      aria-label="Desde"
+                      id={control.id}
+                      aria-invalid={control.invalid || undefined}
+                      aria-describedby={control.describedBy}
+                      value={field.state.value}
+                      min={today}
+                      max={last}
+                      onChange={(day) => field.handleChange(day)}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+            <form.AppField name="to">
+              {(field) => (
+                <field.Control label="Hasta" className="w-auto text-sm">
+                  {(control) => (
+                    <DatePickerButton
+                      aria-label="Hasta"
+                      id={control.id}
+                      aria-invalid={control.invalid || undefined}
+                      aria-describedby={control.describedBy}
+                      value={field.state.value}
+                      min={from}
+                      max={last}
+                      onChange={(day) => field.handleChange(day)}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
           </div>
           <p id="ad-budget-help" className="text-sm text-muted-foreground">
             {cents && valid
@@ -984,53 +1256,62 @@ function AdPanel({
           <Pending>Meta: presupuesto mínimo según la moneda de la cuenta</Pending>
         </Card>
         <Card title="A quién se muestra">
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-start gap-3">
             <p className="text-sm">
               <b>Dónde</b>
               <span className="block text-muted-foreground">Todo el país de tu tienda</span>
             </p>
-            <div className="text-sm">
-              <Label htmlFor="promotion-meta-field-5">Edad desde</Label>
-              <Input
-                id="promotion-meta-field-5"
-                inputMode="numeric"
-                className="w-24"
-                value={ageMin}
-                onChange={(e) => setAgeMin(e.target.value)}
-              />
-            </div>
-            <div className="text-sm">
-              <Label htmlFor="promotion-meta-field-6">hasta</Label>
-              <Input
-                id="promotion-meta-field-6"
-                inputMode="numeric"
-                className="w-24"
-                value={ageMax}
-                onChange={(e) => setAgeMax(e.target.value)}
-              />
-            </div>
+            <form.AppField name="ageMin">
+              {(field) => (
+                <field.TextField
+                  id="promotion-meta-field-5"
+                  label="Edad desde"
+                  inputMode="numeric"
+                  inputClassName="w-24"
+                  className="w-auto text-sm"
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="ageMax">
+              {(field) => (
+                <field.TextField
+                  id="promotion-meta-field-6"
+                  label="hasta"
+                  inputMode="numeric"
+                  inputClassName="w-24"
+                  className="w-auto text-sm"
+                />
+              )}
+            </form.AppField>
           </div>
-          <fieldset className="flex flex-wrap gap-2">
-            <legend className="sr-only">Quiénes</legend>
-            {(
-              [
-                ["all", "Todas las personas"],
-                ["women", "Mujeres"],
-                ["men", "Hombres"],
-              ] as const
-            ).map(([value, label]) => (
-              <Button
-                key={value}
-                type="button"
-                size="sm"
-                variant={gender === value ? "default" : "outline"}
-                aria-pressed={gender === value}
-                onClick={() => setGender(value)}
-              >
-                {label}
-              </Button>
-            ))}
-          </fieldset>
+          <form.AppField name="gender">
+            {(field) => (
+              <field.Group legend={<span className="sr-only">Quiénes</span>}>
+                {() => (
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        ["all", "Todas las personas"],
+                        ["women", "Mujeres"],
+                        ["men", "Hombres"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <Button
+                        key={value}
+                        type="button"
+                        size="sm"
+                        variant={field.state.value === value ? "default" : "outline"}
+                        aria-pressed={field.state.value === value}
+                        onClick={() => field.handleChange(value)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </field.Group>
+            )}
+          </form.AppField>
           <p className="text-sm text-muted-foreground">Solo esto. Lo demás lo afina Meta.</p>
           <Pending>Meta: elegir una ciudad o región pide su clave de lugar</Pending>
         </Card>
@@ -1058,6 +1339,13 @@ function AdPanel({
       </div>
     </div>
   )
+}
+
+/** Una edad de Meta: entero de 18 a 65 (lo mismo que acepta el servidor); null si no se lee. */
+function readAge(text: string): number | null {
+  if (!/^\d{1,3}$/.test(text.trim())) return null
+  const age = Number(text)
+  return age >= 18 && age <= 65 ? age : null
 }
 
 /* ------------------------------------------------------------------------ el anuncio y su balance */
