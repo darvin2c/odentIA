@@ -1184,6 +1184,13 @@
       "when": 1796149943148,
       "tag": "0168_demos_de_tiendas_de_gestoria",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1796756430649,
+      "tag": "0169_plan_de_partners",
+      "breakpoints": true
     }
   ]
 }

@@ -34,6 +34,7 @@ import {
   storageUsageDay,
 } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 import { externalAccountOf } from "./app-accounts.js"
 import { invalidField, isUniqueViolation, notFound, ServiceError, validation } from "./errors.js"
 import { sniffFileContent } from "./file-content.js"
@@ -41,6 +42,7 @@ import { getOrgLocale, orgProduct } from "./locale.js"
 import { panelOrigin } from "./public-links.js"
 import { assertActionPricingFloor } from "./saas-actions.js"
 import { defaultPlanOf } from "./saas-plan-product.js"
+import { createPartnerCommissions, evaluateRewardsAfterPayment } from "./saas-partners.js"
 import { getSaasAlerts } from "./saas-terms.js"
 import { loadSaasTermsTimeline, saasTermsAt } from "./saas-commercial-terms.js"
 import {
@@ -137,6 +139,8 @@ export async function snapshotSaasSeller(
       sellerWindowDays: seller.windowDays,
       sellerStartedAt: now,
       sellerEndedAt: null,
+      // Toda venta asignada desde el plan de partners cobra con él (primer pago y red).
+      sellerPlan: "red",
       updatedAt: now,
     })
     .where(eq(saasSubscription.organizationId, orgId))
@@ -164,6 +168,7 @@ export async function assignSaasSeller(
         sellerId: null,
         sellerRateBps: null,
         sellerWindowDays: null,
+        sellerPlan: null,
         sellerEndedAt: now,
         updatedAt: now,
       })
@@ -811,6 +816,8 @@ export interface SaasSubscriptionRow {
   sellerId: string | null
   sellerRateBps: number | null
   sellerWindowDays: number | null
+  /** «red»: cobra con el plan de partners. */
+  sellerPlan: string | null
   sellerStartedAt: Date | null
   sellerEndedAt: Date | null
   discountBps: number
@@ -851,6 +858,7 @@ export async function getSaasSubscription(
     sellerId: row.sellerId,
     sellerRateBps: row.sellerRateBps,
     sellerWindowDays: row.sellerWindowDays,
+    sellerPlan: row.sellerPlan,
     sellerStartedAt: row.sellerStartedAt,
     sellerEndedAt: row.sellerEndedAt,
     discountBps: row.discountBps,
@@ -930,6 +938,7 @@ export async function startSaasTrial(
       patch.sellerId = sellerSnapshot.id
       patch.sellerRateBps = sellerSnapshot.rateBps
       patch.sellerWindowDays = sellerSnapshot.windowDays
+      patch.sellerPlan = "red"
       if (!existing.sellerStartedAt) patch.sellerStartedAt = now
       patch.sellerEndedAt = null
     }
@@ -980,6 +989,7 @@ export async function startSaasTrial(
         sellerId: sellerSnapshot?.id ?? null,
         sellerRateBps: sellerSnapshot?.rateBps ?? null,
         sellerWindowDays: sellerSnapshot?.windowDays ?? null,
+        sellerPlan: sellerSnapshot ? "red" : null,
         sellerStartedAt: sellerSnapshot ? now : null,
       })
       .returning()
@@ -1010,6 +1020,7 @@ export async function startSaasTrial(
       sellerId: sellerSnapshot?.id ?? null,
       sellerRateBps: sellerSnapshot?.rateBps ?? null,
       sellerWindowDays: sellerSnapshot?.windowDays ?? null,
+      sellerPlan: sellerSnapshot ? "red" : null,
       sellerStartedAt: sellerSnapshot ? now : null,
     })
     .returning()
@@ -2095,7 +2106,7 @@ export async function confirmSaasPayment(
     const [existing] = await tx
       .select({ id: saasSellerCommission.id })
       .from(saasSellerCommission)
-      .where(eq(saasSellerCommission.paymentId, payment.id))
+      .where(and(eq(saasSellerCommission.paymentId, payment.id), eq(saasSellerCommission.tier, 0)))
       .limit(1)
     return { payment: toPaymentRow(payment), charge, commissionId: existing?.id ?? null }
   }
@@ -2145,8 +2156,10 @@ export async function confirmSaasPayment(
   // comerciales) y con atribución abierta.
   let commissionId: string | null = null
   const sub = await getSaasSubscription(tx, orgId)
+  const partnerPlan = sub?.sellerPlan === "red"
   if (sub && !sub.isDemo && sub.sellerId && sub.sellerRateBps !== null && !sub.sellerEndedAt) {
-    if (now <= (await clinicCommissionCutoff(tx, sub))) {
+    // El plan de partners paga mientras el cliente pague; lo de antes, solo los primeros meses.
+    if (partnerPlan || now <= (await clinicCommissionCutoff(tx, sub))) {
       const windowDays = sub.sellerWindowDays ?? 90
       // La comisión es sobre lo cobrado sin impuesto: el IGV no es ingreso de odentIA.
       const [taxed] = row.chargeId
@@ -2157,24 +2170,38 @@ export async function confirmSaasPayment(
             .limit(1)
         : []
       const base = taxed && taxed.tax > 0 && taxed.amount > 0 ? Math.round((row.amountCents * (taxed.amount - taxed.tax)) / taxed.amount) : row.amountCents
-      const commissionCents = Math.floor((base * sub.sellerRateBps) / 10000)
-      const [created] = await tx
-        .insert(saasSellerCommission)
-        .values({
-          organizationId: orgId,
+      if (partnerPlan) {
+        commissionId = await createPartnerCommissions(tx, {
+          orgId,
           paymentId: row.id,
+          chargeId: row.chargeId,
           sellerId: sub.sellerId,
-          rateBps: sub.sellerRateBps,
-          windowDays,
           baseCents: base,
-          commissionCents,
           currency: row.currency,
+          windowDays,
           adjustableUntil: addDays(now, windowDays),
-          status: "pendiente",
         })
-        .onConflictDoNothing({ target: saasSellerCommission.paymentId })
-        .returning()
-      commissionId = created?.id ?? null
+        await evaluateRewardsAfterPayment(tx, sub.sellerId, now)
+      } else {
+        const commissionCents = Math.floor((base * sub.sellerRateBps) / 10000)
+        const [created] = await tx
+          .insert(saasSellerCommission)
+          .values({
+            organizationId: orgId,
+            paymentId: row.id,
+            sellerId: sub.sellerId,
+            rateBps: sub.sellerRateBps,
+            windowDays,
+            baseCents: base,
+            commissionCents,
+            currency: row.currency,
+            adjustableUntil: addDays(now, windowDays),
+            status: "pendiente",
+          })
+          .onConflictDoNothing({ target: [saasSellerCommission.paymentId, saasSellerCommission.tier] })
+          .returning()
+        commissionId = created?.id ?? null
+      }
     }
   }
   // Al día comercial: si ya no hay saldo, vuelve a activa (sin tocar seguridad).
@@ -2261,12 +2288,13 @@ export async function reverseSaasPayment(
   if (!row) throw notFound("Pago")
   if (row.chargeId) await refreshChargeStatus(tx, orgId, row.chargeId)
   let adjustmentId: string | null = null
-  const [commission] = await tx
+  // Con el plan de partners un cobro tiene una comisión por nivel: se deshacen todas.
+  const commissions = await tx
     .select()
     .from(saasSellerCommission)
     .where(eq(saasSellerCommission.paymentId, payment.id))
-    .limit(1)
-  if (commission) {
+    .orderBy(asc(saasSellerCommission.tier))
+  for (const commission of commissions) {
     if (commission.status === "liquidada" && commission.commissionCents > 0) {
       const [adjustment] = await tx
         .insert(saasCommissionAdjustment)
@@ -2281,7 +2309,7 @@ export async function reverseSaasPayment(
           createdBy: actorUserId,
         })
         .returning()
-      adjustmentId = adjustment?.id ?? null
+      adjustmentId ??= adjustment?.id ?? null
       await tx
         .update(saasSellerCommission)
         .set({ status: "ajustada" })
@@ -2459,22 +2487,60 @@ export interface SaasSellerRow {
   rateBps: number
   windowDays: number
   isActive: boolean
+  /** Plan de partners: quien lo trajo. */
+  parentSellerId?: string | null
+  parentName?: string | null
+  /** Entró con un enlace y espera que lo activen. */
+  pending?: boolean
+  /** Correo de su cuenta (con él entra a «Mis ganancias»). */
+  email?: string | null
+  /** El nivel de premios más alto que alcanzó. */
+  levelName?: string | null
 }
 
 export async function listSaasSellers(tx: Db, includeInactive = false): Promise<SaasSellerRow[]> {
+  const parent = alias(saasSeller, "parent")
   const rows = await tx
-    .select()
+    .select({
+      seller: saasSeller,
+      parentName: parent.displayName,
+      email: user.email,
+      levelName: sql<string | null>`(
+        select l.name from admin.saas_reward_achievement a
+        join admin.saas_reward_level l on l.id = a.level_id
+        where a.seller_id = ${saasSeller.id}
+        order by l.min_billing_cents desc limit 1
+      )`,
+    })
     .from(saasSeller)
-    .where(includeInactive ? undefined : eq(saasSeller.isActive, true))
+    .leftJoin(parent, eq(parent.id, saasSeller.parentSellerId))
+    .leftJoin(user, eq(user.id, saasSeller.userId))
+    .where(includeInactive ? undefined : and(eq(saasSeller.isActive, true), isNull(saasSeller.pendingSince)))
     .orderBy(asc(saasSeller.displayName))
-  return rows.map((row) => ({
+  return rows.map(({ seller: row, parentName, email, levelName }) => ({
     id: row.id,
     userId: row.userId,
     displayName: row.displayName,
     rateBps: row.rateBps,
     windowDays: row.windowDays,
     isActive: row.isActive,
+    parentSellerId: row.parentSellerId,
+    parentName,
+    pending: row.pendingSince !== null,
+    email,
+    levelName,
   }))
+}
+
+/** ¿Quedaría un ciclo si `sellerId` pasa a estar debajo de `parentId`? */
+async function wouldLoop(tx: Db, sellerId: string, parentId: string): Promise<boolean> {
+  let current: string | null = parentId
+  for (let step = 0; step < 50 && current; step++) {
+    if (current === sellerId) return true
+    const [row] = await tx.select({ parentId: saasSeller.parentSellerId }).from(saasSeller).where(eq(saasSeller.id, current)).limit(1)
+    current = row?.parentId ?? null
+  }
+  return false
 }
 
 export async function upsertSaasSeller(
@@ -2486,6 +2552,10 @@ export async function upsertSaasSeller(
     rateBps: number
     windowDays?: number
     isActive?: boolean
+    /** Plan de partners: quien lo trajo; nulo, nadie; sin el campo, no cambia. */
+    parentSellerId?: string | null
+    /** Para editar uno que ya existe (sin cuenta o con ella). */
+    id?: string | null
   },
 ): Promise<SaasSellerRow> {
   const displayName = input.displayName.trim()
@@ -2496,20 +2566,34 @@ export async function upsertSaasSeller(
   const windowDays = input.windowDays ?? 90
   if (!Number.isInteger(windowDays) || windowDays < 0 || windowDays > 730)
     throw invalidField("windowDays", "La ventana debe estar entre 0 y 730 días")
-  if (input.userId) {
-    const [existing] = await tx
-      .select()
-      .from(saasSeller)
-      .where(eq(saasSeller.userId, input.userId))
-      .limit(1)
+  if (input.parentSellerId) {
+    const [parentRow] = await tx.select({ id: saasSeller.id }).from(saasSeller).where(eq(saasSeller.id, input.parentSellerId)).limit(1)
+    if (!parentRow) throw invalidField("parentSellerId", "Ese partner ya no está: elige otro")
+  }
+  const [byId] = input.id ? await tx.select().from(saasSeller).where(eq(saasSeller.id, input.id)).limit(1) : []
+  if (input.id && !byId) throw notFound("Vendedor")
+  if (input.userId || byId) {
+    const [byUser] = input.userId
+      ? await tx.select().from(saasSeller).where(eq(saasSeller.userId, input.userId)).limit(1)
+      : []
+    if (byId && byUser && byUser.id !== byId.id) throw invalidField("email", "Esa cuenta ya es de otro partner")
+    const existing = byId ?? byUser
     if (existing) {
+      if (input.parentSellerId && (await wouldLoop(tx, existing.id, input.parentSellerId))) {
+        throw invalidField("parentSellerId", "Así quedaría debajo de su propia gente: elige otro")
+      }
+      const active = input.isActive ?? true
       const [row] = await tx
         .update(saasSeller)
         .set({
           displayName,
           rateBps: input.rateBps,
           windowDays,
-          isActive: input.isActive ?? true,
+          isActive: active,
+          ...(input.userId ? { userId: input.userId } : {}),
+          ...(input.parentSellerId !== undefined ? { parentSellerId: input.parentSellerId } : {}),
+          // Activarlo también lo saca de «por activar».
+          ...(active ? { pendingSince: null } : {}),
           updatedAt: new Date(),
         })
         .where(eq(saasSeller.id, existing.id))
@@ -2534,6 +2618,7 @@ export async function upsertSaasSeller(
       rateBps: input.rateBps,
       windowDays,
       isActive: input.isActive ?? true,
+      parentSellerId: input.parentSellerId ?? null,
     })
     .returning()
   if (!row) throw new ServiceError("INTERNAL", 409, "No se pudo guardar el vendedor")
