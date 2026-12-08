@@ -1,4 +1,5 @@
 import { Badge, Button, FormattedTextEditor, Input, toast } from "@shared/ui"
+import { useAppForm, useFormSubmit } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { Sparkles, X } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
@@ -9,6 +10,7 @@ import { AiGlow, FormattedProposal, ImproveInPlace } from "./ai-writing"
 import { useProductSheetContext } from "./context"
 import { HowItArrives, HowItArrivesToggle, StrikeNotice } from "./how-it-arrives"
 import { FieldProblem, Section } from "./parts"
+import { SheetField } from "./sheet-form"
 
 /**
  * El nombre y la descripción para vender (lienzo «La ficha del producto y la vitrina», tablero
@@ -171,19 +173,17 @@ export function ImproveResult({
 }
 
 export function TextCard() {
-  const { draft, edit, change, errors, store, sheet } = useProductSheetContext()
+  const { draft, edit, store, sheet } = useProductSheetContext()
   const ia = useProductSheetAi()
   const nameId = useId()
   const taglineId = useId()
   const textId = useId()
-  const problemId = useId()
   // El nombre vacío no se guarda: queda lo escrito y se avisa en el campo.
   const [name, setName] = useState(draft.name)
   useEffect(() => setName(draft.name), [draft.name])
   const empty = !name.trim()
   const improve = useImprove(store.id, draft.description, undefined, { productId: sheet.id })
   const capOff = ia.cap ? !ia.cap.available : false
-  const descriptionError = errors.description
   return (
     <Section
       id="texto"
@@ -192,88 +192,92 @@ export function TextCard() {
       summary={draft.name}
     >
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={nameId} className="text-sm font-medium">
-          Nombre
-        </label>
-        <AiGlow active={ia.writing("name") && empty}>
-          <Input
-            id={nameId}
-            value={name}
-            maxLength={120}
-            disabled={!edit}
-            aria-invalid={empty || errors.name ? true : undefined}
-            onChange={(e) => {
-              setName(e.target.value)
-              if (e.target.value.trim())
-                change("Cambiaste el nombre", (d) => (d.name = e.target.value), { group: "name" })
-            }}
-          />
-        </AiGlow>
-        <FieldProblem message={empty ? "Escribe el nombre del producto" : errors.name} />
+        <SheetField name="name" id={nameId} label="Nombre" className="gap-1.5">
+          {(control, set) => (
+            <AiGlow active={ia.writing("name") && empty}>
+              <Input
+                {...control.props}
+                value={name}
+                maxLength={120}
+                disabled={!edit}
+                aria-invalid={empty || control.invalid ? true : undefined}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  // Vacío no se guarda: queda lo escrito en el campo y se avisa.
+                  set(e.target.value, "Cambiaste el nombre", {
+                    group: "name",
+                    send: !!e.target.value.trim(),
+                  })
+                }}
+              />
+            </AiGlow>
+          )}
+        </SheetField>
+        <FieldProblem message={empty ? "Escribe el nombre del producto" : undefined} />
         <TextProposal field="name" />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={taglineId} className="text-sm font-medium">
-          Frase de venta
-        </label>
-        <p className="text-xs text-muted-foreground">
-          Una línea que va debajo del nombre en la vitrina.
-        </p>
-        <AiGlow active={ia.writing("tagline") && !draft.tagline.trim()}>
-          <Input
-            id={taglineId}
-            value={draft.tagline}
-            maxLength={TAGLINE_MAX}
-            disabled={!edit}
-            placeholder="El mocasín que te lleva de la oficina a la cena"
-            aria-invalid={errors.tagline ? true : undefined}
-            onChange={(e) =>
-              change("Cambiaste la frase de venta", (d) => (d.tagline = e.target.value), {
-                group: "tagline",
-              })
-            }
-          />
-        </AiGlow>
-        <FieldProblem message={errors.tagline} />
+        <SheetField name="tagline" id={taglineId} label="Frase de venta" className="gap-1.5">
+          {(control, set) => (
+            <>
+              <p className="text-xs text-muted-foreground">
+                Una línea que va debajo del nombre en la vitrina.
+              </p>
+              <AiGlow active={ia.writing("tagline") && !draft.tagline.trim()}>
+                <Input
+                  {...control.props}
+                  value={draft.tagline}
+                  maxLength={TAGLINE_MAX}
+                  disabled={!edit}
+                  placeholder="El mocasín que te lleva de la oficina a la cena"
+                  onChange={(e) =>
+                    set(e.target.value, "Cambiaste la frase de venta", { group: "tagline" })
+                  }
+                />
+              </AiGlow>
+            </>
+          )}
+        </SheetField>
         <TextProposal field="tagline" />
       </div>
       <div className="grid min-w-0 gap-4 @4xl/ficha:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor={textId} className="text-sm font-medium">
-            Descripción para vender
-          </label>
-          <ImproveInPlace
-            improve={improve}
-            value={draft.description}
-            onUse={(text) => change("Usaste el texto mejorado", (d) => (d.description = text))}
+          <SheetField
+            name="description"
+            id={textId}
+            label="Descripción para vender"
+            className="gap-1.5"
           >
-            <AiGlow active={ia.writing("description") && !draft.description.trim()}>
-              <FormattedTextEditor
-                id={textId}
+            {(control, set) => (
+              <ImproveInPlace
+                improve={improve}
                 value={draft.description}
-                disabled={!edit}
-                maxLength={DESCRIPTION_MAX}
-                placeholder="Qué es y para qué sirve. Sofi lo usa al responder."
-                aria-invalid={descriptionError ? true : undefined}
-                aria-describedby={descriptionError ? problemId : undefined}
-                tools={
-                  ia.active ? (
-                    <ImproveButton
-                      pending={improve.pending}
-                      disabled={capOff || !draft.description.trim()}
-                      onClick={improve.run}
-                    />
-                  ) : undefined
-                }
-                onChange={(text) =>
-                  change("Cambiaste la descripción", (d) => (d.description = text), {
-                    group: "texto",
-                  })
-                }
-              />
-            </AiGlow>
-          </ImproveInPlace>
-          <FieldProblem id={problemId} message={descriptionError} />
+                onUse={(text) => set(text, "Usaste el texto mejorado")}
+              >
+                <AiGlow active={ia.writing("description") && !draft.description.trim()}>
+                  <FormattedTextEditor
+                    id={control.id}
+                    value={draft.description}
+                    disabled={!edit}
+                    maxLength={DESCRIPTION_MAX}
+                    placeholder="Qué es y para qué sirve. Sofi lo usa al responder."
+                    aria-invalid={control.invalid ? true : undefined}
+                    aria-describedby={control.describedBy}
+                    tools={
+                      ia.active ? (
+                        <ImproveButton
+                          pending={improve.pending}
+                          disabled={capOff || !draft.description.trim()}
+                          onClick={improve.run}
+                        />
+                      ) : undefined
+                    }
+                    onChange={(text) => set(text, "Cambiaste la descripción", { group: "texto" })}
+                  />
+                </AiGlow>
+              </ImproveInPlace>
+            )}
+          </SheetField>
           {edit ? <StrikeNotice text={draft.description} /> : null}
           <CapNote />
           {improve.better ? null : <TextProposal field="description" block />}
@@ -295,15 +299,32 @@ export function TextCard() {
  */
 function OccasionsField() {
   const { draft, edit, change, errors } = useProductSheetContext()
-  const [word, setWord] = useState("")
   const labelId = useId()
   const full = draft.occasions.length >= OCCASIONS_MAX
+  const clean = (raw: string) => raw.trim().replace(/\s+/g, " ")
+  const taken = (w: string) =>
+    draft.occasions.some((o) => o.localeCompare(w, "es", { sensitivity: "base" }) === 0)
   const add = (raw: string) => {
-    const w = raw.trim().replace(/\s+/g, " ")
-    if (!w || draft.occasions.length >= OCCASIONS_MAX) return
-    if (draft.occasions.some((o) => o.localeCompare(w, "es", { sensitivity: "base" }) === 0)) return
+    const w = clean(raw)
+    if (!w || draft.occasions.length >= OCCASIONS_MAX || taken(w)) return
     change(`Agregaste «${w}» a «Ideal para»`, (d) => d.occasions.push(w))
   }
+  // «Oficina, una cena… y Enter»: un formulario chico que, al enviarse, suma la ocasión.
+  const wordForm = useAppForm({
+    defaultValues: { word: "" },
+    validators: {
+      // Repetida: se dice en su campo (vacía no es un error: Enter sin nada no hace nada).
+      onSubmit: ({ value }) => {
+        const w = clean(value.word)
+        return w && taken(w) ? { fields: { word: `«${w}» ya está` } } : undefined
+      },
+    },
+    onSubmit: ({ value, formApi }) => {
+      add(value.word)
+      formApi.reset()
+    },
+  })
+  const addWord = useFormSubmit(wordForm)
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-sm font-medium" id={labelId}>
@@ -345,21 +366,23 @@ function OccasionsField() {
       ) : null}
       <OccasionProposals onAdd={add} />
       {edit && !full ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            add(word)
-            setWord("")
-          }}
-        >
-          <Input
-            value={word}
-            maxLength={OCCASION_MAX}
-            onChange={(e) => setWord(e.target.value)}
-            placeholder="Oficina, una cena, regalo… y Enter"
-            className="h-9 max-w-sm"
-            aria-label="Agregar una ocasión a «Ideal para»"
-          />
+        <form noValidate onSubmit={addWord}>
+          <wordForm.AppField name="word">
+            {(field) => (
+              <field.Control label="Agregar una ocasión a «Ideal para»" hideLabel>
+                {(control) => (
+                  <Input
+                    {...control.props}
+                    value={field.state.value}
+                    maxLength={OCCASION_MAX}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    placeholder="Oficina, una cena, regalo… y Enter"
+                    className="h-9 max-w-sm"
+                  />
+                )}
+              </field.Control>
+            )}
+          </wordForm.AppField>
         </form>
       ) : null}
       <FieldProblem

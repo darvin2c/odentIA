@@ -397,6 +397,15 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   demás. El margen se dibuja con el costo
   que da el servidor solo con `costs.view`; lo que cobraría Sofi es siempre `POST /simular`. Las
   propuestas de la IA entran con `AiSuggestion`, nunca dibujadas a mano.
+  Los campos de la ficha son `useAppForm` unido al almacén por un adaptador (`product/sheet-form.tsx`):
+  `ProductSheetStore` sigue siendo la fuente de verdad y quien guarda (cuadrícula primero, `PATCH` con
+  `version`, 409 `STALE`, deshacer, fusión por campo); el formulario solo pinta. Lo que cambia el
+  borrador (deshacer, IA, otra pestaña) pasa a los valores del formulario sin escuchas; quien escribe
+  en un campo usa `SheetField` y `set(valor, rótulo, { group })`, y la escucha lo entrega a
+  `store.change` con el mismo rótulo y grupo de deshacer. Lo que el servidor rechaza (`errors` del
+  almacén) sale en su campo con `addSubmitErrors`. Un campo nuevo de la ficha es un `SheetField`, no
+  un `useState` ni un `change` suelto; la cuadrícula de celdas (`sheet.tsx`) es el control del dato
+  `grid` y sigue por `store.change`.
 
 ## El menú y Configuración (entrega 3 del lienzo «gestorIA como odentIA»; ADR 0225)
 

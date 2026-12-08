@@ -19,7 +19,8 @@ import {
   useIsMobile,
 } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
-import { PageNotice, RadioChips } from "@shared/ui-patterns"
+import { PageNotice, RadioChips, useAppForm, useFormSubmit } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { Check, Pipette, Plus, Trash2 } from "lucide-react"
 import { type PointerEvent as ReactPointerEvent, useEffect, useId, useRef, useState } from "react"
 import { readValues } from "../catalog"
@@ -139,25 +140,41 @@ function HexField({
   label: string
   disabled?: boolean
 }) {
-  const [text, setText] = useState((value ?? "").replace("#", ""))
-  useEffect(() => setText((value ?? "").replace("#", "")), [value])
+  const shown = (value ?? "").replace("#", "")
+  // Un formulario por código: lo escrito vale al llegar a 6 y, a medias, se dice al salir del campo.
+  const form = useAppForm({ defaultValues: { hex: shown } })
+  useEffect(() => form.setFieldValue("hex", shown, { dontRunListeners: true }), [form, shown])
   return (
-    <InputGroup className="w-32">
-      <InputGroupAddon>#</InputGroupAddon>
-      <InputGroupInput
-        aria-label={label}
-        value={text}
-        maxLength={6}
-        spellCheck={false}
-        disabled={disabled}
-        className="font-mono uppercase"
-        onChange={(e) => {
-          const v = e.target.value.replace(/[^0-9a-f]/gi, "")
-          setText(v)
-          if (v.length === 6) onChange(`#${v.toLowerCase()}`)
-        }}
-      />
-    </InputGroup>
+    <form.AppField
+      name="hex"
+      validators={{
+        onBlur: ({ value: text }) =>
+          text && text.length !== 6 ? "El código tiene 6 letras o números" : undefined,
+      }}
+    >
+      {(field) => (
+        <field.Control label={label} hideLabel className="w-32">
+          {(control) => (
+            <InputGroup className="w-32">
+              <InputGroupAddon>#</InputGroupAddon>
+              <InputGroupInput
+                {...control.props}
+                value={field.state.value}
+                maxLength={6}
+                spellCheck={false}
+                disabled={disabled}
+                className="font-mono uppercase"
+                onChange={(e) => {
+                  const v = e.target.value.replace(/[^0-9a-f]/gi, "")
+                  field.handleChange(v)
+                  if (v.length === 6) onChange(`#${v.toLowerCase()}`)
+                }}
+              />
+            </InputGroup>
+          )}
+        </field.Control>
+      )}
+    </form.AppField>
   )
 }
 
@@ -271,7 +288,6 @@ function PhotoChoice({
 function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
   const { draft, edit, change, industry, sheet, store } = useProductSheetContext()
   const [dropper, setDropper] = useState<1 | 2 | null>(null)
-  const [name, setName] = useState(row.value)
   const nameId = useId()
   const grid = draft.grid!
   const rowLabel = (grid.rowName ?? industry?.rowLabel ?? "Color").toLowerCase()
@@ -283,7 +299,13 @@ function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
   )
   const source = usePhotoUrl(store.id, (own[0] ?? sheet.photos[0])?.id ?? null)
   const second = usePhotoUrl(store.id, own[1]?.id ?? null)
-  useEffect(() => setName(row.value), [row.value])
+  // El nombre se escribe aquí y se cambia en la ficha al salir del campo o con Enter.
+  const form = useAppForm({ defaultValues: { name: row.value } })
+  useEffect(
+    () => form.setFieldValue("name", row.value, { dontRunListeners: true }),
+    [form, row.value],
+  )
+  const name = useStore(form.store, (state) => state.values.name)
 
   const set = (label: string, fn: (r: GridRow, d: Draft) => void, group?: string) =>
     change(
@@ -303,7 +325,8 @@ function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
       r.value = value
     })
   }
-  const taken = grid.rows.some((r) => r.id !== row.id && sameText(r.value, name.trim()))
+  const isTaken = (text: string) =>
+    grid.rows.some((r) => r.id !== row.id && sameText(r.value, text.trim()))
 
   return (
     <div className="flex flex-col gap-4">
@@ -314,25 +337,45 @@ function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
           className="size-11 transition-[background] duration-300"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <label htmlFor={nameId} className="text-xs font-medium text-muted-foreground">
-            Nombre del {rowLabel}
-          </label>
-          <Input
-            id={nameId}
-            value={name}
-            disabled={!edit}
-            maxLength={30}
-            aria-invalid={taken || undefined}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => rename(name)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault()
-                rename(name)
-              }
+          <form.AppField
+            name="name"
+            validators={{
+              onChange: ({ value }) => (isTaken(value) ? `«${value.trim()}» ya está` : undefined),
             }}
-          />
-          {taken ? <FieldProblem message={`«${name.trim()}» ya está`} /> : null}
+          >
+            {(field) => (
+              <field.Control
+                id={nameId}
+                className="gap-1"
+                label={
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Nombre del {rowLabel}
+                  </span>
+                }
+              >
+                {(control) => (
+                  <Input
+                    {...control.props}
+                    aria-invalid={isTaken(name) || undefined}
+                    value={field.state.value}
+                    disabled={!edit}
+                    maxLength={30}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    onBlur={() => {
+                      control.onBlur()
+                      rename(name)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault()
+                        rename(name)
+                      }
+                    }}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
         </div>
       </div>
 
@@ -543,15 +586,15 @@ function SizesChip({ grid }: { grid: Grid }) {
   const [open, setOpen] = useState(false)
   const sizesId = useId()
   const values = grid.columnName === null ? [] : grid.columns.map((c) => c.value)
-  const [text, setText] = useState(valuesText(values))
   const joined = values.join()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambian las tallas
-  useEffect(() => setText(valuesText(values)), [joined])
-  const next = readValues(text)
   const label = grid.columnName ?? industry?.columnLabel ?? "Talla"
-  const duplicated = next.find((v, i) => next.findIndex((o) => sameText(o, v)) !== i)
-  const apply = () => {
-    if (!next.length || duplicated || next.join() === values.join()) return setOpen(false)
+  const duplicatedIn = (text: string) => {
+    const list = readValues(text)
+    return list.find((v, i) => list.findIndex((o) => sameText(o, v)) !== i)
+  }
+  const apply = (text: string) => {
+    const next = readValues(text)
+    if (!next.length || duplicatedIn(text) || next.join() === values.join()) return setOpen(false)
     change(`${label}s: ${valuesText(next)}`, (d) => {
       const g = d.grid!
       const before = g.columnName === null ? [] : g.columns
@@ -576,6 +619,23 @@ function SizesChip({ grid }: { grid: Grid }) {
     })
     setOpen(false)
   }
+  const form = useAppForm({
+    defaultValues: { sizes: valuesText(values) },
+    // Una talla dos veces no se guarda: se dice en el campo y la ventana sigue abierta.
+    validators: {
+      onSubmit: ({ value }) => {
+        const twice = duplicatedIn(value.sizes)
+        return twice ? { fields: { sizes: `«${twice}» está dos veces` } } : undefined
+      },
+    },
+    onSubmit: ({ value }) => apply(value.sizes),
+  })
+  const onSubmit = useFormSubmit(form)
+  const text = useStore(form.store, (state) => state.values.sizes)
+  const next = readValues(text)
+  const duplicated = duplicatedIn(text)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambian las tallas
+  useEffect(() => form.reset({ sizes: valuesText(values) }), [joined])
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -601,27 +661,22 @@ function SizesChip({ grid }: { grid: Grid }) {
         )}
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={8} className="w-80 rounded-2xl p-4">
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            apply()
-          }}
-        >
-          <label
-            className="flex flex-col gap-1.5 text-sm font-medium"
-            htmlFor={`${sizesId}-tallas`}
-          >
-            {label}s
-            <Input
-              id={`${sizesId}-tallas`}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="35 a 42, o S, M, L"
-              aria-invalid={duplicated ? true : undefined}
-            />
-          </label>
-          {duplicated ? <FieldProblem message={`«${duplicated}» está dos veces`} /> : null}
+        <form className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>
+          <form.AppField name="sizes">
+            {(field) => (
+              <field.Control id={`${sizesId}-tallas`} label={`${label}s`} className="gap-1.5">
+                {(control) => (
+                  <Input
+                    {...control.props}
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    placeholder="35 a 42, o S, M, L"
+                    aria-invalid={duplicated ? true : control.props["aria-invalid"]}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
           <div className="flex flex-wrap gap-1.5" aria-live="polite">
             {next.map((z) => (
               <span
@@ -661,12 +716,23 @@ function StockReason({ cells }: { cells: number }) {
     (base.grid?.rowName === null && draft.grid?.rowName !== null) ||
     (base.grid?.columnName === null && draft.grid?.columnName !== null)
   const [choice, setChoice] = useState<string | null>(null)
-  const [other, setOther] = useState("")
   const options = ["Conté y corregí", "Se dañó o se perdió", "Se vendió fuera de gestorIA", "Otro"]
   const send = (value: string | null, text: string) => {
     const reason = value === "Otro" ? text.trim() : value
     if (reason && reason.length >= 3) setReason(reason)
   }
+  // «Otro»: el motivo propio se escribe aquí; con menos de 3 letras se dice en el campo.
+  const other = useAppForm({
+    defaultValues: { reason: "" },
+    validators: {
+      onSubmit: ({ value }) =>
+        value.reason.trim().length < 3
+          ? { fields: { reason: "Cuéntalo en pocas palabras (3 letras o más)" } }
+          : undefined,
+    },
+    onSubmit: ({ value }) => send("Otro", value.reason),
+  })
+  const sendOther = useFormSubmit(other)
   return (
     <section
       className="entra flex flex-col gap-3 rounded-xl border border-warning/50 bg-warning-soft/40 p-3"
@@ -691,23 +757,26 @@ function StockReason({ cells }: { cells: number }) {
         }}
       />
       {choice === "Otro" ? (
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            send("Otro", other)
-          }}
-        >
-          <Input
-            autoFocus
-            value={other}
-            maxLength={300}
-            onChange={(e) => setOther(e.target.value)}
-            placeholder="Cuéntalo en pocas palabras"
-            aria-label="Otro motivo"
-            className="h-9 max-w-xs flex-1"
-          />
-          <Button size="sm" type="submit" disabled={other.trim().length < 3}>
+        <form className="flex flex-wrap items-start gap-2" noValidate onSubmit={sendOther}>
+          <other.AppField name="reason">
+            {(field) => (
+              <field.Control label="Otro motivo" hideLabel className="max-w-xs min-w-0 flex-1">
+                {(control) => (
+                  <Input
+                    {...control.props}
+                    // biome-ignore lint/a11y/noAutofocus: se eligió «Otro» para escribir el motivo
+                    autoFocus
+                    value={field.state.value}
+                    maxLength={300}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    placeholder="Cuéntalo en pocas palabras"
+                    className="h-9"
+                  />
+                )}
+              </field.Control>
+            )}
+          </other.AppField>
+          <Button size="sm" type="submit">
             Guardar con este motivo
           </Button>
         </form>
@@ -730,30 +799,30 @@ function NewRow({
   onAdd: (value: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [name, setName] = useState("")
-  const [problem, setProblem] = useState<string | null>(null)
   const inputId = useId()
-  const add = () => {
-    const value = name.trim()
-    if (!value) {
-      setProblem(`Escribe el nombre del ${rowLabel.toLowerCase()}`)
-      return
-    }
-    if (taken.some((t) => sameText(t, value))) {
-      setProblem(`«${value}» ya está`)
-      return
-    }
-    onAdd(value)
-    setName("")
-    setProblem(null)
-    setOpen(false)
-  }
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    validators: {
+      onSubmit: ({ value }) => {
+        const text = value.name.trim()
+        if (!text) return { fields: { name: `Escribe el nombre del ${rowLabel.toLowerCase()}` } }
+        if (taken.some((t) => sameText(t, text))) return { fields: { name: `«${text}» ya está` } }
+        return undefined
+      },
+    },
+    onSubmit: ({ value, formApi }) => {
+      onAdd(value.name.trim())
+      formApi.reset()
+      setOpen(false)
+    },
+  })
+  const onSubmit = useFormSubmit(form)
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) setProblem(null)
+        if (!next) form.reset()
       }}
     >
       <PopoverTrigger render={<Button variant="ghost" size="sm" className="h-9 rounded-full" />}>
@@ -765,29 +834,27 @@ function NewRow({
         sideOffset={8}
         className="w-72 max-w-[calc(100vw-2rem)] rounded-2xl p-4"
       >
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            add()
-          }}
-        >
-          <label htmlFor={inputId} className="text-sm font-medium">
-            Nombre del {rowLabel.toLowerCase()}
-          </label>
-          <Input
-            id={inputId}
-            // biome-ignore lint/a11y/noAutofocus: se abrió para escribir el nombre
-            autoFocus
-            value={name}
-            maxLength={30}
-            aria-invalid={problem ? true : undefined}
-            onChange={(e) => {
-              setName(e.target.value)
-              setProblem(null)
-            }}
-          />
-          <FieldProblem message={problem ?? undefined} />
+        <form className="flex flex-col gap-2" noValidate onSubmit={onSubmit}>
+          <form.AppField name="name">
+            {(field) => (
+              <field.Control
+                id={inputId}
+                label={`Nombre del ${rowLabel.toLowerCase()}`}
+                className="gap-2"
+              >
+                {(control) => (
+                  <Input
+                    {...control.props}
+                    // biome-ignore lint/a11y/noAutofocus: se abrió para escribir el nombre
+                    autoFocus
+                    value={field.state.value}
+                    maxLength={30}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
           <Button type="submit" size="sm" className="self-end">
             Agregar
           </Button>

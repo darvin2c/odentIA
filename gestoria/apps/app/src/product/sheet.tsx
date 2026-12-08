@@ -1,4 +1,5 @@
 import { Button, cn, Input, useIsMobile } from "@shared/ui"
+import { useAppForm, useFormSubmit } from "@shared/ui-patterns"
 import { Eraser, TriangleAlert } from "lucide-react"
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react"
 import { Swatch } from "./parts"
@@ -62,7 +63,6 @@ export function Sheet(props: SheetProps) {
   const [dragging, setDragging] = useState(false)
   const [flash, setFlash] = useState<Set<string>>(new Set())
   const [active, setActive] = useState(false)
-  const [bulk, setBulk] = useState("")
   const [problem, setProblem] = useState<string | null>(null)
   const touch = useIsMobile()
 
@@ -117,6 +117,23 @@ export function Sheet(props: SheetProps) {
     )
     glow(cells)
   }
+
+  // «Un valor para todas»: lo que no vale aquí se dice en su campo (no en el aviso de la tabla).
+  const bulkForm = useAppForm({
+    defaultValues: { bulk: "" },
+    validators: {
+      onSubmit: ({ value }) =>
+        value.bulk.trim() && props.parse(value.bulk) === undefined
+          ? { fields: { bulk: `«${value.bulk.trim()}» no vale aquí.` } }
+          : undefined,
+    },
+    onSubmit: ({ value, formApi }) => {
+      if (value.bulk.trim()) apply(value.bulk)
+      formApi.reset()
+      grid.current?.focus()
+    },
+  })
+  const onBulk = useFormSubmit(bulkForm)
 
   function moveTo(r: number, c: number, extend = false) {
     const nr = Math.max(0, Math.min(rows.length - 1, r))
@@ -537,24 +554,28 @@ export function Sheet(props: SheetProps) {
       </div>
       <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         {edit && count > 1 && active ? (
-          <form
-            className="entra flex flex-wrap items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (bulk.trim()) apply(bulk)
-              setBulk("")
-              grid.current?.focus()
-            }}
-          >
-            <span className="font-medium">{count} variantes</span>
-            <Input
-              value={bulk}
-              onChange={(e) => setBulk(e.target.value)}
-              inputMode={props.inputMode ?? "numeric"}
-              placeholder="Un valor para todas"
-              aria-label={`${props.label} para las ${count} variantes elegidas`}
-              className="h-8 w-40"
-            />
+          <form className="entra flex flex-wrap items-start gap-2" noValidate onSubmit={onBulk}>
+            <span className="font-medium leading-8">{count} variantes</span>
+            <bulkForm.AppField name="bulk">
+              {(field) => (
+                <field.Control
+                  label={`${props.label} para las ${count} variantes elegidas`}
+                  hideLabel
+                  className="w-40 gap-1"
+                >
+                  {(control) => (
+                    <Input
+                      {...control.props}
+                      value={field.state.value}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      inputMode={props.inputMode ?? "numeric"}
+                      placeholder="Un valor para todas"
+                      className="h-8 w-40"
+                    />
+                  )}
+                </field.Control>
+              )}
+            </bulkForm.AppField>
             <Button size="sm" type="submit">
               Poner
             </Button>

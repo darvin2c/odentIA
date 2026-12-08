@@ -1,5 +1,5 @@
 import { cn, Input } from "@shared/ui"
-import { RadioChips } from "@shared/ui-patterns"
+import { RadioChips, useAppForm } from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useId, useState } from "react"
@@ -163,23 +163,29 @@ export function WarrantyChoice({
 /** Lo que cubre, en pocas palabras; se guarda al salir del campo. */
 function CoversText({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const id = useId()
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
+  // Un formulario de un campo: lo escrito queda mientras no se salga de él; si lo guardado cambia
+  // por otro lado (deshacer, el servidor), se muestra eso.
+  const form = useAppForm({ defaultValues: { covers: value } })
+  useEffect(() => form.setFieldValue("covers", value, { dontRunListeners: true }), [form, value])
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
-        Qué cubre (opcional)
-      </label>
-      <Input
-        id={id}
-        maxLength={300}
-        value={text}
-        placeholder="Fallas de fábrica. No golpes ni agua."
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => {
-          if (text !== value) onChange(text)
-        }}
-      />
-    </div>
+    <form.AppField name="covers">
+      {(field) => (
+        <field.Control id={id} label="Qué cubre (opcional)" className="gap-1.5">
+          {(control) => (
+            <Input
+              {...control.props}
+              maxLength={300}
+              value={field.state.value}
+              placeholder="Fallas de fábrica. No golpes ni agua."
+              onChange={(e) => field.handleChange(e.target.value)}
+              onBlur={() => {
+                control.onBlur()
+                if (field.state.value !== value) onChange(field.state.value)
+              }}
+            />
+          )}
+        </field.Control>
+      )}
+    </form.AppField>
   )
 }

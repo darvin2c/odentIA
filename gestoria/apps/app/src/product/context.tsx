@@ -3,6 +3,7 @@ import type { MovementKind } from "../inventory"
 import type { MyStore } from "../lib/api"
 import type { Draft, IndustryTemplate, Sheet } from "../lib/product"
 import type { ProductSheetStore, SaveStatus } from "./draft"
+import type { SheetForm } from "./sheet-form"
 
 /** Lo que comparten las tarjetas de la ficha: la ficha guardada, el borrador y quién la mira. */
 export interface Ficha {
@@ -18,6 +19,8 @@ export interface Ficha {
   /** La plantilla del rubro del producto (o la de calzado para nombrar filas y columnas). */
   industry: IndustryTemplate | null
   change: ProductSheetStore["change"]
+  /** El formulario de la ficha (`useSheetForm`): sus campos hablan con `ProductSheetStore`. */
+  form: SheetForm
   status: SaveStatus
   /** El motivo para bajar el stock (ADR 0206): con él se guarda la cuadrícula. */
   setReason: (reason: string) => void

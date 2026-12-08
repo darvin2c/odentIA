@@ -25,6 +25,7 @@ import { daysWindow, flashWindow, type Promo, promoSummary } from "../lib/promot
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/store"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Fold, OnlyLabel, PriceAlertNote, Section, useTyped } from "./parts"
+import { SheetField } from "./sheet-form"
 
 /**
  * Precio y ofertas de Sofi (prototipo `ficha/precio-card.tsx`): el precio, el mínimo, el costo y
@@ -44,6 +45,8 @@ export function Amount({
   placeholder,
   className,
   invalid,
+  describedBy,
+  onBlur,
   allowZero,
 }: {
   cents: number | null
@@ -55,6 +58,9 @@ export function Amount({
   className?: string
   allowZero?: boolean
   invalid?: boolean
+  /** El error o la ayuda del campo (`FieldControl.describedBy`). */
+  describedBy?: string
+  onBlur?: () => void
 }) {
   const { store } = useProductSheetContext()
   const [text, setText] = useTyped(
@@ -71,6 +77,8 @@ export function Amount({
         id={id}
         aria-label={label}
         aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        onBlur={onBlur}
         inputMode="decimal"
         disabled={disabled}
         placeholder={placeholder}
@@ -98,13 +106,22 @@ export function Count({
   disabled,
   className,
   min = 1,
+  id,
+  invalid,
+  describedBy,
+  onBlur,
 }: {
   value: number | null
   onChange: (n: number | null) => void
-  label: string
+  /** El nombre del control para el lector de pantalla (sin él, lo da la etiqueta del campo). */
+  label?: string
   disabled?: boolean
   className?: string
   min?: number
+  id?: string
+  invalid?: boolean
+  describedBy?: string
+  onBlur?: () => void
 }) {
   const [text, setText] = useTyped(
     value,
@@ -113,7 +130,11 @@ export function Count({
   )
   return (
     <Input
+      id={id}
       aria-label={label}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      onBlur={onBlur}
       inputMode="numeric"
       disabled={disabled}
       value={text}
@@ -645,6 +666,12 @@ function Simulator() {
   )
 }
 
+/** Un campo en medio de una fila (no ocupa todo el ancho): su error sale bajo la fila, en la tarjeta. */
+const INLINE = "w-auto *:w-auto"
+/** Un dato de «Lo que Sofi puede ofrecer»: su nombre a la izquierda y su control a la derecha. */
+const OFFER_ROW =
+  "min-h-10 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm *:w-auto [&>[data-slot=field-error]]:basis-full"
+
 export function PriceCard() {
   const { draft, base, sheet, store, edit, costs, change, errors, unit, industry, openMovement } =
     useProductSheetContext()
@@ -684,41 +711,44 @@ export function PriceCard() {
         <div
           className={cn("grid gap-3", costs ? "grid-cols-2 @md/precio:grid-cols-3" : "grid-cols-2")}
         >
+          <SheetField name="listPriceCents" label="Precio" id={listId} className="gap-1.5">
+            {(control, set) => (
+              <Amount
+                id={control.id}
+                cents={draft.listPriceCents}
+                disabled={!edit}
+                invalid={control.invalid}
+                describedBy={control.describedBy}
+                onBlur={control.onBlur}
+                onChange={(v) => v !== null && set(v, "Cambiaste el precio", { group: "precio" })}
+              />
+            )}
+          </SheetField>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={listId} className="text-sm font-medium">
-              Precio
-            </label>
-            <Amount
-              id={listId}
-              cents={draft.listPriceCents}
-              disabled={!edit}
-              invalid={!!errors.listPriceCents}
-              onChange={(v) =>
-                v !== null &&
-                change("Cambiaste el precio", (d) => (d.listPriceCents = v), { group: "precio" })
-              }
-            />
-            <FieldProblem message={errors.listPriceCents} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="campo-minimo"
-              className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium"
-            >
-              Mínimo
-              <OnlyLabel>No sale en tu tienda</OnlyLabel>
-            </label>
-            <Amount
+            <SheetField
+              name="minPriceCents"
               id="campo-minimo"
-              cents={settled ? draft.listPriceCents : draft.minPriceCents}
-              placeholder="No negocia"
-              disabled={!edit || settled}
-              invalid={!!errors.minPriceCents}
-              onChange={(v) =>
-                change("Cambiaste el mínimo", (d) => (d.minPriceCents = v), { group: "minimo" })
+              className="gap-1.5"
+              label={
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  Mínimo
+                  <OnlyLabel>No sale en tu tienda</OnlyLabel>
+                </span>
               }
-            />
-            <FieldProblem message={errors.minPriceCents} />
+            >
+              {(control, set) => (
+                <Amount
+                  id={control.id}
+                  cents={settled ? draft.listPriceCents : draft.minPriceCents}
+                  placeholder="No negocia"
+                  disabled={!edit || settled}
+                  invalid={control.invalid}
+                  describedBy={control.describedBy}
+                  onBlur={control.onBlur}
+                  onChange={(v) => set(v, "Cambiaste el mínimo", { group: "minimo" })}
+                />
+              )}
+            </SheetField>
             {settled ? (
               <p className="text-xs text-muted-foreground">En liquidación el precio es el final.</p>
             ) : null}
@@ -779,36 +809,40 @@ export function PriceCard() {
               ["secondUnit", "Precio en la 2.ª unidad"],
             ] as const
           ).map(([key, label]) => (
-            <div key={key} className="flex min-h-10 items-center justify-between gap-3 text-sm">
-              <label htmlFor={`oferta-${key}`}>{label}</label>
-              <Switch
-                id={`oferta-${key}`}
-                checked={draft.offers[key]}
+            <SheetField
+              key={key}
+              name={`offers.${key}`}
+              id={`oferta-${key}`}
+              label={label}
+              className={OFFER_ROW}
+            >
+              {(control, set) => (
+                <Switch
+                  id={control.id}
+                  checked={draft.offers[key]}
+                  disabled={!edit}
+                  onCheckedChange={(on) => set(on, `${label}: ${on ? "sí" : "no"}`)}
+                />
+              )}
+            </SheetField>
+          ))}
+          <SheetField name="offers.gift" id="oferta-regalo" label="Un regalo" className={OFFER_ROW}>
+            {(control, set) => (
+              <Input
+                {...control.props}
+                value={draft.offers.gift ?? ""}
                 disabled={!edit}
-                onCheckedChange={(on) =>
-                  change(`${label}: ${on ? "sí" : "no"}`, (d) => (d.offers[key] = on))
+                maxLength={80}
+                placeholder="Ej.: medias"
+                className="h-8 w-40"
+                onChange={(e) =>
+                  set(e.target.value || null, "Cambiaste el regalo", { group: "regalo" })
                 }
               />
-            </div>
-          ))}
-          <div className="flex min-h-10 items-center justify-between gap-3 text-sm">
-            <label htmlFor="oferta-regalo">Un regalo</label>
-            <Input
-              id="oferta-regalo"
-              value={draft.offers.gift ?? ""}
-              disabled={!edit}
-              maxLength={80}
-              placeholder="Ej.: medias"
-              className="h-8 w-40"
-              onChange={(e) =>
-                change("Cambiaste el regalo", (d) => (d.offers.gift = e.target.value || null), {
-                  group: "regalo",
-                })
-              }
-            />
-          </div>
+            )}
+          </SheetField>
         </div>
-        <FieldProblem message={errors.offers ?? errors["offers.gift"]} />
+        <FieldProblem message={errors.offers} />
       </div>
 
       <Fold
@@ -826,39 +860,51 @@ export function PriceCard() {
             // biome-ignore lint/suspicious/noArrayIndexKey: el orden es su identidad
             <div key={i} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
               <span className="w-24 text-muted-foreground">Desde</span>
-              <Count
+              <SheetField
+                name={`quantityPrices[${i}].minQuantity`}
                 label="Desde cuántos"
-                value={tier.minQuantity}
-                min={2}
-                disabled={!edit}
-                onChange={(n) =>
-                  n !== null &&
-                  change(
-                    "Cambiaste un precio por cantidad",
-                    (d) => (d.quantityPrices[i]!.minQuantity = n),
-                    {
-                      group: `tier-d-${i}`,
-                    },
-                  )
-                }
-              />
+                hideLabel
+                className={INLINE}
+              >
+                {(control, set) => (
+                  <Count
+                    id={control.id}
+                    value={tier.minQuantity}
+                    min={2}
+                    disabled={!edit}
+                    invalid={control.invalid}
+                    describedBy={control.describedBy}
+                    onBlur={control.onBlur}
+                    onChange={(n) =>
+                      n !== null &&
+                      set(n, "Cambiaste un precio por cantidad", { group: `tier-d-${i}` })
+                    }
+                  />
+                )}
+              </SheetField>
               <span className="text-muted-foreground">a</span>
-              <Amount
-                className="w-28"
+              <SheetField
+                name={`quantityPrices[${i}].unitPriceCents`}
                 label="Precio por cantidad"
-                cents={tier.unitPriceCents}
-                disabled={!edit}
-                onChange={(v) =>
-                  v !== null &&
-                  change(
-                    "Cambiaste un precio por cantidad",
-                    (d) => (d.quantityPrices[i]!.unitPriceCents = v),
-                    {
-                      group: `tier-p-${i}`,
-                    },
-                  )
-                }
-              />
+                hideLabel
+                className={INLINE}
+              >
+                {(control, set) => (
+                  <Amount
+                    className="w-28"
+                    id={control.id}
+                    cents={tier.unitPriceCents}
+                    disabled={!edit}
+                    invalid={control.invalid}
+                    describedBy={control.describedBy}
+                    onBlur={control.onBlur}
+                    onChange={(v) =>
+                      v !== null &&
+                      set(v, "Cambiaste un precio por cantidad", { group: `tier-p-${i}` })
+                    }
+                  />
+                )}
+              </SheetField>
               <span className="ml-auto text-xs text-muted-foreground">c/u</span>
               {edit ? (
                 <Button
@@ -881,31 +927,49 @@ export function PriceCard() {
           {draft.wholesale ? (
             <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
               <span className="w-24 text-muted-foreground">Por mayor</span>
-              <Count
+              <SheetField
+                name="wholesale.minQuantity"
                 label="Por mayor desde"
-                value={draft.wholesale.minQuantity}
-                min={2}
-                disabled={!edit}
-                onChange={(n) =>
-                  n !== null &&
-                  change("Cambiaste el por mayor", (d) => (d.wholesale!.minQuantity = n), {
-                    group: "mayor-d",
-                  })
-                }
-              />
+                hideLabel
+                className={INLINE}
+              >
+                {(control, set) => (
+                  <Count
+                    id={control.id}
+                    value={draft.wholesale!.minQuantity}
+                    min={2}
+                    disabled={!edit}
+                    invalid={control.invalid}
+                    describedBy={control.describedBy}
+                    onBlur={control.onBlur}
+                    onChange={(n) =>
+                      n !== null && set(n, "Cambiaste el por mayor", { group: "mayor-d" })
+                    }
+                  />
+                )}
+              </SheetField>
               <span className="text-muted-foreground">a</span>
-              <Amount
-                className="w-28"
+              <SheetField
+                name="wholesale.unitPriceCents"
                 label="Precio por mayor"
-                cents={draft.wholesale.unitPriceCents}
-                disabled={!edit}
-                onChange={(v) =>
-                  v !== null &&
-                  change("Cambiaste el por mayor", (d) => (d.wholesale!.unitPriceCents = v), {
-                    group: "mayor-p",
-                  })
-                }
-              />
+                hideLabel
+                className={INLINE}
+              >
+                {(control, set) => (
+                  <Amount
+                    className="w-28"
+                    id={control.id}
+                    cents={draft.wholesale!.unitPriceCents}
+                    disabled={!edit}
+                    invalid={control.invalid}
+                    describedBy={control.describedBy}
+                    onBlur={control.onBlur}
+                    onChange={(v) =>
+                      v !== null && set(v, "Cambiaste el por mayor", { group: "mayor-p" })
+                    }
+                  />
+                )}
+              </SheetField>
               <span className="ml-auto text-xs text-muted-foreground">c/u, revendedoras</span>
               {edit ? (
                 <Button
