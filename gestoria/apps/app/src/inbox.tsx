@@ -1,4 +1,4 @@
-import { Button, Textarea } from "@shared/ui"
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
 import {
   DetailDrawer,
   EmptyState,
@@ -13,7 +13,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { MessageCircle } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { z } from "zod"
 import { SofiWaits } from "./inbox-questions"
 import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
@@ -145,16 +144,32 @@ function Inbox() {
     },
   })
   const action = useMutation({
-    mutationFn: (input: { chatId: string; action: string; text?: string; id?: string }) =>
+    mutationFn: (input: { chatId: string; action: string }) =>
       api(base + "/inbox/" + input.chatId, { method: "POST", body: input }),
     onSuccess: async (_, input) => {
-      if (input.action === "reply")
-        setDrafts((old) => {
-          if (old[input.chatId]?.id !== input.id) return old
-          const next = { ...old }
-          delete next[input.chatId]
-          return next
-        })
+      await Promise.all([
+        client.invalidateQueries({ queryKey: listKey }),
+        client.invalidateQueries({ queryKey: ["inbox-thread", store.id, meId, input.chatId] }),
+      ])
+    },
+  })
+  // La respuesta tiene su propia mutación: su error sale junto a «Responder», no en el aviso de «Atender yo».
+  const reply = useMutation({
+    mutationFn: (input: {
+      chatId: string
+      id: string
+      text: string
+      template?: { name: string; language: string }
+    }) =>
+      api(base + "/inbox/" + input.chatId, { method: "POST", body: { action: "reply", ...input } }),
+    onSuccess: async (_, input) => {
+      // Solo se limpia si no se escribió nada más mientras salía: el `id` cambia con cada tecla.
+      setDrafts((old) => {
+        if (old[input.chatId]?.id !== input.id) return old
+        const next = { ...old }
+        delete next[input.chatId]
+        return next
+      })
       await Promise.all([
         client.invalidateQueries({ queryKey: listKey }),
         client.invalidateQueries({ queryKey: ["inbox-thread", store.id, meId, input.chatId] }),
@@ -333,21 +348,31 @@ function Inbox() {
                   {channels[chat.channel]} · {chat.assignedTo ?? groupOf(chat)}
                 </p>
                 {related && related.length > 1 && (
-                  <label className="text-sm">
+                  <div className="text-sm">
                     Responder en{" "}
-                    <select
-                      aria-label="Canal de respuesta"
+                    <Select
+                      items={Object.fromEntries(
+                        related.map((row) => [
+                          row.id,
+                          channels[row.channel] + (row.canReply ? "" : " · historial"),
+                        ]),
+                      )}
                       value={chat.id}
-                      onChange={(e) => select(e.target.value)}
+                      onValueChange={(next) => next && select(String(next))}
                     >
-                      {related.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {channels[row.channel]}
-                          {row.canReply ? "" : " · historial"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <SelectTrigger aria-label="Canal de respuesta" className="inline-flex w-auto">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {related.map((row) => (
+                          <SelectItem key={row.id} value={row.id} data-value={row.id}>
+                            {channels[row.channel]}
+                            {row.canReply ? "" : " · historial"}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 )}
               </div>
               <Button
@@ -477,32 +502,15 @@ function Inbox() {
               />
             )}
             {chat.canReply && !chat.closedAt && (
-              <form
-                className="flex items-end gap-2 border-t p-3"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  const draft = drafts[chat.id]
-                  if (draft?.text.trim() && !needsTemplate && !action.isPending)
-                    action.mutate({ chatId: chat.id, action: "reply", ...draft })
-                }}
-              >
-                <Textarea
-                  aria-label="Respuesta"
-                  placeholder="Escribe una respuesta…"
-                  value={drafts[chat.id]?.text ?? ""}
-                  maxLength={4000}
-                  onChange={(e) => {
-                    const text = e.target.value
-                    setDrafts((old) => ({ ...old, [chat.id]: { text, id: crypto.randomUUID() } }))
-                  }}
-                />
-                <Button
-                  type="submit"
-                  disabled={action.isPending || !!needsTemplate || !drafts[chat.id]?.text.trim()}
-                >
-                  Responder por {channels[chat.channel]}
-                </Button>
-              </form>
+              <ReplyForm
+                key={chat.id}
+                chat={chat}
+                draft={drafts[chat.id]}
+                needsTemplate={!!needsTemplate}
+                onDraft={(draft) => setDrafts((old) => ({ ...old, [chat.id]: draft }))}
+                send={(input) => reply.mutateAsync(input)}
+                busy={reply.isPending}
+              />
             )}
             {chat.canReply && !chat.closedAt && !outsideWindow && (
               <div className="flex flex-wrap items-center gap-2 p-3">
@@ -600,6 +608,96 @@ function Inbox() {
   )
 }
 
+type Draft = { text: string; id: string; template?: { name: string; language: string } }
+
+/**
+ * Responder a la clienta. El borrador vive en la Bandeja (por chat, para que sobreviva al cambiar de
+ * chat) y este formulario lo muestra: cada tecla le da un `id` nuevo, y un reintento tras un fallo
+ * conserva el mismo `id` para que el mensaje no salga dos veces.
+ */
+export function ReplyForm({
+  chat,
+  draft,
+  needsTemplate,
+  onDraft,
+  send,
+  busy,
+}: {
+  chat: Chat
+  draft: Draft | undefined
+  needsTemplate: boolean
+  onDraft: (draft: Draft) => void
+  send: (input: Draft & { chatId: string }) => Promise<unknown>
+  busy: boolean
+}) {
+  const latest = useRef({ draft, needsTemplate, busy })
+  latest.current = { draft, needsTemplate, busy }
+  const form = useAppForm({
+    defaultValues: { text: draft?.text ?? "" },
+    validators: {
+      onSubmit: ({ value }) => {
+        if (!value.text.trim()) return { fields: { text: "Escribe la respuesta." } }
+        if (latest.current.needsTemplate)
+          return {
+            fields: {
+              text:
+                chat.channel === "whatsapp"
+                  ? "Pasaron 24 horas desde su último mensaje: elige un mensaje aprobado para escribirle."
+                  : "Pasaron 24 horas desde su último mensaje: podrás responder cuando la clienta vuelva a escribir.",
+            },
+          }
+        return undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const { draft: current, busy: sending } = latest.current
+      if (sending) return
+      await send({
+        chatId: chat.id,
+        text: value.text,
+        id: current?.id ?? crypto.randomUUID(),
+        ...(current?.template ? { template: current.template } : {}),
+      })
+    },
+  })
+  // Un mensaje aprobado elegido o el envío ya hecho cambian el borrador desde fuera: el campo lo sigue.
+  const outside = draft?.text ?? ""
+  useEffect(() => {
+    if (form.state.values.text !== outside)
+      form.setFieldValue("text", outside, { dontRunListeners: true })
+  }, [form, outside])
+  const submit = useFormSubmit(form)
+  const error = useFormSubmitError(form)
+  const sending = useStore(form.store, (state) => state.isSubmitting)
+  return (
+    <form noValidate className="flex flex-col gap-2 border-t p-3" onSubmit={submit}>
+      <div className="flex items-end gap-2">
+        <form.AppField
+          name="text"
+          // Otro texto, otro mensaje: el `id` nuevo y sin la plantilla que se había elegido.
+          listeners={{
+            onChange: ({ value }) => onDraft({ text: value, id: crypto.randomUUID() }),
+          }}
+        >
+          {(field) => (
+            <field.TextareaField
+              label="Respuesta"
+              hideLabel
+              className="flex-1"
+              placeholder="Escribe una respuesta…"
+              maxLength={4000}
+            />
+          )}
+        </form.AppField>
+        <Button type="submit" disabled={sending || busy}>
+          Responder por {channels[chat.channel]}
+        </Button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  )
+}
+
 function TemplatePicker({
   path,
   choose,
@@ -608,8 +706,6 @@ function TemplatePicker({
   choose: (text: string, name: string, language: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [selected, select] = useState("")
-  const [values, setValues] = useState<string[]>([])
   const query = useQuery({
     queryKey: ["templates", path],
     enabled: open,
@@ -618,11 +714,30 @@ function TemplatePicker({
         { name: string; language: string; body: string; variables: number; link?: string | null }[]
       >(path),
   })
+  const rows = useRef(query.data)
+  rows.current = query.data
+  const form = useAppForm({
+    defaultValues: { template: "", values: [] as string[] },
+    validators: {
+      onSubmit: ({ value }) => {
+        const row = rows.current?.find((t) => t.name + "/" + t.language === value.template)
+        if (!row) return { fields: { template: "Elige un mensaje." } }
+        for (let i = 0; i < row.variables; i++)
+          if (!value.values[i]?.trim())
+            return { fields: { [`values[${i}]`]: `Escribe el dato ${i + 1}.` } }
+        return undefined
+      },
+    },
+    onSubmit: ({ value }) => {
+      const row = rows.current?.find((t) => t.name + "/" + t.language === value.template)
+      if (row) choose(fill(row.body, value.values), row.name, row.language)
+    },
+  })
+  const submit = useFormSubmit(form)
+  const selected = useStore(form.store, (state) => state.values.template)
+  const values = useStore(form.store, (state) => state.values.values)
   const row = query.data?.find((t) => t.name + "/" + t.language === selected)
-  const preview = row?.body.replace(
-    /\{\{(\d+)\}\}/g,
-    (placeholder, n: string) => values[Number(n) - 1]?.trim() || placeholder,
-  )
+  const preview = row ? fill(row.body, values) : undefined
   return (
     <details className="border-t p-3 text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer">Mensajes aprobados de WhatsApp</summary>
@@ -634,41 +749,31 @@ function TemplatePicker({
         ) : !query.data.length ? (
           <p>La cuenta aún no tiene mensajes aprobados disponibles.</p>
         ) : (
-          <div className="mt-2 grid gap-2">
-            <label>
-              Plantilla
-              <select
-                className="block w-full rounded border p-2"
-                value={selected}
-                onChange={(e) => {
-                  select(e.target.value)
-                  setValues([])
-                }}
-              >
-                <option value="">Elige un mensaje</option>
-                {query.data.map((t) => (
-                  <option key={t.name + "/" + t.language} value={t.name + "/" + t.language}>
-                    {t.name} · {t.language}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <form noValidate onSubmit={submit} className="mt-2 grid gap-2">
+            <form.AppField
+              name="template"
+              listeners={{ onChange: () => form.setFieldValue("values", []) }}
+            >
+              {(field) => (
+                <field.SelectField
+                  label="Plantilla"
+                  placeholder="Elige un mensaje"
+                  options={[
+                    { value: "", label: "Elige un mensaje" },
+                    ...query.data.map((t) => ({
+                      value: t.name + "/" + t.language,
+                      label: `${t.name} · ${t.language}`,
+                    })),
+                  ]}
+                />
+              )}
+            </form.AppField>
             {row && (
               <>
-                {Array.from({ length: row.variables }, (_, i) => i + 1).map((position) => (
-                  <label key={position}>
-                    Dato {position}
-                    <input
-                      className="block w-full rounded border p-2"
-                      value={values[position - 1] ?? ""}
-                      maxLength={180}
-                      onChange={(e) => {
-                        const next = [...values]
-                        next[position - 1] = e.target.value
-                        setValues(next)
-                      }}
-                    />
-                  </label>
+                {Array.from({ length: row.variables }, (_, i) => i).map((index) => (
+                  <form.AppField key={index} name={`values[${index}]`}>
+                    {(field) => <field.TextField label={`Dato ${index + 1}`} maxLength={180} />}
+                  </form.AppField>
                 ))}
                 <p>{preview}</p>
                 {row.link ? (
@@ -676,18 +781,22 @@ function TemplatePicker({
                     {row.link} · abre la página del último pedido de este chat
                   </p>
                 ) : null}
-                <Button
-                  size="sm"
-                  disabled={!preview || /\{\{\d+\}\}/.test(preview)}
-                  onClick={() => choose(preview!, row.name, row.language)}
-                >
+                <Button type="submit" size="sm" className="self-start">
                   Usar en la respuesta
                 </Button>
               </>
             )}
-          </div>
+          </form>
         ))}
     </details>
+  )
+}
+
+/** La plantilla con sus datos puestos; lo que falta queda como `{{n}}`. */
+function fill(body: string, values: readonly string[]): string {
+  return body.replace(
+    /\{\{(\d+)\}\}/g,
+    (placeholder, n: string) => values[Number(n) - 1]?.trim() || placeholder,
   )
 }
 

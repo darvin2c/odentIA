@@ -43,9 +43,6 @@ const NOT_FORMS: Record<string, string> = {
  * migrar un archivo se quita de aquí (la prueba también falla si queda uno que ya cumple).
  */
 const PENDING: Record<string, string> = {
-  "inbox.tsx": "entrega «mensajes y Meta» (C1 responder a la clienta)",
-  "create-store.tsx": "entrega «mensajes y Meta» (C6 «Crea tu tienda»)",
-  "promotion-meta.tsx": "entrega «mensajes y Meta» (C8 publicar en redes, C9 anuncio)",
   "new-product.tsx": "entrega «ficha y producto nuevo» (B2)",
   "product/sheet.tsx": "entrega «ficha y producto nuevo» (B1, la ficha con su borrador propio)",
   "product/sidebar.tsx": "entrega «ficha y producto nuevo» (B1)",

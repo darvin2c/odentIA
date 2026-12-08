@@ -11,12 +11,18 @@ import {
   Input,
 } from "@shared/ui"
 import {
+  clearSubmitErrors,
   ErrorState,
   LoadingState,
   normalizeSearchText,
   SubmitButton,
+  setSubmitErrors,
+  useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
   WizardSteps,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { Check, CircleAlert, CircleCheck, XCircle } from "lucide-react"
@@ -64,6 +70,17 @@ const WIZARD_STEPS = [
 const STEP_LABELS = ["el nombre de tu tienda", "su dirección web", "país y moneda"] as const
 type StepIndex = 0 | 1 | 2
 
+/** Lo escrito en el asistente (los pasos comparten un solo formulario). */
+interface WizardValues {
+  firstName: string
+  lastName: string
+  name: string
+  link: string
+  country: string
+  currency: string
+}
+type WizardField = keyof WizardValues
+
 /** Espera a que la persona deje de escribir antes de comprobar la dirección en el servidor. */
 function useSettled<T>(value: T, ms = 400): T {
   const [settled, setSettled] = useState(value)
@@ -103,7 +120,7 @@ export function NewStorePage() {
   )
 }
 
-function NewStoreWizard({ me }: { me: Me }) {
+export function NewStoreWizard({ me }: { me: Me }) {
   const userId = me.person.userId
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -125,40 +142,67 @@ function NewStoreWizard({ me }: { me: Me }) {
     const start = initialDraft?.step ?? 0
     return Array.from({ length: start + 1 }, (_, i) => i)
   })
-  const [firstName, setFirstName] = useState(
-    initialDraft?.firstName || live?.firstName || initialSplit.firstName,
-  )
-  const [lastName, setLastName] = useState(
-    initialDraft?.lastName || live?.lastName || initialSplit.lastName,
-  )
-  const [name, setName] = useState(initialDraft?.name ?? "")
-  const [link, setLink] = useState(initialDraft?.link ?? "")
   const [linkEdited, setLinkEdited] = useState(initialDraft?.linkEdited ?? false)
-  const [country, setCountry] = useState(initialDraft?.country ?? DEFAULT_COUNTRY)
-  const [currency, setCurrency] = useState(initialDraft?.currency ?? DEFAULT_CURRENCY)
   const [currencyEdited, setCurrencyEdited] = useState(initialDraft?.currencyEdited ?? false)
-
   const [stepError, setStepError] = useState<string | null>(null)
-  const [fieldErrors, setFieldErrors] = useState<{
-    firstName?: string
-    lastName?: string
-    name?: string
-    link?: string
-  }>({})
   const [takenWhileFinishing, setTakenWhileFinishing] = useState<string | null>(null)
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
+  // Un rechazo que es de un campo de otro paso: se dice en su campo cuando el paso ya está a la vista.
+  const [pendingField, setPendingField] = useState<{ name: WizardField; message: string } | null>(
+    null,
+  )
   const [announcement, setAnnouncement] = useState("")
   const knownTaken = useRef(new Set<string>())
-
-  const firstNameRef = useRef<HTMLInputElement>(null)
-  const nameRef = useRef<HTMLInputElement>(null)
-  const linkRef = useRef<HTMLInputElement>(null)
-  const countryTriggerRef = useRef<HTMLButtonElement>(null)
   const stepChanged = useRef(false)
+  const creating = useRef(false)
 
   const countries = useMemo(() => buildCountryOptions(), [])
   const currencies = useMemo(() => buildCurrencyOptions(), [])
+
+  const defaults = (): WizardValues => ({
+    firstName: initialDraft?.firstName || live?.firstName || initialSplit.firstName,
+    lastName: initialDraft?.lastName || live?.lastName || initialSplit.lastName,
+    name: initialDraft?.name ?? "",
+    link: initialDraft?.link ?? "",
+    country: initialDraft?.country ?? DEFAULT_COUNTRY,
+    currency: initialDraft?.currency ?? DEFAULT_CURRENCY,
+  })
+
+  // Lo que las validaciones y el envío necesitan saber sin volver a crear el formulario.
+  const latest = useRef({
+    step,
+    needsPersonName,
+    linkEdited,
+    currentCheck: undefined as LinkCheck | undefined,
+  })
+
+  const form = useAppForm({
+    defaultValues: defaults(),
+    validators: {
+      onSubmit: ({ value }) => {
+        const problems = problemsOfStep(latest.current.step, value, latest.current)
+        return Object.keys(problems).length > 0 ? { fields: problems } : undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const { step: current } = latest.current
+      if (current === 0) {
+        if (!latest.current.linkEdited)
+          form.setFieldValue("link", suggestedLinkFromStoreName(value.name))
+        goTo(1)
+      } else if (current === 1) {
+        form.setFieldValue("link", linkFromText(value.link))
+        setTakenWhileFinishing(null)
+        goTo(2)
+      } else {
+        await create(value)
+      }
+    },
+  })
+  const values = useStore(form.store, (state) => state.values)
+  const { firstName, lastName, name, link, country, currency } = values
+  const submit = useFormSubmit(form)
+  const submitError = useFormSubmitError(form)
+  const submitting = useStore(form.store, (state) => state.isSubmitting)
 
   // Guarda el borrador en este navegador por cuenta (`userId`), sin crear la tienda todavía.
   useEffect(() => {
@@ -180,12 +224,19 @@ function NewStoreWizard({ me }: { me: Me }) {
     if (!stepChanged.current) return
     setAnnouncement(`Paso ${step + 1} de 3: ${STEP_LABELS[step]}`)
     const frame = window.requestAnimationFrame(() => {
-      if (step === 0) (needsPersonName ? firstNameRef.current : nameRef.current)?.focus()
-      else if (step === 1) linkRef.current?.focus()
-      else countryTriggerRef.current?.focus()
+      const first =
+        step === 0 ? (needsPersonName ? "firstName" : "name") : step === 1 ? "link" : "country"
+      document.getElementById(`${id}-${first}`)?.focus()
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [step, needsPersonName])
+  }, [step, needsPersonName, id])
+
+  // El rechazo de un campo de otro paso se dice cuando ese paso ya se pintó.
+  useEffect(() => {
+    if (!pendingField) return
+    setSubmitErrors(form, { fields: { [pendingField.name]: pendingField.message } })
+    setPendingField(null)
+  }, [pendingField, form])
 
   const cleanLink = linkFromText(link)
   const settledLink = useSettled(cleanLink, 350)
@@ -217,11 +268,39 @@ function NewStoreWizard({ me }: { me: Me }) {
     cleanLink.length > 0 &&
     localLinkProblem === null &&
     (settledLink !== cleanLink || linkCheck.isFetching)
+  latest.current = { step, needsPersonName, linkEdited, currentCheck }
+
+  /** Lo que falta o no vale en lo que se ve en este paso, por campo. */
+  function problemsOfStep(
+    at: StepIndex,
+    value: WizardValues,
+    state: { needsPersonName: boolean; currentCheck: LinkCheck | undefined },
+  ): Partial<Record<WizardField, string>> {
+    const out: Partial<Record<WizardField, string>> = {}
+    if (at === 0) {
+      if (state.needsPersonName) {
+        if (!value.firstName.trim()) out.firstName = "Escribe tu nombre"
+        if (!value.lastName.trim()) out.lastName = "Escribe tus apellidos"
+      }
+      if (!value.name.trim()) out.name = "Escribe el nombre de tu tienda"
+    } else if (at === 1) {
+      const trimmed = linkFromText(value.link)
+      if (!trimmed) out.link = "Escribe la dirección web de tu tienda"
+      else {
+        const problem = linkShapeProblem(trimmed)
+        if (problem) out.link = problem
+        else if (state.currentCheck?.state === "taken" || knownTaken.current.has(trimmed))
+          out.link = "Ya la usa otra tienda. Elige otra dirección."
+        else if (state.currentCheck?.state === "invalid") out.link = state.currentCheck.message
+      }
+    }
+    return out
+  }
 
   function goTo(next: StepIndex) {
     stepChanged.current = true
     setStepError(null)
-    setFieldErrors({})
+    clearSubmitErrors(form)
     setStep(next)
     setVisited((prev) => (prev.includes(next) ? prev : [...prev, next]))
   }
@@ -229,91 +308,52 @@ function NewStoreWizard({ me }: { me: Me }) {
   function resetWizard() {
     clearStoreDraft(userId)
     setResumed(false)
-    setName("")
-    setLink("")
+    // El nombre y los apellidos de la persona no son de la tienda: lo que corrigió se queda.
+    form.reset({
+      firstName: form.state.values.firstName,
+      lastName: form.state.values.lastName,
+      name: "",
+      link: "",
+      country: DEFAULT_COUNTRY,
+      currency: DEFAULT_CURRENCY,
+    })
     setLinkEdited(false)
-    setCountry(DEFAULT_COUNTRY)
-    setCurrency(DEFAULT_CURRENCY)
     setCurrencyEdited(false)
     setTakenWhileFinishing(null)
-    setSubmitError(null)
-    setFieldErrors({})
     setStepError(null)
+    clearSubmitErrors(form)
     stepChanged.current = true
     setStep(0)
     setVisited([0])
   }
 
-  function handleStep1Continue() {
-    const errors: typeof fieldErrors = {}
-    if (needsPersonName) {
-      if (!firstName.trim()) errors.firstName = "Escribe tu nombre"
-      if (!lastName.trim()) errors.lastName = "Escribe tus apellidos"
-    }
-    if (!name.trim()) errors.name = "Escribe el nombre de tu tienda"
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors)
-      if (errors.firstName) firstNameRef.current?.focus()
-      else if (errors.name) nameRef.current?.focus()
-      return
-    }
-    if (!linkEdited) setLink(suggestedLinkFromStoreName(name))
-    goTo(1)
-  }
-
-  function handleStep2Continue() {
-    const trimmed = linkFromText(link)
-    setLink(trimmed)
-    if (!trimmed) {
-      setFieldErrors({ link: "Escribe la dirección web de tu tienda" })
-      linkRef.current?.focus()
-      return
-    }
-    const problem = linkShapeProblem(trimmed)
-    if (problem) {
-      setFieldErrors({ link: problem })
-      linkRef.current?.focus()
-      return
-    }
-    if (currentCheck?.state === "taken" || knownTaken.current.has(trimmed)) {
-      setFieldErrors({ link: "Ya la usa otra tienda. Elige otra dirección." })
-      linkRef.current?.focus()
-      return
-    }
-    if (currentCheck?.state === "invalid") {
-      setFieldErrors({ link: currentCheck.message })
-      linkRef.current?.focus()
-      return
-    }
-    setTakenWhileFinishing(null)
-    goTo(2)
-  }
-
-  async function handleCreate() {
-    if (submitting) return
-    const trimmedName = name.trim()
-    const trimmedLink = linkFromText(link)
+  async function create(value: WizardValues) {
+    if (creating.current) return
+    const trimmedName = value.name.trim()
+    const trimmedLink = linkFromText(value.link)
     if (!trimmedName) {
       goTo(0)
-      setFieldErrors({ name: "Escribe el nombre de tu tienda" })
+      setPendingField({ name: "name", message: "Escribe el nombre de tu tienda" })
       return
     }
     const problem = linkShapeProblem(trimmedLink)
     if (!trimmedLink || problem) {
       goTo(1)
-      setFieldErrors({ link: problem ?? "Escribe la dirección web de tu tienda" })
+      setPendingField({
+        name: "link",
+        message: problem ?? "Escribe la dirección web de tu tienda",
+      })
       return
     }
 
-    setSubmitting(true)
-    setSubmitError(null)
+    creating.current = true
     try {
-      if (needsPersonName) {
-        const full = `${firstName.trim()} ${lastName.trim()}`.trim()
+      if (latest.current.needsPersonName) {
+        const full = `${value.firstName.trim()} ${value.lastName.trim()}`.trim()
         const { error: updateErr } = await authClient.updateUser({
           name: full,
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
+          firstName: value.firstName.trim(),
+          lastName: value.lastName.trim(),
         })
         if (updateErr) {
           goTo(0)
@@ -328,8 +368,8 @@ function NewStoreWizard({ me }: { me: Me }) {
         body: {
           name: trimmedName,
           link: trimmedLink,
-          country,
-          currency,
+          country: value.country,
+          currency: value.currency,
         },
       })
       clearStoreDraft(userId)
@@ -351,30 +391,29 @@ function NewStoreWizard({ me }: { me: Me }) {
       }
       if (error instanceof ApiError && error.fields?.link) {
         goTo(1)
-        setFieldErrors({ link: error.fields.link })
+        setPendingField({ name: "link", message: error.fields.link })
         return
       }
       if (error instanceof ApiError && error.fields?.name) {
         goTo(0)
-        setFieldErrors({ name: error.fields.name })
+        setPendingField({ name: "name", message: error.fields.name })
         return
       }
-      setSubmitError(
+      throw new Error(
         error instanceof ApiError && error.status < 500
           ? error.message
           : "No se pudo crear tu tienda. Revisa tu internet y prueba otra vez. Lo que escribiste sigue aquí.",
       )
     } finally {
-      setSubmitting(false)
+      creating.current = false
     }
   }
 
-  const linkInvalid =
-    Boolean(fieldErrors.link) ||
+  const linkHasProblem =
     Boolean(localLinkProblem && cleanLink.length > 0) ||
     currentCheck?.state === "taken" ||
     currentCheck?.state === "invalid"
-  const linkGood = !linkInvalid && currentCheck?.state === "available"
+  const linkGood = !linkHasProblem && currentCheck?.state === "available"
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-8 sm:py-12">
@@ -422,93 +461,54 @@ function NewStoreWizard({ me }: { me: Me }) {
       <form
         noValidate
         aria-label="Crea tu tienda"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (step === 0) handleStep1Continue()
-          else if (step === 1) handleStep2Continue()
-          else void handleCreate()
-        }}
+        onSubmit={submit}
         className="flex flex-col gap-5 rounded-2xl border bg-card p-5 sm:p-6"
       >
         {step === 0 ? (
           <>
             {needsPersonName ? (
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor={`${id}-firstName`} className="text-sm font-medium">
-                    Tu nombre
-                  </label>
-                  <Input
-                    ref={firstNameRef}
-                    id={`${id}-firstName`}
-                    value={firstName}
-                    autoComplete="given-name"
-                    aria-invalid={Boolean(fieldErrors.firstName) || undefined}
-                    onChange={(event) => {
-                      setFirstName(event.target.value)
-                      if (fieldErrors.firstName)
-                        setFieldErrors((prev) => ({ ...prev, firstName: undefined }))
-                    }}
-                  />
-                  {fieldErrors.firstName ? (
-                    <p role="alert" className="text-sm text-danger">
-                      {fieldErrors.firstName}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor={`${id}-lastName`} className="text-sm font-medium">
-                    Tus apellidos
-                  </label>
-                  <Input
-                    id={`${id}-lastName`}
-                    value={lastName}
-                    autoComplete="family-name"
-                    aria-invalid={Boolean(fieldErrors.lastName) || undefined}
-                    onChange={(event) => {
-                      setLastName(event.target.value)
-                      if (fieldErrors.lastName)
-                        setFieldErrors((prev) => ({ ...prev, lastName: undefined }))
-                    }}
-                  />
-                  {fieldErrors.lastName ? (
-                    <p role="alert" className="text-sm text-danger">
-                      {fieldErrors.lastName}
-                    </p>
-                  ) : null}
-                </div>
+                <form.AppField name="firstName">
+                  {(field) => (
+                    <field.TextField
+                      id={`${id}-firstName`}
+                      label="Tu nombre"
+                      autoComplete="given-name"
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="lastName">
+                  {(field) => (
+                    <field.TextField
+                      id={`${id}-lastName`}
+                      label="Tus apellidos"
+                      autoComplete="family-name"
+                    />
+                  )}
+                </form.AppField>
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={`${id}-name`} className="text-sm font-medium">
-                Nombre de tu tienda
-              </label>
-              <Input
-                ref={nameRef}
-                id={`${id}-name`}
-                value={name}
-                maxLength={80}
-                autoFocus={!needsPersonName}
-                placeholder="Por ejemplo, Calzados Rosa"
-                aria-invalid={Boolean(fieldErrors.name) || undefined}
-                aria-describedby={`${id}-name-help`}
-                onChange={(event) => {
-                  const next = event.target.value
-                  setName(next)
-                  if (!linkEdited) setLink(suggestedLinkFromStoreName(next))
-                  if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }))
-                }}
-              />
-              {fieldErrors.name ? (
-                <p role="alert" className="text-sm text-danger">
-                  {fieldErrors.name}
-                </p>
-              ) : null}
-              <p id={`${id}-name-help`} className="text-sm text-muted-foreground">
-                Como lo ven tus clientes. Lo puedes cambiar después.
-              </p>
-            </div>
+            <form.AppField
+              name="name"
+              listeners={{
+                onChange: ({ value }) => {
+                  if (!latest.current.linkEdited)
+                    form.setFieldValue("link", suggestedLinkFromStoreName(value))
+                },
+              }}
+            >
+              {(field) => (
+                <field.TextField
+                  id={`${id}-name`}
+                  label="Nombre de tu tienda"
+                  description="Como lo ven tus clientes. Lo puedes cambiar después."
+                  maxLength={80}
+                  autoFocus={!needsPersonName}
+                  placeholder="Por ejemplo, Calzados Rosa"
+                />
+              )}
+            </form.AppField>
 
             {stepError ? (
               <p role="alert" className="text-sm text-danger">
@@ -541,115 +541,107 @@ function NewStoreWizard({ me }: { me: Me }) {
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={`${id}-link`} className="text-sm font-medium">
-                Dirección web de tu tienda
-              </label>
-              <div
-                className={cn(
-                  "flex min-w-0 items-stretch overflow-hidden rounded-lg border bg-card transition-colors focus-within:ring-3 focus-within:ring-ring/30",
-                  linkInvalid
-                    ? "border-danger focus-within:ring-danger/20"
-                    : linkGood
-                      ? "border-success"
-                      : "border-input-border",
-                )}
-              >
-                <Input
-                  ref={linkRef}
+            <form.AppField name="link">
+              {(field) => (
+                <field.Control
                   id={`${id}-link`}
-                  value={link}
-                  maxLength={63}
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="calzadosrosa"
-                  aria-invalid={linkInvalid || undefined}
-                  aria-describedby={`${id}-link-status ${id}-link-help`}
-                  onChange={(event) => {
-                    const sanitized = linkFromText(event.target.value, true)
-                    setLink(sanitized)
-                    // Borrarla entera devuelve la dirección al nombre (tablero 06).
-                    setLinkEdited(sanitized !== "")
-                    setTakenWhileFinishing(null)
-                    if (fieldErrors.link) setFieldErrors((prev) => ({ ...prev, link: undefined }))
-                  }}
-                  onBlur={() => {
-                    const clean = linkFromText(link)
-                    if (clean !== link) setLink(clean)
-                  }}
-                  className="min-w-0 flex-1 rounded-none border-0 shadow-none focus-visible:ring-0"
-                />
-                <span className="flex shrink-0 items-center border-l bg-muted px-3 text-sm text-muted-foreground">
-                  {LINK_DOMAIN}
-                </span>
-              </div>
-
-              <div
-                id={`${id}-link-status`}
-                aria-live="polite"
-                className="min-h-5 min-w-0 text-sm [overflow-wrap:anywhere]"
-              >
-                {fieldErrors.link ? (
-                  <span
-                    role="alert"
-                    className="inline-flex items-center gap-1.5 font-medium text-danger"
-                  >
-                    <XCircle className="size-4 shrink-0" aria-hidden />
-                    {fieldErrors.link}
-                  </span>
-                ) : localLinkProblem && cleanLink.length > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-danger">
-                    <XCircle className="size-4 shrink-0" aria-hidden />
-                    {localLinkProblem}
-                  </span>
-                ) : isChecking ? (
-                  <span className="text-muted-foreground">Comprobando…</span>
-                ) : currentCheck?.state === "available" ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-success">
-                    <CircleCheck className="size-4 shrink-0" aria-hidden />
-                    {cleanLink}
-                    {LINK_DOMAIN} está libre.
-                  </span>
-                ) : currentCheck?.state === "taken" ? (
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-danger">
-                    <span className="inline-flex items-center gap-1.5">
-                      <XCircle className="size-4 shrink-0" aria-hidden />
-                      Ya la usa otra tienda.
-                    </span>
-                    {currentCheck.suggestion ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLink(currentCheck.suggestion ?? "")
-                          setLinkEdited(true)
-                          setFieldErrors((prev) => ({ ...prev, link: undefined }))
-                          setTakenWhileFinishing(null)
-                        }}
-                        className="font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  label="Dirección web de tu tienda"
+                  description="Es la dirección de tu vitrina: la que compartes para que vean tus productos. Sin tildes ni espacios."
+                >
+                  {(control) => (
+                    <>
+                      <div
+                        className={cn(
+                          "flex min-w-0 items-stretch overflow-hidden rounded-lg border bg-card transition-colors focus-within:ring-3 focus-within:ring-ring/30",
+                          control.invalid || linkHasProblem
+                            ? "border-danger focus-within:ring-danger/20"
+                            : linkGood
+                              ? "border-success"
+                              : "border-input-border",
+                        )}
                       >
-                        Usar {currentCheck.suggestion}
-                      </button>
-                    ) : null}
-                  </span>
-                ) : currentCheck?.state === "invalid" ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-danger">
-                    <XCircle className="size-4 shrink-0" aria-hidden />
-                    {currentCheck.message}
-                  </span>
-                ) : checkFailed ? (
-                  <span className="text-muted-foreground">
-                    No pudimos comprobarla ahora. La comprobamos al crear tu tienda.
-                  </span>
-                ) : null}
-              </div>
-
-              <p id={`${id}-link-help`} className="text-sm text-muted-foreground">
-                Es la dirección de tu vitrina: la que compartes para que vean tus productos. Sin
-                tildes ni espacios.
-              </p>
-            </div>
+                        <Input
+                          {...control.props}
+                          aria-describedby={`${control.describedBy ?? ""} ${id}-link-status`.trim()}
+                          value={field.state.value}
+                          maxLength={63}
+                          autoCapitalize="none"
+                          autoComplete="off"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          placeholder="calzadosrosa"
+                          onChange={(event) => {
+                            const sanitized = linkFromText(event.target.value, true)
+                            field.handleChange(sanitized)
+                            // Borrarla entera devuelve la dirección al nombre (tablero 06).
+                            setLinkEdited(sanitized !== "")
+                            setTakenWhileFinishing(null)
+                          }}
+                          onBlur={() => {
+                            const clean = linkFromText(field.state.value)
+                            if (clean !== field.state.value) field.handleChange(clean)
+                            control.onBlur()
+                          }}
+                          className="min-w-0 flex-1 rounded-none border-0 shadow-none focus-visible:ring-0"
+                        />
+                        <span className="flex shrink-0 items-center border-l bg-muted px-3 text-sm text-muted-foreground">
+                          {LINK_DOMAIN}
+                        </span>
+                      </div>
+                      <div
+                        id={`${id}-link-status`}
+                        aria-live="polite"
+                        className="min-h-5 min-w-0 text-sm [overflow-wrap:anywhere]"
+                      >
+                        {control.invalid ? null : localLinkProblem && cleanLink.length > 0 ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-danger">
+                            <XCircle className="size-4 shrink-0" aria-hidden />
+                            {localLinkProblem}
+                          </span>
+                        ) : isChecking ? (
+                          <span className="text-muted-foreground">Comprobando…</span>
+                        ) : currentCheck?.state === "available" ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-success">
+                            <CircleCheck className="size-4 shrink-0" aria-hidden />
+                            {cleanLink}
+                            {LINK_DOMAIN} está libre.
+                          </span>
+                        ) : currentCheck?.state === "taken" ? (
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-danger">
+                            <span className="inline-flex items-center gap-1.5">
+                              <XCircle className="size-4 shrink-0" aria-hidden />
+                              Ya la usa otra tienda.
+                            </span>
+                          </span>
+                        ) : currentCheck?.state === "invalid" ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-danger">
+                            <XCircle className="size-4 shrink-0" aria-hidden />
+                            {currentCheck.message}
+                          </span>
+                        ) : checkFailed ? (
+                          <span className="text-muted-foreground">
+                            No pudimos comprobarla ahora. La comprobamos al crear tu tienda.
+                          </span>
+                        ) : null}
+                        {currentCheck?.state === "taken" && currentCheck.suggestion ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              field.handleChange(currentCheck.suggestion ?? "")
+                              setLinkEdited(true)
+                              setTakenWhileFinishing(null)
+                            }}
+                            className="font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            Usar {currentCheck.suggestion}
+                          </button>
+                        ) : null}
+                      </div>
+                    </>
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
 
             <div className="flex items-center justify-between gap-3 pt-1">
               <Button
@@ -660,11 +652,7 @@ function NewStoreWizard({ me }: { me: Me }) {
               >
                 Atrás
               </Button>
-              <Button
-                type="submit"
-                className="min-h-11 px-5"
-                disabled={currentCheck?.state === "taken" || currentCheck?.state === "invalid"}
-              >
+              <Button type="submit" className="min-h-11 px-5">
                 Continuar
               </Button>
             </div>
@@ -673,51 +661,58 @@ function NewStoreWizard({ me }: { me: Me }) {
 
         {step === 2 ? (
           <>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={`${id}-country`} className="text-sm font-medium">
-                País de tu tienda
-              </label>
-              <SearchableSelect
-                id={`${id}-country`}
-                triggerRef={countryTriggerRef}
-                options={countries}
-                value={country}
-                searchPlaceholder="Buscar país…"
-                emptyMessage="No encontramos ese país."
-                ariaLabel="País de tu tienda"
-                onChange={(next) => {
-                  setCountry(next)
-                  if (!currencyEdited) {
-                    const suggested = currencyForCountry(next)
-                    if (suggested) setCurrency(suggested)
-                  }
-                }}
-              />
-              <p className="text-sm text-muted-foreground">
-                Con él te cobramos el plan con el impuesto que corresponde.
-              </p>
-            </div>
+            <form.AppField name="country">
+              {(field) => (
+                <field.Control
+                  id={`${id}-country`}
+                  label="País de tu tienda"
+                  description="Con él te cobramos el plan con el impuesto que corresponde."
+                >
+                  {(control) => (
+                    <SearchableSelect
+                      id={control.id}
+                      options={countries}
+                      value={field.state.value}
+                      searchPlaceholder="Buscar país…"
+                      emptyMessage="No encontramos ese país."
+                      ariaLabel="País de tu tienda"
+                      onChange={(next) => {
+                        field.handleChange(next)
+                        if (!currencyEdited) {
+                          const suggested = currencyForCountry(next)
+                          if (suggested) form.setFieldValue("currency", suggested)
+                        }
+                      }}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={`${id}-currency`} className="text-sm font-medium">
-                Moneda en que vendes
-              </label>
-              <SearchableSelect
-                id={`${id}-currency`}
-                options={currencies}
-                value={currency}
-                searchPlaceholder="Buscar moneda…"
-                emptyMessage="No encontramos esa moneda."
-                ariaLabel="Moneda en que vendes"
-                onChange={(next) => {
-                  setCurrency(next)
-                  setCurrencyEdited(true)
-                }}
-              />
-              <p className="text-sm text-muted-foreground">
-                Todos tus precios y pedidos van en {currencyWord(currency)}.
-              </p>
-            </div>
+            <form.AppField name="currency">
+              {(field) => (
+                <field.Control
+                  id={`${id}-currency`}
+                  label="Moneda en que vendes"
+                  description={`Todos tus precios y pedidos van en ${currencyWord(field.state.value)}.`}
+                >
+                  {(control) => (
+                    <SearchableSelect
+                      id={control.id}
+                      options={currencies}
+                      value={field.state.value}
+                      searchPlaceholder="Buscar moneda…"
+                      emptyMessage="No encontramos esa moneda."
+                      ariaLabel="Moneda en que vendes"
+                      onChange={(next) => {
+                        field.handleChange(next)
+                        setCurrencyEdited(true)
+                      }}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
 
             {submitError ? (
               <div
