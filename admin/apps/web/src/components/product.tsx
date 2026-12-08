@@ -78,11 +78,12 @@ export function MailAppMark({ app, className }: { app: string | null; className?
 }
 
 /** El producto de cada clínica, para marcar y filtrar las filas que solo traen su id. */
-export function useOrgProducts() {
+export function useOrgProducts({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["admin-organization-products"],
     queryFn: () => api<Record<string, ClinicalProduct>>("/api/admin/organizations/products"),
     staleTime: 60_000,
+    enabled,
   })
 }
 

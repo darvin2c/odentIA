@@ -416,9 +416,9 @@ function CommissionsPage() {
                     ) : null}
                   </p>
                   <p className="text-xs text-muted-foreground">
+                    {/* El % y la ventana de cada partner solo rigen sus ventas de antes del plan: están en «Editar». */}
                     {[
-                      `${percent(seller.rateBps)} · ventana ${seller.windowDays} días`,
-                      seller.parentName ? `lo trajo ${seller.parentName}` : null,
+                      seller.parentName ? `lo trajo ${seller.parentName}` : "nadie lo trajo",
                       seller.levelName,
                     ]
                       .filter(Boolean)
@@ -889,7 +889,7 @@ function PlanDrawer({
       <p className="text-sm text-muted-foreground">
         Rige para lo que se cobre desde que guardas. Lo ya cobrado no cambia.
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
         <form.AppField name="firstPayment">
           {(field) => (
             <field.TextField id="plan-first" label="Primer pago para quien vende (%)" inputMode="decimal" />
@@ -901,7 +901,7 @@ function PlanDrawer({
           )}
         </form.AppField>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
         <form.AppField name="share">
           {(field) => (
             <field.TextField
@@ -1025,7 +1025,7 @@ function LevelDrawer({
       <form.AppField name="billing">
         {(field) => <field.TextField id="level-billing" label="Facturación al mes (USD)" inputMode="decimal" />}
       </form.AppField>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
         <form.AppField name="clients">
           {(field) => (
             <field.TextField id="level-clients" label="Clientes (vacío si no se pide)" inputMode="numeric" />

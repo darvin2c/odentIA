@@ -363,7 +363,8 @@ function SupportPage() {
   })
   const myUserId = useAdminUserId()
   const isAdmin = useIsAdmin()
-  const products = useOrgProducts().data ?? {}
+  // El partner no ve la lista de todas las organizaciones (la API se la niega).
+  const products = useOrgProducts({ enabled: !isPartner }).data ?? {}
   const assignees = useQuery({
     queryKey: ["admin-support-assignees"],
     queryFn: () =>
@@ -1376,6 +1377,7 @@ function SupportPage() {
                   open={escalating}
                   id="soporte-escalar"
                   label="Qué necesita el cliente"
+                  variant="default"
                   title="Pasar a Soporte"
                   description="Queda una nota interna y el caso vuelve a la cola de Soporte, sin responsable."
                   confirmLabel="Pasar a Soporte"

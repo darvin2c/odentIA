@@ -1013,6 +1013,12 @@ async function seedPartnersDemo(db: Db, demoSellerId: string): Promise<void> {
     .from(saasSubscription)
     .where(eq(saasSubscription.organizationId, "seed-saas-prueba"))
   if (prueba && !prueba.sellerId) await assignSaasSeller(db, "seed-saas-prueba", DEMO_ACTOR, paola.id)
+  // Un caso de soporte de su cliente (abierto a nombre de la cuenta ficticia de la demo, que aún
+  // no tiene equipo): lo atiende ella o lo pasa a Soporte.
+  await db.execute(sql`
+    insert into support_case (organization_id, question, dedupe_key, opened_by, kind)
+    select 'seed-saas-prueba', '¿Cómo invito a mi recepcionista a la cuenta?', 'demo-partner-caso', ${DEMO_ACTOR}, 'pregunta'
+    where not exists (select 1 from support_case where dedupe_key = 'demo-partner-caso')`)
   await ensureDemoLogin(db, { id: DEMO_INVITED_USER, name: "Iván Invitado (demo)", email: "invitado@odentia.dev" })
   await joinPartnerNetwork(db, DEMO_INVITED_USER, await ensureInviteCode(db, paola.id))
 }

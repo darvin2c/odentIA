@@ -3,7 +3,7 @@
  * es su propio formulario y el rechazo del servidor se dice dentro del
  * diálogo (el del motivo, junto al campo; lo demás, junto a los botones).
  */
-import { ConfirmDialog, submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
+import { ConfirmDialog, type ConfirmVariant, submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { z } from "zod"
 
@@ -22,6 +22,7 @@ export function ReasonDialog({
   confirmLabel,
   placeholder,
   label = "Motivo",
+  variant = "destructive",
   id,
   onConfirm,
   onClose,
@@ -33,6 +34,8 @@ export function ReasonDialog({
   placeholder: string
   /** Lo que dice el campo; por omisión «Motivo». */
   label?: string
+  /** Rojo para lo que se deshace (reversar, anular); `default` para pasar o pedir algo. */
+  variant?: ConfirmVariant
   /** Id del campo del motivo. */
   id: string
   /** Hace la acción con el motivo ya recortado; si lanza, el error queda en el diálogo. */
@@ -56,6 +59,7 @@ export function ReasonDialog({
       title={title}
       description={description}
       confirmLabel={confirmLabel}
+      variant={variant}
       pending={pending}
       error={error}
       onConfirm={() => void submitForm(form)}
