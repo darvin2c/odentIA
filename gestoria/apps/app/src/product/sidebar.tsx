@@ -14,7 +14,7 @@ import {
   toast,
 } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
-import { DatePickerButton } from "@shared/ui-patterns"
+import { DatePickerButton, useAppForm, useFormSubmit } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, Copy, Plus, X } from "lucide-react"
@@ -41,6 +41,7 @@ import { KeywordProposals, TextProposal } from "./ai"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Section, useTyped } from "./parts"
 import { Count, todayIn } from "./price"
+import { SheetField, type SheetFieldName, useFieldlessErrors } from "./sheet-form"
 
 /**
  * La columna del costado de la ficha (prototipo `product/sidebar.tsx`): el estado, el catálogo web,
@@ -93,7 +94,8 @@ const STATUS_CHOICES = [
 ] as const
 
 export function StatusCard({ stock }: { stock: number }) {
-  const { draft, edit, change, store, errors } = useProductSheetContext()
+  const { draft, edit, store } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const state = stateOf(draft.status, stock)
   const status = draft.status
   const fromStock = stock > 0 ? "in_stock" : "out_of_stock"
@@ -112,88 +114,105 @@ export function StatusCard({ stock }: { stock: number }) {
   const inTwoWeeks = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)
   return (
     <Section id="estado" title="Estado" side summary={STATES[state].label}>
-      <Select
-        items={labels}
-        value={status?.kind ?? "stock"}
-        disabled={!edit}
-        onValueChange={(v) =>
-          change(`Estado: ${labels[(v ?? "stock") as keyof typeof labels].toLowerCase()}`, (d) => {
-            const kind = v ?? "stock"
-            d.status =
-              kind === "made_to_order"
-                ? { kind, days: 3 }
-                : kind === "limited_capacity"
-                  ? { kind, perDay: 5 }
-                  : kind === "presale"
-                    ? { kind, date: inTwoWeeks }
-                    : kind === "clearance" || kind === "discontinued"
-                      ? { kind }
-                      : null
-          })
-        }
-      >
-        <SelectTrigger className="w-full" aria-label="Estado del producto">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {STATUS_CHOICES.map((choice) => {
-            const tone = STATE_TONES[choice === "stock" ? fromStock : choice]
-            return (
-              <SelectItem key={choice} value={choice}>
-                <span
-                  className={cn(
-                    "size-2 rounded-full",
-                    tone === "success"
-                      ? "bg-success"
-                      : tone === "warning"
-                        ? "bg-warning"
-                        : "bg-muted-foreground",
-                  )}
-                  aria-hidden
-                />
-                {labels[choice]}
-              </SelectItem>
-            )
-          })}
-        </SelectContent>
-      </Select>
-      {status?.kind === "made_to_order" || status?.kind === "limited_capacity" ? (
-        <div className="entra flex items-center justify-between gap-3 text-sm">
-          {status.kind === "made_to_order" ? "Días para conseguirlo" : "Cuántos por día"}
-          <Count
-            label={status.kind === "made_to_order" ? "Días para conseguirlo" : "Cuántos por día"}
-            className="w-20"
-            value={status.kind === "made_to_order" ? status.days : status.perDay}
+      <SheetField name="status" label="Estado del producto" hideLabel>
+        {(control, set) => (
+          <Select
+            items={labels}
+            value={status?.kind ?? "stock"}
             disabled={!edit}
-            onChange={(n) =>
-              n !== null &&
-              change(
-                "Cambiaste el estado",
-                (d) => {
-                  if (d.status?.kind === "made_to_order") d.status.days = Math.min(365, n)
-                  if (d.status?.kind === "limited_capacity") d.status.perDay = Math.min(1000, n)
-                },
-                { group: "estado" },
+            onValueChange={(v) => {
+              const kind = v ?? "stock"
+              set(
+                kind === "made_to_order"
+                  ? { kind, days: 3 }
+                  : kind === "limited_capacity"
+                    ? { kind, perDay: 5 }
+                    : kind === "presale"
+                      ? { kind, date: inTwoWeeks }
+                      : kind === "clearance" || kind === "discontinued"
+                        ? { kind }
+                        : null,
+                `Estado: ${labels[kind as keyof typeof labels].toLowerCase()}`,
               )
-            }
-          />
-        </div>
+            }}
+          >
+            <SelectTrigger className="w-full" {...control.props}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STATUS_CHOICES.map((choice) => {
+                const tone = STATE_TONES[choice === "stock" ? fromStock : choice]
+                return (
+                  <SelectItem key={choice} value={choice}>
+                    <span
+                      className={cn(
+                        "size-2 rounded-full",
+                        tone === "success"
+                          ? "bg-success"
+                          : tone === "warning"
+                            ? "bg-warning"
+                            : "bg-muted-foreground",
+                      )}
+                      aria-hidden
+                    />
+                    {labels[choice]}
+                  </SelectItem>
+                )
+              })}
+            </SelectContent>
+          </Select>
+        )}
+      </SheetField>
+      {status?.kind === "made_to_order" || status?.kind === "limited_capacity" ? (
+        <SheetField
+          name={
+            (status.kind === "made_to_order" ? "status.days" : "status.perDay") as SheetFieldName
+          }
+          label={status.kind === "made_to_order" ? "Días para conseguirlo" : "Cuántos por día"}
+          className="entra flex-row items-center justify-between gap-3 text-sm *:w-auto"
+        >
+          {(control, set) => (
+            <Count
+              id={control.id}
+              className="w-20"
+              value={status.kind === "made_to_order" ? status.days : status.perDay}
+              disabled={!edit}
+              invalid={control.invalid}
+              describedBy={control.describedBy}
+              onBlur={control.onBlur}
+              onChange={(n) =>
+                n !== null &&
+                set(
+                  Math.min(status.kind === "made_to_order" ? 365 : 1000, n),
+                  "Cambiaste el estado",
+                  { group: "estado" },
+                )
+              }
+            />
+          )}
+        </SheetField>
       ) : null}
       {status?.kind === "presale" ? (
         <div className="entra flex items-center justify-between gap-3 text-sm">
           <span id="llega-el">Llega el</span>
-          <DatePickerButton
-            aria-labelledby="llega-el"
-            value={status.date}
-            min={todayIn(store.timeZone)}
-            disabled={!edit}
-            onChange={(date) =>
-              date &&
-              change("Cambiaste el día que llega", (d) => {
-                if (d.status?.kind === "presale") d.status.date = date
-              })
-            }
-          />
+          <SheetField
+            name={"status.date" as SheetFieldName}
+            label="Llega el"
+            hideLabel
+            className="w-auto *:w-auto"
+          >
+            {(control, set) => (
+              <DatePickerButton
+                id={control.id}
+                aria-labelledby="llega-el"
+                aria-invalid={control.invalid || undefined}
+                value={status.date}
+                min={todayIn(store.timeZone)}
+                disabled={!edit}
+                onChange={(date) => date && set(date, "Cambiaste el día que llega")}
+              />
+            )}
+          </SheetField>
         </div>
       ) : null}
       <FieldProblem
@@ -210,7 +229,8 @@ export function StatusCard({ stock }: { stock: number }) {
 }
 
 export function WebCard({ coverId }: { coverId: string | null }) {
-  const { draft, edit, change, store, errors } = useProductSheetContext()
+  const { draft, edit, store } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const slugId = useId()
   const brand = useQuery({
     queryKey: ["marca", store.id],
@@ -229,48 +249,59 @@ export function WebCard({ coverId }: { coverId: string | null }) {
       side
       summary={draft.web.visible ? "Se muestra" : "No se muestra"}
     >
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <label htmlFor={`${slugId}-web`}>Se muestra en tu catálogo</label>
-        <Switch
-          id={`${slugId}-web`}
-          checked={draft.web.visible}
-          disabled={!edit}
-          onCheckedChange={(on) =>
-            change(
-              on ? "Se muestra en el catálogo" : "Ya no se muestra en el catálogo",
-              (d) => (d.web.visible = on),
-            )
-          }
-        />
-      </div>
+      <SheetField
+        name="web.visible"
+        id={`${slugId}-web`}
+        label="Se muestra en tu catálogo"
+        className="flex-row items-center justify-between gap-3 text-sm *:w-auto"
+      >
+        {(control, set) => (
+          <Switch
+            id={control.id}
+            checked={draft.web.visible}
+            disabled={!edit}
+            onCheckedChange={(on) =>
+              set(on, on ? "Se muestra en el catálogo" : "Ya no se muestra en el catálogo")
+            }
+          />
+        )}
+      </SheetField>
       {draft.web.visible ? (
         <>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={slugId} className="text-xs font-medium text-muted-foreground">
-              Su nombre en el enlace
-            </label>
-            <Input
+            <SheetField
+              name="web.slug"
               id={slugId}
-              value={slug}
-              disabled={!edit}
-              maxLength={80}
-              placeholder={`Ej.: ${linkFromText(draft.name) || "nombre-del-producto"}`}
-              aria-invalid={errors["web.slug"] || errors.web ? true : undefined}
-              onChange={(e) => {
-                const next = e.target.value
-                  .normalize("NFD")
-                  .replace(/[̀-ͯ]/g, "")
-                  .toLowerCase()
-                  .replace(/[^a-z0-9]+/g, "-")
-                  .replace(/^-+/, "")
-                setSlug(next)
-                const clean = next.replace(/-+$/, "")
-                change("Cambiaste el nombre en el enlace", (d) => (d.web.slug = clean || null), {
-                  group: "slug",
-                })
-              }}
-            />
-            <FieldProblem message={errors["web.slug"] ?? errors.web} />
+              className="gap-1.5"
+              label={
+                <span className="text-xs font-medium text-muted-foreground">
+                  Su nombre en el enlace
+                </span>
+              }
+            >
+              {(control, set) => (
+                <Input
+                  {...control.props}
+                  aria-invalid={control.invalid || errors.web ? true : undefined}
+                  value={slug}
+                  disabled={!edit}
+                  maxLength={80}
+                  placeholder={`Ej.: ${linkFromText(draft.name) || "nombre-del-producto"}`}
+                  onChange={(e) => {
+                    const next = e.target.value
+                      .normalize("NFD")
+                      .replace(/[̀-ͯ]/g, "")
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/^-+/, "")
+                    setSlug(next)
+                    const clean = next.replace(/-+$/, "")
+                    set(clean || null, "Cambiaste el nombre en el enlace", { group: "slug" })
+                  }}
+                />
+              )}
+            </SheetField>
+            <FieldProblem message={errors["web.slug"] ? undefined : errors.web} />
           </div>
           {url ? (
             <div className="flex items-center gap-3 rounded-xl bg-surface-muted p-2">
@@ -301,8 +332,8 @@ export function WebCard({ coverId }: { coverId: string | null }) {
 }
 
 export function OrganizationCard() {
-  const { draft, edit, change, store, errors } = useProductSheetContext()
-  const [word, setWord] = useState("")
+  const { draft, edit, change, store } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const categoryId = useId()
   const listId = useId()
   const codeId = useId()
@@ -310,6 +341,25 @@ export function OrganizationCard() {
   const [code, setCode] = useState(draft.code ?? "")
   useEffect(() => setCategory(draft.category ?? ""), [draft.category])
   useEffect(() => setCode(draft.code ?? ""), [draft.code])
+  // «Otra palabra y Enter»: un formulario chico que, al enviarse, suma la palabra a la ficha.
+  const wordForm = useAppForm({
+    defaultValues: { word: "" },
+    validators: {
+      // Repetida: se dice en su campo (vacía no es un error: Enter sin nada no hace nada).
+      onSubmit: ({ value }) => {
+        const w = value.word.trim()
+        return w && draft.keywords.some((k) => k.toLowerCase() === w.toLowerCase())
+          ? { fields: { word: `«${w}» ya está` } }
+          : undefined
+      },
+    },
+    onSubmit: ({ value, formApi }) => {
+      const w = value.word.trim()
+      if (w) change(`Agregaste «${w}»`, (d) => d.keywords.push(w))
+      formApi.reset()
+    },
+  })
+  const addWord = useFormSubmit(wordForm)
   return (
     <Section
       id="organizacion"
@@ -318,23 +368,29 @@ export function OrganizationCard() {
       summary={`${draft.category ?? "Sin categoría"} · ${draft.keywords.length} palabras`}
     >
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={categoryId} className="text-xs font-medium text-muted-foreground">
-          Categoría
-        </label>
-        <Input
+        <SheetField
+          name="category"
           id={categoryId}
-          list={listId}
-          value={category}
-          maxLength={60}
-          disabled={!edit}
-          placeholder="Zapatillas"
-          onChange={(e) => {
-            setCategory(e.target.value)
-            change("Cambiaste la categoría", (d) => (d.category = e.target.value.trim() || null), {
-              group: "category",
-            })
-          }}
-        />
+          className="gap-1.5"
+          label={<span className="text-xs font-medium text-muted-foreground">Categoría</span>}
+        >
+          {(control, set) => (
+            <Input
+              {...control.props}
+              list={listId}
+              value={category}
+              maxLength={60}
+              disabled={!edit}
+              placeholder="Zapatillas"
+              onChange={(e) => {
+                setCategory(e.target.value)
+                set(e.target.value.trim() || null, "Cambiaste la categoría", {
+                  group: "category",
+                })
+              }}
+            />
+          )}
+        </SheetField>
         <CategoryOptions id={listId} storeId={store.id} />
         <TextProposal field="category" />
       </div>
@@ -383,23 +439,23 @@ export function OrganizationCard() {
           }}
         />
         {edit ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              const w = word.trim()
-              if (w && !draft.keywords.some((k) => k.toLowerCase() === w.toLowerCase()))
-                change(`Agregaste «${w}»`, (d) => d.keywords.push(w))
-              setWord("")
-            }}
-          >
-            <Input
-              value={word}
-              maxLength={40}
-              onChange={(e) => setWord(e.target.value)}
-              placeholder="Otra palabra y Enter"
-              className="h-8"
-              aria-label="Agregar una palabra con que la buscan"
-            />
+          <form noValidate onSubmit={addWord}>
+            <wordForm.AppField name="word">
+              {(field) => (
+                <field.Control label="Agregar una palabra con que la buscan" hideLabel>
+                  {(control) => (
+                    <Input
+                      {...control.props}
+                      value={field.state.value}
+                      maxLength={40}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      placeholder="Otra palabra y Enter"
+                      className="h-8"
+                    />
+                  )}
+                </field.Control>
+              )}
+            </wordForm.AppField>
           </form>
         ) : null}
         <FieldProblem
@@ -409,23 +465,29 @@ export function OrganizationCard() {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={codeId} className="text-xs font-medium text-muted-foreground">
-          Código del producto
-        </label>
-        <Input
+        <SheetField
+          name="code"
           id={codeId}
-          value={code}
-          maxLength={40}
-          disabled={!edit}
-          placeholder="Opcional"
-          aria-invalid={errors.code ? true : undefined}
-          onChange={(e) => {
-            const next = e.target.value.replace(/\s/g, "")
-            setCode(next)
-            change("Cambiaste el código", (d) => (d.code = next || null), { group: "codigo" })
-          }}
-        />
-        <FieldProblem message={errors.code} />
+          className="gap-1.5"
+          label={
+            <span className="text-xs font-medium text-muted-foreground">Código del producto</span>
+          }
+        >
+          {(control, set) => (
+            <Input
+              {...control.props}
+              value={code}
+              maxLength={40}
+              disabled={!edit}
+              placeholder="Opcional"
+              onChange={(e) => {
+                const next = e.target.value.replace(/\s/g, "")
+                setCode(next)
+                set(next || null, "Cambiaste el código", { group: "codigo" })
+              }}
+            />
+          )}
+        </SheetField>
         <p className="text-xs text-muted-foreground">
           El código de barras de cada variante va en «Variantes», en «Código de barras».
         </p>
@@ -539,13 +601,17 @@ function Measure({
   unit,
   value,
   factor,
-  onChange,
+  name,
+  said,
 }: {
   label: string
   unit: string
   value: number | null
   factor: number
-  onChange: (v: number | null) => void
+  /** El dato del paquete que es (`package.weightG`). */
+  name: SheetFieldName
+  /** Lo que dice el aviso de deshacer: «el peso». */
+  said: string
 }) {
   const { edit } = useProductSheetContext()
   const shown = (v: number | null) => (v === null ? "" : String(v / factor).replace(".", ","))
@@ -553,40 +619,48 @@ function Measure({
     const n = readNumber(t)
     return n === null ? null : Math.round(n * factor)
   })
-  const id = useId()
   return (
-    <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-      <label htmlFor={id}>{label}</label>
-      <InputGroup>
-        <InputGroupInput
-          id={id}
-          inputMode="decimal"
-          disabled={!edit}
-          value={text}
-          className="tabular-nums"
-          onChange={(e) => {
-            const next = e.target.value.replace(/[^0-9.,]/g, "")
-            setText(next)
-            if (!next.trim()) onChange(null)
-            else {
-              const n = readNumber(next)
-              if (n !== null && n > 0) onChange(Math.round(n * factor))
-            }
-          }}
-        />
-        <InputGroupAddon align="inline-end">{unit}</InputGroupAddon>
-      </InputGroup>
-    </div>
+    <SheetField name={name} label={label} className="gap-1 text-xs text-muted-foreground">
+      {(control, set) => (
+        <InputGroup>
+          <InputGroupInput
+            {...control.props}
+            inputMode="decimal"
+            disabled={!edit}
+            value={text}
+            className="tabular-nums"
+            onChange={(e) => {
+              const next = e.target.value.replace(/[^0-9.,]/g, "")
+              setText(next)
+              const key = String(name).split(".")[1]
+              const options = { group: `paquete-${key}` }
+              const title = `Cambiaste ${said} del paquete`
+              if (!next.trim()) set(null, title, options)
+              else {
+                const n = readNumber(next)
+                if (n !== null && n > 0) set(Math.round(n * factor), title, options)
+              }
+            }}
+          />
+          <InputGroupAddon align="inline-end">{unit}</InputGroupAddon>
+        </InputGroup>
+      )}
+    </SheetField>
   )
 }
 
+/** Los datos del paquete que tienen su campo (su error sale en él). */
+const PACKAGE_FIELDS = [
+  "package.weightG",
+  "package.lengthMm",
+  "package.widthMm",
+  "package.heightMm",
+]
+
 export function PackageCard() {
-  const { draft, change, errors } = useProductSheetContext()
+  const { draft } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const p = draft.package
-  const set = (key: keyof typeof p, label: string) => (v: number | null) =>
-    change(`Cambiaste ${label} del paquete`, (d) => (d.package[key] = v), {
-      group: `paquete-${key}`,
-    })
   const dims = [p.lengthMm, p.widthMm, p.heightMm]
   const partial = dims.some((v) => v !== null) && dims.some((v) => v === null)
   return (
@@ -608,7 +682,8 @@ export function PackageCard() {
           unit="kg"
           factor={1000}
           value={p.weightG}
-          onChange={set("weightG", "el peso")}
+          name="package.weightG"
+          said="el peso"
         />
       </div>
       <div className="grid grid-cols-3 gap-2">
@@ -617,21 +692,24 @@ export function PackageCard() {
           unit="cm"
           factor={10}
           value={p.lengthMm}
-          onChange={set("lengthMm", "el largo")}
+          name="package.lengthMm"
+          said="el largo"
         />
         <Measure
           label="Ancho"
           unit="cm"
           factor={10}
           value={p.widthMm}
-          onChange={set("widthMm", "el ancho")}
+          name="package.widthMm"
+          said="el ancho"
         />
         <Measure
           label="Alto"
           unit="cm"
           factor={10}
           value={p.heightMm}
-          onChange={set("heightMm", "el alto")}
+          name="package.heightMm"
+          said="el alto"
         />
       </div>
       {partial ? (
@@ -644,7 +722,9 @@ export function PackageCard() {
           partial
             ? undefined
             : (errors.package ??
-              Object.entries(errors).find(([k]) => k.startsWith("package."))?.[1])
+              Object.entries(errors).find(
+                ([k]) => k.startsWith("package.") && !PACKAGE_FIELDS.includes(k),
+              )?.[1])
         }
       />
       <p className="text-xs text-muted-foreground">Solo si envías por agencia.</p>
@@ -777,21 +857,29 @@ export function CrossSellCard() {
           <div className="flex items-center justify-between gap-2 text-sm">
             Si lo lleva junto, menos
             <span className="flex items-center gap-1">
-              <Count
+              <SheetField
+                name="comboPercentOff"
                 label="Porcentaje del combo"
-                value={draft.comboPercentOff}
-                disabled={!edit}
-                className="w-14"
-                onChange={(n) =>
-                  change(
-                    "Cambiaste el combo",
-                    (d) => (d.comboPercentOff = n === null ? null : Math.min(90, n)),
-                    {
-                      group: "combo",
-                    },
-                  )
-                }
-              />
+                hideLabel
+                className="w-auto *:w-auto"
+              >
+                {(control, set) => (
+                  <Count
+                    id={control.id}
+                    value={draft.comboPercentOff}
+                    disabled={!edit}
+                    className="w-14"
+                    invalid={control.invalid}
+                    describedBy={control.describedBy}
+                    onBlur={control.onBlur}
+                    onChange={(n) =>
+                      set(n === null ? null : Math.min(90, n), "Cambiaste el combo", {
+                        group: "combo",
+                      })
+                    }
+                  />
+                )}
+              </SheetField>
               %
             </span>
           </div>

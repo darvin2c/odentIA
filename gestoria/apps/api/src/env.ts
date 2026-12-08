@@ -136,6 +136,23 @@ const schema = z.object({
     .trim()
     .default("")
     .refine((value) => value === "" || /^\d{5,30}$/.test(value), "Son solo números"),
+  /**
+   * Los botones de Meta que Meta todavía no aprueba para gestorIA (`whatsapp,messenger,instagram`):
+   * la tienda los ve con «Muy pronto», sin poder usarlos, y mientras tanto conecta con su propia
+   * app de Meta. Al aprobarse un permiso se quita su chat de la lista, sin desplegar. No toca lo
+   * demás: el paso «Conecta tu WhatsApp» y la Bandeja siguen igual. Vacía: ninguno.
+   */
+  GESTORIA_META_IN_REVIEW: z
+    .string()
+    .trim()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.enum(["whatsapp", "instagram", "messenger"]))),
   GESTORIA_META_GRAPH_VERSION: z
     .string()
     .trim()

@@ -149,6 +149,7 @@ const whatsapp: WhatsAppDeps = {
   pagesConfigId: env.GESTORIA_META_PAGES_CONFIG_ID || null,
   instagramConfigId: env.GESTORIA_META_INSTAGRAM_CONFIG_ID || null,
   publishConfigId: env.GESTORIA_META_PUBLISH_CONFIG_ID || null,
+  inReview: env.GESTORIA_META_IN_REVIEW,
   secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
   fetch,
   apiURL: env.GESTORIA_API_URL ?? null,

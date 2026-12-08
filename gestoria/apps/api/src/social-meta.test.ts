@@ -265,6 +265,35 @@ describe("conectar con Instagram", () => {
     })
   })
 
+  it("mientras Meta revisa un botón, se ve con «Muy pronto»: no se ofrece ni se abre", async () => {
+    const review = createApp({
+      appDb: db.appDb,
+      ownerDb: db.ownerDb,
+      account: { url: ACCOUNT, eventsSecret: "", keys },
+      webURL: WEB,
+      whatsapp: { ...deps, inReview: ["instagram", "messenger"] },
+    })
+    expect(
+      (await call("rosa", "GET", `${base}/social-channels`, undefined, review)).json.buttons,
+    ).toEqual({ instagram: false, messenger: false, messengerPublish: false })
+    for (const channel of ["instagram", "messenger"]) {
+      const off = await call("rosa", "POST", `${base}/social-channels/${channel}/login`, {}, review)
+      expect(off.status).toBe(409)
+      expect(off.json.error.code).toBe("BUTTON_OFF")
+    }
+    // Solo los que están en la lista: WhatsApp en revisión no apaga Messenger.
+    const one = createApp({
+      appDb: db.appDb,
+      ownerDb: db.ownerDb,
+      account: { url: ACCOUNT, eventsSecret: "", keys },
+      webURL: WEB,
+      whatsapp: { ...deps, inReview: ["whatsapp"] },
+    })
+    expect(
+      (await call("rosa", "GET", `${base}/social-channels`, undefined, one)).json.buttons,
+    ).toEqual({ instagram: true, messenger: true, messengerPublish: true })
+  })
+
   it("la ventana de Instagram vuelve con la cuenta conectada, sin secretos en la dirección", async () => {
     const started = await call("rosa", "POST", `${base}/social-channels/instagram/login`, {})
     expect(started.status).toBe(200)
