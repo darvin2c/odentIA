@@ -1,8 +1,9 @@
 import { type PatientGuide, sumAcceptedByCurrency } from "@clinics/clinical"
 import { Checkbox, FieldLegend, FieldSet, RadioGroup, RadioGroupItem } from "@shared/ui"
-import { SubmitButton } from "@shared/ui-patterns"
+import { SubmitButton, useAppForm } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { Check, ChevronDown, Minus } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import {
   formatPortalDate,
   formatPortalMoney,
@@ -109,9 +110,18 @@ export function BudgetResponder({
   // Va elegida de antemano solo la que su odontólogo marcó como recomendada: si nadie marcó
   // ninguna, elige la persona (revisión del 26 nov). Con una sola opción no hay nada que elegir.
   const recommended = budget.options.find((option) => option.isRecommended) ?? null
-  const [pickedOptionId, setPickedOptionId] = useState<string | null>(
-    chosen?.id ?? (several ? (recommended?.id ?? null) : null),
-  )
+  // Lo que la persona decide es un formulario: la opción elegida y las líneas que deja para después.
+  // Por omisión todo va marcado: lo habitual es aceptar lo que propone su odontólogo.
+  const [defaults] = useState<{ pickedOptionId: string | null; unchecked: string[] }>(() => ({
+    pickedOptionId: chosen?.id ?? (several ? (recommended?.id ?? null) : null),
+    unchecked: [],
+  }))
+  const form = useAppForm({ defaultValues: defaults })
+  const pickedOptionId = useStore(form.store, (state) => state.values.pickedOptionId)
+  const uncheckedIds = useStore(form.store, (state) => state.values.unchecked)
+  const unchecked = new Set(uncheckedIds)
+  const setPickedOptionId = (next: string | null) => form.setFieldValue("pickedOptionId", next)
+  const setUnchecked = (next: Set<string>) => form.setFieldValue("unchecked", [...next])
   const viewedOption =
     chosen ??
     budget.options.find((option) => option.id === pickedOptionId) ??
@@ -124,8 +134,6 @@ export function BudgetResponder({
       ? []
       : budget.items
   const open = (decision: string) => decision !== "aceptado" && decision !== "rechazado"
-  // Por omisión todo marcado: lo habitual es aceptar lo que propone su odontólogo.
-  const [unchecked, setUnchecked] = useState<Set<string>>(new Set())
   const accepted = (planItemId: string, decision: string) =>
     open(decision) ? !unchecked.has(planItemId) : decision === "aceptado"
   // Con dos monedas en el presupuesto, cada línea dice la suya; con una, la dice el total.
@@ -153,7 +161,19 @@ export function BudgetResponder({
   const postponedItems = [
     ...new Map(budget.items.filter((item) => open(item.decision) && !executed(item.itemStatus)).map((item) => [item.planItemId, item])).values(),
   ]
-  const answer = () =>
+  // Un envío a la vez: la marca es síncrona, así un segundo toque antes de que el padre pinte `pending` no
+  // manda otra respuesta. Se suelta cuando el padre termina (con éxito o con su error).
+  const sent = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se suelta al terminar el envío del padre o al llegar su error.
+  useEffect(() => {
+    if (!pending) sent.current = false
+  }, [pending, error])
+  const answer = () => {
+    if (pending || sent.current) return
+    sent.current = true
+    sendAnswer()
+  }
+  const sendAnswer = () =>
     onAnswer(
       choosing
         ? { optionId: null, decisions: postponedItems.map((item) => ({ planItemId: item.planItemId, decision: "pospuesto" as const })) }

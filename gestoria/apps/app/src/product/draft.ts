@@ -72,6 +72,8 @@ interface State {
   history: History
   /** Lo que dijo el servidor de cada campo que no aceptó. */
   errors: Record<string, string>
+  /** Los campos que el último rechazo señaló (nuevo en cada rechazo, aunque diga lo mismo). */
+  said: string[]
   status: SaveStatus
   /** El motivo para bajar el stock, mientras espera guardarse. */
   reason: string
@@ -146,6 +148,7 @@ export class ProductSheetStore {
       draft: base,
       history: { undo: [], redo: [] },
       errors: {},
+      said: [],
       status: { kind: "saved" },
       reason: "",
       last: null,
@@ -615,8 +618,15 @@ export class ProductSheetStore {
       // Lo que no se puede atribuir a un campo: no se repite igual.
       if (!Object.keys(fields).some((k) => this.rejected[k.split(".")[0]!] || this.rejected[k]))
         for (const key of keys) this.rejected[key] = JSON.stringify(sent[key as PatchField])
+      // Lo que se envió y el servidor ya no señala dejó de estar mal: su aviso viejo no se queda.
+      const kept = Object.fromEntries(
+        Object.entries(this.state.errors).filter(
+          ([key]) => !keys.some((sent) => key === sent || key.startsWith(`${sent}.`)),
+        ),
+      )
       this.set({
-        errors: { ...this.state.errors, ...fields },
+        errors: { ...kept, ...fields },
+        said: Object.keys(fields),
         status: { kind: "rejected", message: error.message },
       })
       // Lo demás que cambió sí se guarda.

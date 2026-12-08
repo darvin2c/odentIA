@@ -34,6 +34,8 @@ const NOT_FORMS: Record<string, string> = {
   "parts.tsx": "pieza común de campo de archivo (va dentro de un `field.Control`)",
   "warranty-fields.tsx": "control compuesto (va dentro de un `field.Control`)",
   "fields.tsx": "las piezas propias de campo de la app (monto con moneda, interruptor)",
+  "product/sheet.tsx":
+    "la cuadrícula de variantes (`role=grid`, como una hoja de cálculo): su celda es un editor en sitio que confirma con Enter o Tab y no envía nada; su «Un valor para todas» sí es `useAppForm`",
   "order/drawer.tsx":
     "`ActionForm`: el contenedor de cada acción del pedido; su `onSubmit` es el `useFormSurface` de quien lo usa",
 }
@@ -42,15 +44,7 @@ const NOT_FORMS: Record<string, string> = {
  * Formularios que todavía no pasan a `useAppForm`, por entrega. Esta lista solo puede achicarse: al
  * migrar un archivo se quita de aquí (la prueba también falla si queda uno que ya cumple).
  */
-const PENDING: Record<string, string> = {
-  "new-product.tsx": "entrega «ficha y producto nuevo» (B2)",
-  "product/sheet.tsx": "entrega «ficha y producto nuevo» (B1, la ficha con su borrador propio)",
-  "product/sidebar.tsx": "entrega «ficha y producto nuevo» (B1)",
-  "product/text.tsx": "entrega «ficha y producto nuevo» (B1)",
-  "product/variants.tsx": "entrega «ficha y producto nuevo» (B1)",
-  "product/price.tsx": "entrega «ficha y producto nuevo» (B1)",
-  "product/warranty.tsx": "entrega «ficha y producto nuevo» (B1)",
-}
+const PENDING: Record<string, string> = {}
 
 /**
  * Pendientes que esta prueba no puede ver por su forma (no tienen `<form>` ni controles sueltos que
@@ -81,7 +75,9 @@ const withoutComments = (source: string) =>
 function problemsOf(raw: string): string[] {
   const out: string[] = []
   const source = withoutComments(raw)
-  const usesAppForm = /\buseAppForm\b/.test(source)
+  // La ficha del producto pinta sus campos con `SheetField`: el `useAppForm` es el de `useSheetForm`
+  // (`product/sheet-form.tsx`, el adaptador del almacén de la ficha) y llega por contexto.
+  const usesAppForm = /\buseAppForm\b|\buseSheetForm\b|<SheetField\b/.test(source)
   const nativeForms = [...source.matchAll(/<form(?=[\s>])/g)].map((m) =>
     openingTag(source, m.index),
   )
