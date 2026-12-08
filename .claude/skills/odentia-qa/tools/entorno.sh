@@ -43,7 +43,8 @@ falla() { echo "entorno: $*" >&2; [ -d "$R" ] && echo "$*" > "$R/fallo"; exit 1;
 puertos() {
   local b=$1
   PROXY=$((1400 + b)) API=$((3800 + b)) WEB=$((5700 + b)) PANEL=$((5800 + b)) DENTAL=$((5900 + b))
-  PG=$((55800 + b)) S3=$((59800 + b)) S3C=$((56800 + b)) SMTP=$((51800 + b)) CORREO=$((58800 + b))
+  # La consola del almacenamiento va en 538xx: Windows suele reservar el bloque 56300-57200.
+  PG=$((55800 + b)) S3=$((59800 + b)) S3C=$((53800 + b)) SMTP=$((51800 + b)) CORREO=$((58800 + b))
   # gestorIA: el arnés usa de G a G+3 (API, cuenta, web sin persona, Mercado Pago de mentira); después
   # la API del proxy y la web y la cuenta de cada persona.
   G=$((6000 + 10 * b)) GAPI=$((6000 + 10 * b + 4)) GROSA=$((6000 + 10 * b + 5)) GCROSA=$((6000 + 10 * b + 6))

@@ -519,6 +519,21 @@ export async function activePartnerOfUser(tx: Db, userId: string): Promise<{ id:
   return row ?? null
 }
 
+/** En qué está esta cuenta como partner: activa, por activar, desactivada o nada. */
+export async function partnerStatusOfUser(
+  tx: Db,
+  userId: string,
+): Promise<"activo" | "pendiente" | "inactivo" | null> {
+  const [row] = await tx
+    .select({ isActive: saasSeller.isActive, pendingSince: saasSeller.pendingSince })
+    .from(saasSeller)
+    .where(eq(saasSeller.userId, userId))
+    .limit(1)
+  if (!row) return null
+  if (row.pendingSince) return "pendiente"
+  return row.isActive ? "activo" : "inactivo"
+}
+
 /** Los clientes que vendió este partner (los que atiende en soporte). */
 export async function partnerOrganizationIds(tx: Db, sellerId: string): Promise<string[]> {
   const rows = await tx

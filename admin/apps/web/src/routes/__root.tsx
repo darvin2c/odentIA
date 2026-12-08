@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router"
 import { type ReactNode, useEffect, useState } from "react"
 import favicon from "../assets/favicon.svg?url"
+import { NoAdminAccess } from "../components/no-admin-access"
+import { ApiError } from "../lib/api"
 import { panelUrl } from "../lib/host"
 import appCss from "../styles/app.css?url"
 
@@ -22,7 +24,11 @@ export const Route = createRootRoute({
     ],
   }),
   component: RootComponent,
-  errorComponent: ({ error, reset }) => (
+  errorComponent: ({ error, reset }) =>
+    // Una cuenta sin acceso no es un corte: se dice con cuál se entró y qué acceso tiene.
+    error instanceof ApiError && error.shape.code === "STAFF_ONLY" ? (
+      <NoAdminAccess />
+    ) : (
     <PageShell maxWidth="md">
       <ErrorState
         error={error instanceof Error ? error : "No se pudo abrir esta página"}
@@ -32,7 +38,7 @@ export const Route = createRootRoute({
         Volver a mi cuenta
       </a>
     </PageShell>
-  ),
+    ),
   notFoundComponent: () => (
     <PageShell maxWidth="md">
       <ErrorState

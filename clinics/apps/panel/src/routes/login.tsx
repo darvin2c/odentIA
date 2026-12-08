@@ -37,6 +37,8 @@ export const Route = createFileRoute("/login")({
     ...(typeof search.next === "string" ? { next: search.next } : {}),
     ...(String(search.oauth2fa) === "1" ? { oauth2fa: 1 as const } : {}),
     ...(String(search.bloqueada) === "1" ? { bloqueada: 1 as const } : {}),
+    // Llega de «Entrar con otra cuenta» de otra app (la administración): sin la persona recordada.
+    ...(String(search.switch) === "1" ? { switch: 1 as const } : {}),
   }),
   component: LoginPage,
 })
@@ -65,8 +67,12 @@ const PROBLEM_ID = "login-problem"
  */
 function LoginPage() {
   const navigate = useNavigate()
-  const { next, oauth2fa, bloqueada } = useSearch({ from: "/login" })
-  const [known, setKnown] = useState<RememberedUser | null>(() => readRememberedUser())
+  const { next, oauth2fa, bloqueada, switch: switchAccount } = useSearch({ from: "/login" })
+  const [known, setKnown] = useState<RememberedUser | null>(() => {
+    if (!switchAccount) return readRememberedUser()
+    forgetUser()
+    return null
+  })
   const [problem, setProblem] = useState<LoginProblem>(null)
   const hello = greeting()
 

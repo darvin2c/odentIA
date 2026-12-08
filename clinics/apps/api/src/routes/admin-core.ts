@@ -35,7 +35,7 @@ import {
   setStaffMeetingUrl,
   trustAdminDevice,
   writeAdminAudit,
-  activePartnerOfUser,
+  partnerStatusOfUser,
 } from "@clinics/services"
 import { staffInvitationTemplate } from "@shared/mail"
 import { and, eq } from "drizzle-orm"
@@ -806,19 +806,22 @@ export function createAccountAdminAccessRoute(
   const app = new Hono()
   app.get("/", async (c) => {
     const session = await deps.auth.api.getSession({ headers: c.req.raw.headers })
-    if (!session) return c.json({ data: { staff: false, registered: false } }, 200)
+    if (!session) return c.json({ data: { staff: false, registered: false, partner: null } }, 200)
     const [row] = await deps.ownerDb
       .select({ active: adminStaff.active })
       .from(adminStaff)
       .where(eq(adminStaff.userId, session.user.id))
       .limit(1)
-    // Un partner activo también entra a la administración (a «Mis ganancias»).
-    const staff = row?.active === true || (await activePartnerOfUser(deps.ownerDb, session.user.id)) !== null
+    // Un partner activo también entra a la administración (a «Mis ganancias»). Su estado se dice
+    // para que la administración explique por qué no entra (por activar o desactivado).
+    const partner = await partnerStatusOfUser(deps.ownerDb, session.user.id)
+    const staff = row?.active === true || partner === "activo"
     return c.json(
       {
         data: {
           staff,
           registered: Boolean(row),
+          partner,
           ...(staff && deps.adminUrl ? { url: deps.adminUrl } : {}),
         },
       },
