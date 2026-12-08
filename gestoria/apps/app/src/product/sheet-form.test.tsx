@@ -7,7 +7,7 @@ import { ApiError } from "../lib/api"
 import type { Sheet } from "../lib/product"
 import { ProductSheetContext } from "./context"
 import { type GridSaved, ProductSheetStore, type SaveApi, useProductSheet } from "./draft"
-import { rejectedNote, SheetField, setIn, useSheetForm } from "./sheet-form"
+import { rejectedNote, rejectedTarget, SheetField, setIn, useSheetForm } from "./sheet-form"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -310,15 +310,13 @@ describe("setIn", () => {
 })
 
 describe("el aviso «No se guardó todo»", () => {
-  it("manda a los campos marcados si su texto ya sale bajo un campo", () => {
+  it("nombra el campo que falló, esté su tarjeta abierta o cerrada", () => {
     const errors = { minPriceCents: "El mínimo no puede ser mayor" }
-    expect(rejectedNote("El mínimo no puede ser mayor", errors, {})).toBe(
-      "Revisa los campos marcados.",
-    )
+    expect(rejectedNote("El mínimo no puede ser mayor", errors)).toBe("Revisa el mínimo.")
+    expect(rejectedTarget(errors)).toBe("campo-minimo")
   })
   it("dice el mensaje si no es de ningún campo", () => {
-    const errors = { grid: "Algo de la cuadrícula" }
-    expect(rejectedNote("Algo de la cuadrícula", errors, errors)).toBe("Algo de la cuadrícula")
-    expect(rejectedNote("No se guardó", {}, {})).toBe("No se guardó")
+    expect(rejectedNote("No se guardó", { minPriceCents: "otro" })).toBe("No se guardó")
+    expect(rejectedTarget({ grid: "x" })).toBeNull()
   })
 })

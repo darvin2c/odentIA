@@ -6,7 +6,7 @@ import {
 } from "@shared/ui-patterns"
 import { type AnyFieldApi, type DeepKeys, useStore } from "@tanstack/react-form"
 import { type ReactNode, useEffect, useRef, useState } from "react"
-import { type Draft, PATCH_FIELDS, type PatchField, same } from "../lib/product"
+import { type Draft, FIELD_NAMES, PATCH_FIELDS, type PatchField, same } from "../lib/product"
 import { useProductSheetContext } from "./context"
 import { copyData, type ProductSheetStore } from "./draft"
 
@@ -182,19 +182,49 @@ export function useFieldless(
   return Object.fromEntries(Object.entries(errors).filter(([name]) => !info[name]?.instance))
 }
 
+/** El campo de la ficha que dice cada error (su nombre) para el aviso de arriba. */
+const topOf = (key: string) => key.split(/[.[]/)[0] ?? key
+
 /**
- * Lo que dice el aviso de arriba: el texto de un error con campo en pantalla sale solo bajo su
- * campo; aquí, si el mensaje es ese, se manda a los campos marcados.
+ * Lo que dice el aviso de arriba: el texto de un error sale bajo su campo (o en su tarjeta); aquí,
+ * si el mensaje es el de un error, se nombra qué campo falló («Revisa: el mínimo.»), esté la
+ * tarjeta abierta o cerrada. Un mensaje que no es de ningún campo se dice tal cual.
  */
-export function rejectedNote(
-  message: string,
-  errors: Record<string, string>,
-  fieldless: Record<string, string>,
-): string {
-  const inFields = Object.entries(errors).some(
-    ([key, text]) => text === message && !(key in fieldless),
-  )
-  return inFields ? "Revisa los campos marcados." : message
+export function rejectedNote(message: string, errors: Record<string, string>): string {
+  const keys = Object.keys(errors).filter((key) => errors[key] === message)
+  if (keys.length === 0) return message
+  const names = [...new Set(keys.map((key) => FIELD_NAMES[topOf(key)] ?? topOf(key)))]
+  const list =
+    names.length > 1 ? `${names.slice(0, -1).join(", ")} y ${names.at(-1)}` : (names[0] ?? "")
+  return `Revisa ${list}.`
+}
+
+/** Las secciones de la ficha donde vive cada dato (para llevar ahí desde el aviso). */
+const SECTION_OF: Record<string, string> = {
+  listPriceCents: "precio",
+  minPriceCents: "campo-minimo",
+  offers: "ofertas",
+  quantityPrices: "promos",
+  wholesale: "promos",
+  name: "texto",
+  tagline: "texto",
+  description: "texto",
+  occasions: "texto",
+  web: "web",
+  category: "organizacion",
+  keywords: "organizacion",
+  code: "organizacion",
+  package: "paquete",
+  status: "estado",
+}
+
+/** A dónde lleva «Ir al campo»: el primer error cuyo dato tiene sección en la ficha. */
+export function rejectedTarget(errors: Record<string, string>): string | null {
+  for (const key of Object.keys(errors)) {
+    const target = SECTION_OF[topOf(key)]
+    if (target) return target
+  }
+  return null
 }
 
 /** Lo que recibe quien pinta el control: el valor nuevo, con su rótulo y su grupo de deshacer. */
