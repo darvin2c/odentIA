@@ -64,6 +64,7 @@ import {
 } from "./draft"
 import { HistoryDrawer, SearchDialog, ShortcutsDialog } from "./drawers"
 import { goTo, SofiDot } from "./parts"
+import { rejectedNote, rejectedTarget, useSheetForm } from "./sheet-form"
 import { PhotoCarousel, PhotosCard } from "./photos"
 import { PreviewDrawer } from "./preview"
 import { PriceCard } from "./price"
@@ -320,6 +321,7 @@ function ProductSheet({
   const [deleting, setDeleting] = useState(false)
   const [trying, setTrying] = useState(false)
   const [previewing, setPreviewing] = useState(false)
+  const form = useSheetForm(fichaStore, draft, errors, state.said)
   const pending = fichaStore.pendingCount()
   const industry = templates.find((t) => t.id === draft.industry) ?? null
   const unit = industry?.unit ?? "unidades"
@@ -462,6 +464,7 @@ function ProductSheet({
     costs,
     industry,
     change: fichaStore.change.bind(fichaStore),
+    form,
     status,
     setReason: (reason) => fichaStore.setReason(reason),
     unit,
@@ -664,8 +667,18 @@ function ProductSheet({
             </PageNotice>
           ) : null}
           {status.kind === "rejected" && edit ? (
-            <PageNotice tone="aviso" label="No se guardó todo">
-              {status.message} Lo demás sí se guardó. Corrígelo o deshazlo.
+            <PageNotice
+              tone="aviso"
+              label="No se guardó todo"
+              action={
+                rejectedTarget(errors) ? (
+                  <Button size="sm" variant="outline" onClick={() => goTo(rejectedTarget(errors)!)}>
+                    Ir al campo
+                  </Button>
+                ) : undefined
+              }
+            >
+              {rejectedNote(status.message, errors)} Lo demás sí se guardó. Corrígelo o deshazlo.
             </PageNotice>
           ) : null}
           {status.kind === "conflict" && edit ? (

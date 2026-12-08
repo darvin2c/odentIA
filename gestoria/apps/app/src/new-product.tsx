@@ -22,7 +22,11 @@ import {
   ErrorState,
   PageNotice,
   RadioChips,
+  submitForm,
+  useAppForm,
+  useFormSubmitError,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { Check, Eye, Plus, Sparkles, Trash2, X } from "lucide-react"
@@ -234,14 +238,6 @@ function Proposable({
   )
 }
 
-function Problem({ id, message }: { id: string; message?: string | null }) {
-  return message ? (
-    <p id={id} role="alert" className="text-sm text-destructive">
-      {message}
-    </p>
-  ) : null
-}
-
 function Label({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
   return (
     <label htmlFor={htmlFor} className="text-sm font-medium">
@@ -257,6 +253,7 @@ function MoneyField({
   currency,
   invalid,
   described,
+  onBlur,
 }: {
   id: string
   value: string
@@ -264,6 +261,7 @@ function MoneyField({
   currency: string
   invalid?: boolean
   described?: string
+  onBlur?: () => void
 }) {
   return (
     <div className="relative">
@@ -280,6 +278,7 @@ function MoneyField({
         className="pl-9"
         aria-invalid={invalid || undefined}
         aria-describedby={described}
+        onBlur={onBlur}
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
@@ -715,15 +714,46 @@ export function NewProductPage() {
   const gallery = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
 
-  const [form, setFormState] = useState<DraftForm>(EMPTY_FORM)
-  const formRef = useRef(form)
-  const setForm = useCallback((change: (f: DraftForm) => DraftForm) => {
-    setFormState((now) => {
+  // Lo que falta o no vale se dice en su campo al pulsar «Crear producto» (nunca se apaga el botón
+  // por eso). Lo mismo para un rechazo del servidor que señala un campo (el nombre repetido).
+  const problemsOf = (value: DraftForm): Record<string, string> => {
+    const found: Record<string, string> = {}
+    if (!value.name.trim()) found.name = "Escribe el nombre del producto"
+    const price = readMoney(value.price, store.currency)
+    if (price === null) found.price = "Escribe el precio, como 129 o 129.90"
+    const min = value.min.trim() ? readMoney(value.min, store.currency) : null
+    if (value.min.trim() && min === null) found.min = "Escribe el mínimo, como 110"
+    else if (min !== null && price !== null && min > price)
+      found.min = "El mínimo no puede ser mayor que el precio"
+    if (canCost && value.cost.trim() && readMoney(value.cost, store.currency) === null)
+      found.cost = "Escribe el costo, como 68"
+    return found
+  }
+  // El borrador vive en el servidor (`search.draft`); aquí está lo que se ve y se escribe. Todo
+  // cambio, de la persona o de la IA que llena campo por campo, pasa por los valores del formulario.
+  const appForm = useAppForm({
+    defaultValues: EMPTY_FORM,
+    validators: {
+      onSubmit: ({ value }) => {
+        const fields = problemsOf(value)
+        return Object.keys(fields).length ? { fields } : undefined
+      },
+    },
+    onSubmit: () => createProduct(),
+  })
+  const form = useStore(appForm.store, (state) => state.values)
+  const setForm = useCallback(
+    (change: (f: DraftForm) => DraftForm) => {
+      const now = appForm.state.values
       const next = change(now)
-      formRef.current = next
-      return next
-    })
-  }, [])
+      for (const key of Object.keys(next) as (keyof DraftForm)[])
+        if (next[key] !== now[key])
+          appForm.setFieldValue(key, next[key] as never, { dontValidate: true })
+    },
+    [appForm],
+  )
+  /** Crear va una vez: un segundo toque mientras se crea no manda otro producto. */
+  const creatingNow = useRef(false)
   const [accepted, setAccepted] = useState<Set<string>>(new Set())
   const [proposals, setProposals] = useState<Proposal[]>([])
   const proposed = useMemo(() => proposalsOf(proposals), [proposals])
@@ -765,8 +795,8 @@ export function NewProductPage() {
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle")
   const [creating, setCreating] = useState(false)
   const [previewing, setPreviewing] = useState(false)
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [formError, setFormError] = useState<string | null>(null)
+  // Lo que el servidor rechazó y no es de ningún campo («No se creó»).
+  const formError = useFormSubmitError(appForm)
 
   /** El borrador en el servidor: se abre con la primera foto o lo primero que se escribe. */
   const handle = useRef<Handle | null>(null)
@@ -1165,31 +1195,14 @@ export function NewProductPage() {
   const url = web && slug ? `${web}${LINK_DOMAIN}/${slug}` : null
 
   // --- crear ----------------------------------------------------------------------------------
-  const focusOn = (id: string) =>
-    requestAnimationFrame(() => {
-      const el = document.getElementById(id)
-      el?.scrollIntoView({ block: "center", behavior: "smooth" })
-      el?.focus({ preventScroll: true })
-    })
-
-  async function create() {
-    const found: Record<string, string> = {}
-    if (!form.name.trim()) found.name = "Escribe el nombre del producto"
-    const price = readMoney(form.price, store.currency)
-    if (price === null) found.price = "Escribe el precio, como 129 o 129.90"
-    const min = form.min.trim() ? readMoney(form.min, store.currency) : null
-    if (form.min.trim() && min === null) found.min = "Escribe el mínimo, como 110"
-    else if (min !== null && price !== null && min > price)
-      found.min = "El mínimo no puede ser mayor que el precio"
-    if (canCost && form.cost.trim() && readMoney(form.cost, store.currency) === null)
-      found.cost = "Escribe el costo, como 68"
-    if (Object.keys(found).length) {
-      setErrors(found)
-      setFormError(null)
-      return focusOn(ids[found.name ? "name" : found.price ? "price" : found.min ? "min" : "cost"])
-    }
-    setErrors({})
-    setFormError(null)
+  /**
+   * Crea el producto (lo llama el envío del formulario, que ya comprobó nombre, precio, mínimo y
+   * costo). Si falla, lanza: el error del nombre sale en su campo y lo demás en «No se creó». Un
+   * fallo de red no se reintenta solo: crear no se repite sin que la persona lo decida.
+   */
+  async function createProduct() {
+    if (creatingNow.current) return
+    creatingNow.current = true
     setCreating(true)
     try {
       // Lo que se quitó y espera su «Deshacer» se borra antes: no entra al producto.
@@ -1206,11 +1219,12 @@ export function NewProductPage() {
       const productId = result.productIds?.[0]
       if (!productId) {
         const message = result.errors[0]?.message ?? "No se pudo crear el producto"
-        if (/nombre|ya está/i.test(message)) {
-          setErrors({ name: message })
-          focusOn(ids.name)
-        } else setFormError(message)
-        return
+        throw new ApiError(
+          400,
+          "NOT_CREATED",
+          message,
+          /nombre|ya está/i.test(message) ? { name: message } : {},
+        )
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) }),
@@ -1225,15 +1239,24 @@ export function NewProductPage() {
         params: { id: store.id, productId },
       })
     } catch (error) {
-      setFormError(
-        error instanceof ApiError || error instanceof Error
-          ? error.message
-          : "No se pudo crear el producto",
+      // Un rechazo 4xx que la pantalla común no reconoce diría «revisa los datos marcados» sin
+      // nada marcado: sin campo, se dice lo que respondió el servidor.
+      if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        ![400, 401, 403, 404, 408, 409, 413, 423, 429].includes(error.status) &&
+        Object.keys(error.fields).length === 0 &&
+        error.message.trim()
       )
+        throw new ApiError(400, error.code, error.message)
+      throw error
     } finally {
+      creatingNow.current = false
       setCreating(false)
     }
   }
+  const create = () => void submitForm(appForm)
 
   const waiting = sending || looking || queued.length > 0
   const waitCopy = waitText(unlooked, done)
@@ -1416,7 +1439,7 @@ export function NewProductPage() {
         primary={{
           label: createLabel,
           icon: <Check aria-hidden />,
-          onClick: () => void create(),
+          onClick: create,
           disabled: creating || waiting,
         }}
       />
@@ -1609,130 +1632,154 @@ export function NewProductPage() {
           </AiSuggestionBar>
 
           <Card title="Lo que se ve en las fotos">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={ids.name}>Nombre</Label>
-              <Proposable
-                pending={pending.has("name")}
-                label="el nombre"
-                reason={proposed.name?.reason}
-                onAccept={() => accept("name")}
-                onClear={() => setForm((f) => ({ ...f, name: "" }))}
-              >
-                <AiGlow active={glow("name", !form.name.trim())}>
-                  <Input
-                    id={ids.name}
-                    value={form.name}
-                    maxLength={120}
-                    aria-invalid={errors.name ? true : undefined}
-                    aria-describedby={errors.name ? `${ids.name}-p` : undefined}
-                    className={cn(pending.has("name") && "pr-24")}
-                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  />
-                </AiGlow>
-              </Proposable>
-              <Problem id={`${ids.name}-p`} message={errors.name} />
-            </div>
-            <div className="grid gap-4 @xl/ficha:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={ids.category}>Categoría</Label>
-                <Proposable
-                  pending={pending.has("category")}
-                  label="la categoría"
-                  reason={proposed.category?.reason}
-                  onAccept={() => accept("category")}
-                  onClear={() => setForm((f) => ({ ...f, category: "" }))}
-                >
-                  <AiGlow active={glow("category", !form.category.trim())}>
-                    <Input
-                      id={ids.category}
-                      list={ids.list}
-                      value={form.category}
-                      maxLength={60}
-                      className={cn(pending.has("category") && "pr-24")}
-                      onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                    />
-                  </AiGlow>
-                </Proposable>
-                <CategoryOptions id={ids.list} storeId={store.id} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={ids.industry}>Rubro</Label>
-                <Proposable
-                  pending={pending.has("industry")}
-                  label="el rubro"
-                  reason={proposed.industry?.reason}
-                  onAccept={() => accept("industry")}
-                  onClear={() => setForm((f) => ({ ...f, industry: "" }))}
-                >
-                  <AiGlow active={glow("industry", !form.industry)}>
-                    <Select
-                      items={Object.fromEntries(
-                        (templates.data?.industries ?? []).map((t) => [t.id, t.label]),
-                      )}
-                      value={form.industry || null}
-                      onValueChange={(value) =>
-                        setForm((f) => ({ ...f, industry: (value ?? "") as ProductIndustry | "" }))
-                      }
+            <appForm.AppField name="name">
+              {(field) => (
+                <field.Control id={ids.name} label="Nombre" className="gap-1.5">
+                  {(control) => (
+                    <Proposable
+                      pending={pending.has("name")}
+                      label="el nombre"
+                      reason={proposed.name?.reason}
+                      onAccept={() => accept("name")}
+                      onClear={() => setForm((f) => ({ ...f, name: "" }))}
                     >
-                      <SelectTrigger
-                        id={ids.industry}
-                        className={cn("w-full", pending.has("industry") && "pr-24")}
-                      >
-                        <SelectValue placeholder="Elige el rubro" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(templates.data?.industries ?? []).map((t: IndustryTemplate) => (
-                          <SelectItem key={t.id} value={t.id}>
-                            {t.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </AiGlow>
-                </Proposable>
-                <p className="text-sm text-muted-foreground">
-                  De aquí salen las preguntas de abajo.
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={ids.description}>Descripción para vender</Label>
-              <Proposable
-                pending={pending.has("description")}
-                label="la descripción"
-                reason={proposed.description?.reason}
-                onAccept={() => accept("description")}
-                onClear={() => setForm((f) => ({ ...f, description: "" }))}
-                className="rounded-2xl p-2"
-              >
-                <ImproveInPlace
-                  improve={improve}
-                  value={form.description}
-                  seenWhen="crees el producto"
-                  onUse={(description) => setForm((f) => ({ ...f, description }))}
-                >
-                  <AiGlow active={glow("description", !form.description.trim())}>
-                    <FormattedTextEditor
-                      id={ids.description}
-                      value={form.description}
-                      maxLength={2000}
-                      placeholder="Qué es y para qué sirve. Sofi lo usa al responder."
-                      tools={
-                        <ImproveButton
-                          pending={improve.pending}
-                          disabled={!!capNote || !form.description.trim()}
-                          onClick={improve.run}
+                      <AiGlow active={glow("name", !form.name.trim())}>
+                        <Input
+                          {...control.props}
+                          value={field.state.value}
+                          maxLength={120}
+                          className={cn(pending.has("name") && "pr-24")}
+                          onChange={(e) => field.handleChange(e.target.value)}
                         />
-                      }
-                      onChange={(description) => setForm((f) => ({ ...f, description }))}
-                    />
-                  </AiGlow>
-                </ImproveInPlace>
-              </Proposable>
-              <p className="text-sm text-muted-foreground">
-                Así la ve tu clienta en la vitrina y así la manda Sofi.
-              </p>
+                      </AiGlow>
+                    </Proposable>
+                  )}
+                </field.Control>
+              )}
+            </appForm.AppField>
+            <div className="grid gap-4 @xl/ficha:grid-cols-2">
+              <appForm.AppField name="category">
+                {(field) => (
+                  <field.Control id={ids.category} label="Categoría" className="gap-1.5">
+                    {(control) => (
+                      <>
+                        <Proposable
+                          pending={pending.has("category")}
+                          label="la categoría"
+                          reason={proposed.category?.reason}
+                          onAccept={() => accept("category")}
+                          onClear={() => setForm((f) => ({ ...f, category: "" }))}
+                        >
+                          <AiGlow active={glow("category", !form.category.trim())}>
+                            <Input
+                              {...control.props}
+                              list={ids.list}
+                              value={field.state.value}
+                              maxLength={60}
+                              className={cn(pending.has("category") && "pr-24")}
+                              onChange={(e) => field.handleChange(e.target.value)}
+                            />
+                          </AiGlow>
+                        </Proposable>
+                        <CategoryOptions id={ids.list} storeId={store.id} />
+                      </>
+                    )}
+                  </field.Control>
+                )}
+              </appForm.AppField>
+              <appForm.AppField name="industry">
+                {(field) => (
+                  <field.Control
+                    id={ids.industry}
+                    label="Rubro"
+                    description="De aquí salen las preguntas de abajo."
+                    className="gap-1.5"
+                  >
+                    {(control) => (
+                      <Proposable
+                        pending={pending.has("industry")}
+                        label="el rubro"
+                        reason={proposed.industry?.reason}
+                        onAccept={() => accept("industry")}
+                        onClear={() => setForm((f) => ({ ...f, industry: "" }))}
+                      >
+                        <AiGlow active={glow("industry", !form.industry)}>
+                          <Select
+                            items={Object.fromEntries(
+                              (templates.data?.industries ?? []).map((t) => [t.id, t.label]),
+                            )}
+                            value={field.state.value || null}
+                            onValueChange={(value) =>
+                              field.handleChange((value ?? "") as ProductIndustry | "")
+                            }
+                          >
+                            <SelectTrigger
+                              {...control.props}
+                              className={cn("w-full", pending.has("industry") && "pr-24")}
+                            >
+                              <SelectValue placeholder="Elige el rubro" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {(templates.data?.industries ?? []).map((t: IndustryTemplate) => (
+                                <SelectItem key={t.id} value={t.id}>
+                                  {t.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </AiGlow>
+                      </Proposable>
+                    )}
+                  </field.Control>
+                )}
+              </appForm.AppField>
             </div>
+            <appForm.AppField name="description">
+              {(field) => (
+                <field.Control
+                  id={ids.description}
+                  label="Descripción para vender"
+                  description="Así la ve tu clienta en la vitrina y así la manda Sofi."
+                  className="gap-1.5"
+                >
+                  {(control) => (
+                    <Proposable
+                      pending={pending.has("description")}
+                      label="la descripción"
+                      reason={proposed.description?.reason}
+                      onAccept={() => accept("description")}
+                      onClear={() => setForm((f) => ({ ...f, description: "" }))}
+                      className="rounded-2xl p-2"
+                    >
+                      <ImproveInPlace
+                        improve={improve}
+                        value={form.description}
+                        seenWhen="crees el producto"
+                        onUse={(description) => field.handleChange(description)}
+                      >
+                        <AiGlow active={glow("description", !form.description.trim())}>
+                          <FormattedTextEditor
+                            id={control.id}
+                            aria-describedby={control.describedBy}
+                            value={field.state.value}
+                            maxLength={2000}
+                            placeholder="Qué es y para qué sirve. Sofi lo usa al responder."
+                            tools={
+                              <ImproveButton
+                                pending={improve.pending}
+                                disabled={!!capNote || !form.description.trim()}
+                                onClick={improve.run}
+                              />
+                            }
+                            onChange={(description) => field.handleChange(description)}
+                          />
+                        </AiGlow>
+                      </ImproveInPlace>
+                    </Proposable>
+                  )}
+                </field.Control>
+              )}
+            </appForm.AppField>
           </Card>
 
           <Card title="Colores, tallas y stock">
@@ -1749,87 +1796,116 @@ export function NewProductPage() {
                 className="p-2"
               >
                 <AiGlow active={glow("colors", form.colors.length === 0)} className="min-h-9">
-                  <ColorChips
-                    colors={form.colors}
-                    proposed={proposed}
-                    onRemove={(color) =>
-                      setForm((f) => ({ ...f, colors: f.colors.filter((c) => c !== color) }))
-                    }
-                    onAdd={(color) =>
-                      setForm((f) =>
-                        f.colors.some((c) => c.toLowerCase() === color)
-                          ? f
-                          : { ...f, colors: [...f.colors, color] },
-                      )
-                    }
-                  />
+                  <appForm.AppField name="colors">
+                    {(field) => (
+                      <ColorChips
+                        colors={field.state.value}
+                        proposed={proposed}
+                        onRemove={(color) =>
+                          field.handleChange(field.state.value.filter((c) => c !== color))
+                        }
+                        onAdd={(color) =>
+                          field.state.value.some((c) => c.toLowerCase() === color)
+                            ? undefined
+                            : field.handleChange([...field.state.value, color])
+                        }
+                      />
+                    )}
+                  </appForm.AppField>
                 </AiGlow>
               </Proposable>
             </div>
-            <div className="flex max-w-sm flex-col gap-1.5">
-              <Label htmlFor={ids.sizes}>{template?.columnLabel ?? "Talla"}s</Label>
-              <Input
-                id={ids.sizes}
-                value={form.sizes}
-                placeholder="35 a 42, o S, M, L"
-                onChange={(e) => setForm((f) => ({ ...f, sizes: e.target.value }))}
-              />
-              <p className="text-sm text-muted-foreground">
-                Las escribes tú: no se ven en las fotos.
-              </p>
-            </div>
+            <appForm.AppField name="sizes">
+              {(field) => (
+                <field.Control
+                  id={ids.sizes}
+                  label={`${template?.columnLabel ?? "Talla"}s`}
+                  description="Las escribes tú: no se ven en las fotos."
+                  className="max-w-sm gap-1.5"
+                >
+                  {(control) => (
+                    <Input
+                      {...control.props}
+                      value={field.state.value}
+                      placeholder="35 a 42, o S, M, L"
+                      onChange={(e) => field.handleChange(e.target.value)}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </appForm.AppField>
             <StockGrid form={form} setForm={setForm} unit={unit} />
           </Card>
 
           <Card title="Precio">
             <div className="grid gap-4 @xl/ficha:grid-cols-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={ids.price}>Precio</Label>
-                <MoneyField
-                  id={ids.price}
-                  value={form.price}
-                  currency={store.currency}
-                  invalid={!!errors.price}
-                  described={`${ids.price}-d ${ids.price}-p`}
-                  onChange={(price) => setForm((f) => ({ ...f, price }))}
-                />
-                <Problem id={`${ids.price}-p`} message={errors.price} />
-                <span id={`${ids.price}-d`} className="text-xs text-muted-foreground">
-                  Lo pones tú. La IA nunca propone precios.
-                </span>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={ids.min}>Mínimo (opcional)</Label>
-                <MoneyField
-                  id={ids.min}
-                  value={form.min}
-                  currency={store.currency}
-                  invalid={!!errors.min}
-                  described={`${ids.min}-d ${ids.min}-p`}
-                  onChange={(min) => setForm((f) => ({ ...f, min }))}
-                />
-                <Problem id={`${ids.min}-p`} message={errors.min} />
-                <span id={`${ids.min}-d`} className="text-xs text-muted-foreground">
-                  Hasta dónde puede bajar Sofi. Sin él, no rebaja.
-                </span>
-              </div>
+              <appForm.AppField name="price">
+                {(field) => (
+                  <field.Control
+                    id={ids.price}
+                    label="Precio"
+                    description="Lo pones tú. La IA nunca propone precios."
+                    className="gap-1.5"
+                  >
+                    {(control) => (
+                      <MoneyField
+                        id={control.id}
+                        value={field.state.value}
+                        currency={store.currency}
+                        invalid={control.invalid}
+                        described={control.describedBy}
+                        onBlur={control.onBlur}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </appForm.AppField>
+              <appForm.AppField name="min">
+                {(field) => (
+                  <field.Control
+                    id={ids.min}
+                    label="Mínimo (opcional)"
+                    description="Hasta dónde puede bajar Sofi. Sin él, no rebaja."
+                    className="gap-1.5"
+                  >
+                    {(control) => (
+                      <MoneyField
+                        id={control.id}
+                        value={field.state.value}
+                        currency={store.currency}
+                        invalid={control.invalid}
+                        described={control.describedBy}
+                        onBlur={control.onBlur}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </appForm.AppField>
               {canCost ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={ids.cost}>Costo (opcional)</Label>
-                  <MoneyField
-                    id={ids.cost}
-                    value={form.cost}
-                    currency={store.currency}
-                    invalid={!!errors.cost}
-                    described={`${ids.cost}-d ${ids.cost}-p`}
-                    onChange={(cost) => setForm((f) => ({ ...f, cost }))}
-                  />
-                  <Problem id={`${ids.cost}-p`} message={errors.cost} />
-                  <span id={`${ids.cost}-d`} className="text-xs text-muted-foreground">
-                    Lo que te costó cada uno: entra con el stock que pongas. Solo lo ven el Dueño y
-                    el Administrador.
-                  </span>
-                </div>
+                <appForm.AppField name="cost">
+                  {(field) => (
+                    <field.Control
+                      id={ids.cost}
+                      label="Costo (opcional)"
+                      description="Lo que te costó cada uno: entra con el stock que pongas. Solo lo ven el Dueño y el Administrador."
+                      className="gap-1.5"
+                    >
+                      {(control) => (
+                        <MoneyField
+                          id={control.id}
+                          value={field.state.value}
+                          currency={store.currency}
+                          invalid={control.invalid}
+                          described={control.describedBy}
+                          onBlur={control.onBlur}
+                          onChange={field.handleChange}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </appForm.AppField>
               ) : null}
             </div>
           </Card>
@@ -1841,20 +1917,20 @@ export function NewProductPage() {
                   key={field.key}
                   active={glow(`answer:${field.key}`, !form.answers[field.key])}
                 >
-                  <AnswerField
-                    field={field}
-                    value={form.answers[field.key] ?? ""}
-                    pending={pending.has(`answer:${field.key}`)}
-                    question={proposed.questions[field.key]?.reason}
-                    reason={proposed.fields[field.key]?.reason}
-                    onChange={(value) =>
-                      setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: value } }))
-                    }
-                    onAccept={() => accept(`answer:${field.key}`)}
-                    onClear={() =>
-                      setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: "" } }))
-                    }
-                  />
+                  <appForm.AppField name={`answers.${field.key}`}>
+                    {(answer) => (
+                      <AnswerField
+                        field={field}
+                        value={answer.state.value ?? ""}
+                        pending={pending.has(`answer:${field.key}`)}
+                        question={proposed.questions[field.key]?.reason}
+                        reason={proposed.fields[field.key]?.reason}
+                        onChange={(value) => answer.handleChange(value)}
+                        onAccept={() => accept(`answer:${field.key}`)}
+                        onClear={() => answer.handleChange("")}
+                      />
+                    )}
+                  </appForm.AppField>
                 </AiGlow>
               ))}
             </Card>
@@ -1866,14 +1942,18 @@ export function NewProductPage() {
               <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">Nuevo</span>
             }
           >
-            <WarrantyChoice
-              warranty={form.warranty}
-              store={storeWarranty}
-              storeChosen={policy.data ? policy.data.saved : true}
-              settingsHref={`/s/${store.id}/settings/returns`}
-              edit
-              onChange={(warranty) => setForm((f) => ({ ...f, warranty }))}
-            />
+            <appForm.AppField name="warranty">
+              {(field) => (
+                <WarrantyChoice
+                  warranty={field.state.value}
+                  store={storeWarranty}
+                  storeChosen={policy.data ? policy.data.saved : true}
+                  settingsHref={`/s/${store.id}/settings/returns`}
+                  edit
+                  onChange={(warranty) => field.handleChange(warranty)}
+                />
+              )}
+            </appForm.AppField>
           </Card>
         </div>
 
@@ -1890,59 +1970,68 @@ export function NewProductPage() {
           </Card>
 
           <Card title="¿Lo tienes ahora?">
-            <div role="radiogroup" aria-label="¿Lo tienes ahora?" className="flex flex-col gap-2">
-              <label
-                className={cn(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm focus-within:ring-3 focus-within:ring-ring/40",
-                  form.mode === "stock" && "border-primary bg-primary-soft",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="lo-tienes"
-                  checked={form.mode === "stock"}
-                  onChange={() => setForm((f) => ({ ...f, mode: "stock" }))}
-                  className="accent-primary"
-                />
-                <span className="font-semibold">Sí, tengo stock</span>
-              </label>
-              <label
-                className={cn(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm focus-within:ring-3 focus-within:ring-ring/40",
-                  form.mode === "order" && "border-primary bg-primary-soft",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="lo-tienes"
-                  checked={form.mode === "order"}
-                  onChange={() => setForm((f) => ({ ...f, mode: "order" }))}
-                  className="accent-primary"
-                />
-                <span className="flex flex-col">
-                  <span className="font-semibold">Por encargo</span>
-                  <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                    Lo consigo en
-                    <Input
-                      id={ids.days}
-                      aria-label="Días para conseguirlo"
-                      inputMode="numeric"
-                      placeholder="…"
-                      value={form.days}
-                      disabled={form.mode !== "order"}
-                      className="h-8 w-16 text-center"
-                      onChange={(e) =>
-                        setForm((f) => ({
-                          ...f,
-                          days: e.target.value.replace(/\D/g, "").slice(0, 3),
-                        }))
-                      }
+            <appForm.AppField name="mode">
+              {(mode) => (
+                <div
+                  role="radiogroup"
+                  aria-label="¿Lo tienes ahora?"
+                  className="flex flex-col gap-2"
+                >
+                  <label
+                    className={cn(
+                      "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm focus-within:ring-3 focus-within:ring-ring/40",
+                      mode.state.value === "stock" && "border-primary bg-primary-soft",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="lo-tienes"
+                      checked={mode.state.value === "stock"}
+                      onChange={() => mode.handleChange("stock")}
+                      className="accent-primary"
                     />
-                    días
-                  </span>
-                </span>
-              </label>
-            </div>
+                    <span className="font-semibold">Sí, tengo stock</span>
+                  </label>
+                  <label
+                    className={cn(
+                      "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm focus-within:ring-3 focus-within:ring-ring/40",
+                      mode.state.value === "order" && "border-primary bg-primary-soft",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="lo-tienes"
+                      checked={mode.state.value === "order"}
+                      onChange={() => mode.handleChange("order")}
+                      className="accent-primary"
+                    />
+                    <span className="flex flex-col">
+                      <span className="font-semibold">Por encargo</span>
+                      <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                        Lo consigo en
+                        <appForm.AppField name="days">
+                          {(days) => (
+                            <Input
+                              id={ids.days}
+                              aria-label="Días para conseguirlo"
+                              inputMode="numeric"
+                              placeholder="…"
+                              value={days.state.value}
+                              disabled={mode.state.value !== "order"}
+                              className="h-8 w-16 text-center"
+                              onChange={(e) =>
+                                days.handleChange(e.target.value.replace(/\D/g, "").slice(0, 3))
+                              }
+                            />
+                          )}
+                        </appForm.AppField>
+                        días
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              )}
+            </appForm.AppField>
             {!stockOk && form.mode === "stock" ? (
               <p className="text-xs text-muted-foreground">
                 Sin stock se crea igual y sale como agotado.
@@ -1953,11 +2042,15 @@ export function NewProductPage() {
           <Card title="Catálogo web">
             <div className="flex items-center justify-between gap-3 text-sm">
               <label htmlFor={`${ids.days}-web`}>Se muestra en tu catálogo</label>
-              <Switch
-                id={`${ids.days}-web`}
-                checked={form.webVisible}
-                onCheckedChange={(webVisible) => setForm((f) => ({ ...f, webVisible }))}
-              />
+              <appForm.AppField name="webVisible">
+                {(field) => (
+                  <Switch
+                    id={`${ids.days}-web`}
+                    checked={field.state.value}
+                    onCheckedChange={(webVisible) => field.handleChange(webVisible)}
+                  />
+                )}
+              </appForm.AppField>
             </div>
             {form.webVisible && url ? (
               <p className="truncate text-xs text-muted-foreground" title={url}>
@@ -1993,7 +2086,7 @@ export function NewProductPage() {
           size="lg"
           className="min-h-11 shrink-0"
           disabled={creating || waiting}
-          onClick={() => void create()}
+          onClick={create}
         >
           {createLabel}
         </Button>

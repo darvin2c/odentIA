@@ -106,10 +106,15 @@ export function SofiDot({
 /** Lleva a un campo de la ficha: abre su sección, lo muestra, lo ilumina un momento y le da el foco. */
 export function goTo(target: string) {
   window.dispatchEvent(new CustomEvent("ficha:abrir", { detail: target }))
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      const el = document.getElementById(target)
-      if (!el) return
+  // Una tarjeta cerrada monta sus campos al abrirse: se espera a que el campo exista (hasta ~1 s).
+  let tries = 0
+  const arrive = () => {
+    const el = document.getElementById(target)
+    if (!el) {
+      if (tries++ < 60) requestAnimationFrame(arrive)
+      return
+    }
+    {
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" })
       el.classList.remove("destello")
@@ -119,8 +124,9 @@ export function goTo(target: string) {
         ? el
         : el.querySelector<HTMLElement>("input,textarea,[role=radio],[role=grid],button")
       setTimeout(() => input?.focus({ preventScroll: true }), 380)
-    }),
-  )
+    }
+  }
+  requestAnimationFrame(arrive)
 }
 
 /** Abre lo que tiene dentro el campo al que se quiere llegar. */
