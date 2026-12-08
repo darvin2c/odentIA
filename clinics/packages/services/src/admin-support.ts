@@ -1126,8 +1126,15 @@ const queueOrderSql = [
 ]
 
 /** Soporte no ve los casos «Revisión de cobro»: son de la administración (ADR 0094 y 0181). */
-const visibleKindsFor = (actor: AdminActor | undefined) =>
-  actor?.role === "admin" ? undefined : ne(supportCase.kind, "cobro")
+const visibleKindsFor = (actor: AdminActor | undefined) => {
+  if (actor?.role === "admin") return undefined
+  // El partner, solo los casos de los clientes que vendió.
+  if (actor?.role === "partner") {
+    const ids = actor.partner?.organizationIds ?? []
+    return ids.length > 0 ? and(ne(supportCase.kind, "cobro"), inArray(supportCase.organizationId, ids)) : sql`false`
+  }
+  return ne(supportCase.kind, "cobro")
+}
 
 function dateOrNull(value: unknown): Date | null {
   if (value === null || value === undefined) return null
@@ -1679,7 +1686,13 @@ async function staffWrite(
 }
 
 /** ¿Ve este actor este caso? Un caso de cobro es solo de la administración (ADR 0094 y 0181). */
-const staffSees = (actor: AdminActor, kase: { kind: string }): boolean => kase.kind !== "cobro" || actor.role === "admin"
+const staffSees = (actor: AdminActor, kase: { kind: string; organizationId: string | null }): boolean => {
+  // El partner atiende solo a los clientes que vendió, y nunca un caso de cobro.
+  if (actor.role === "partner") {
+    return kase.kind !== "cobro" && kase.organizationId !== null && (actor.partner?.organizationIds ?? []).includes(kase.organizationId)
+  }
+  return kase.kind !== "cobro" || actor.role === "admin"
+}
 
 /**
  * El caso para el equipo. Para el rol Soporte, un caso de cobro no existe: el

@@ -35,6 +35,7 @@ import {
   setStaffMeetingUrl,
   trustAdminDevice,
   writeAdminAudit,
+  activePartnerOfUser,
 } from "@clinics/services"
 import { staffInvitationTemplate } from "@shared/mail"
 import { and, eq } from "drizzle-orm"
@@ -247,7 +248,8 @@ export function createAdminCoreRoute(deps: CoreDeps) {
     if (verification.verified && verification.deviceToken)
       c.header("set-cookie", adminDeviceCookie(verification.deviceToken), { append: true })
     return runService(c, 200, async () => ({
-      actor,
+      // Sin los clientes del partner: el navegador solo necesita quién es y su rol.
+      actor: { userId: actor.userId, role: actor.role },
       user: {
         name: session?.user.name ?? "",
         email: session?.user.email ?? identity.email,
@@ -810,7 +812,8 @@ export function createAccountAdminAccessRoute(
       .from(adminStaff)
       .where(eq(adminStaff.userId, session.user.id))
       .limit(1)
-    const staff = row?.active === true
+    // Un partner activo también entra a la administración (a «Mis ganancias»).
+    const staff = row?.active === true || (await activePartnerOfUser(deps.ownerDb, session.user.id)) !== null
     return c.json(
       {
         data: {

@@ -6,7 +6,7 @@
 import type { Auth } from "@clinics/auth"
 import { seesBilling } from "@clinics/auth/permissions"
 import { type Db, withOrgContext } from "@clinics/db"
-import { invitation, member } from "@clinics/db/schema/auth"
+import { invitation, member, user } from "@clinics/db/schema/auth"
 import { SAAS_ACCOUNT_EXTERNAL_APPS } from "@clinics/db/schema/admin-accounts"
 import { SAAS_ACTION_KINDS } from "@clinics/db/schema/saas-billing"
 import { SUPPORT_ACCESS_MAX_MINUTES } from "@shared/contract"
@@ -98,11 +98,21 @@ import {
   updateSaasPlan,
   upsertSaasPaymentMethod,
   upsertSaasSeller,
+  activatePartner,
+  archiveRewardLevel,
+  getPartnerPlan,
+  invalidField,
+  listPendingRewards,
+  listRewardLevels,
+  markRewardDelivered,
+  partnerTierRates,
+  saveRewardLevel,
+  savePartnerPlan,
   voidSaasSettlement,
   writeAdminAudit,
   clinicTwoFactorGate,
 } from "@clinics/services"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@clinics/clinical"
 import type { Context } from "hono"
 import { Hono } from "hono"
@@ -1041,20 +1051,143 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
           .max(730, "La ventana debe estar entre 0 y 730 días")
           .optional(),
         isActive: z.boolean().optional(),
+        /** Para editar uno que ya existe. */
+        id: z.uuid().nullish(),
+        /** Correo de su cuenta: con ella entra a «Mis ganancias». */
+        email: z.email("Escribe un correo válido").max(320).nullish(),
+        /** Quien lo trajo (plan de partners). */
+        parentSellerId: z.uuid().nullish(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return validationError(c, parsed.error.issues)
+    const { email, ...input } = parsed.data
     return runStaffWrite(
       c,
       200,
       actor,
-      { action: "saas.seller_saved", metadata: { displayName: parsed.data.displayName } },
+      { action: "saas.seller_saved", metadata: { displayName: input.displayName } },
       async (tx) => {
-        const row = await upsertSaasSeller(tx, actor.userId, parsed.data)
-        return row
+        let userId = input.userId
+        if (email) {
+          const [account] = await tx
+            .select({ id: user.id })
+            .from(user)
+            .where(sql`lower(${user.email}) = ${email.trim().toLowerCase()}`)
+            .limit(1)
+          if (!account) throw invalidField("email", "No hay una cuenta con ese correo: que se registre primero")
+          userId = account.id
+        }
+        return upsertSaasSeller(tx, actor.userId, { ...input, userId })
       },
     )
+  })
+
+  /** Activar a quien entró con el enlace de un partner. */
+  app.post("/sellers/:id/activate", async (c) => {
+    const actor = requireAdmin(c)
+    if (!actor) return forbid(c, "Solo administración gestiona partners")
+    const id = z.uuid().safeParse(c.req.param("id"))
+    if (!id.success) return validationError(c, id.error.issues)
+    return runStaffWrite(c, 200, actor, { action: "saas.partner_activated", entityId: id.data }, async (tx) => {
+      await activatePartner(tx, id.data)
+      return { ok: true }
+    })
+  })
+
+  /** El plan de partners vigente (comisiones de la red). */
+  app.get("/partner-plan", async (c) => {
+    if (!requireAdmin(c)) return forbid(c)
+    return runService(c, 200, async () => {
+      const plan = await getPartnerPlan(deps.ownerDb)
+      return { ...plan, rates: partnerTierRates(plan) }
+    })
+  })
+
+  app.put("/partner-plan", async (c) => {
+    const actor = requireAdmin(c)
+    if (!actor) return forbid(c, "Solo administración cambia el plan de partners")
+    const bps = z.number({ error: "Escribe el porcentaje" }).int("Usa hasta dos decimales").min(0, "Entre 0 y 100 %").max(10000, "Entre 0 y 100 %")
+    const parsed = z
+      .object({
+        firstPaymentBps: bps,
+        monthlyBps: bps,
+        uplineShareBps: bps,
+        uplineLevels: z.number({ error: "Escribe los niveles" }).int("Un número entero").min(0, "De 0 a 10").max(10, "De 0 a 10"),
+      })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return validationError(c, parsed.error.issues)
+    return runStaffWrite(c, 200, actor, { action: "saas.partner_plan_saved", metadata: parsed.data }, async (tx) => {
+      const plan = await savePartnerPlan(tx, actor.userId, parsed.data)
+      return { ...plan, rates: partnerTierRates(plan) }
+    })
+  })
+
+  app.get("/reward-levels", async (c) => {
+    if (!requireAdmin(c)) return forbid(c)
+    return runService(c, 200, () => listRewardLevels(deps.ownerDb))
+  })
+
+  const levelInput = z
+    .object({
+      name: z.string().trim().min(1, "Escribe el nombre del nivel").max(60, "Hasta 60 letras"),
+      gift: z.string().trim().min(1, "Escribe el premio").max(120, "Hasta 120 letras"),
+      minBillingCents: z.number({ error: "Escribe la facturación al mes" }).int().min(0, "Escribe la facturación al mes").max(2_000_000_000),
+      minClients: z.number().int().min(1, "Desde 1, o vacío si no se pide").max(1_000_000).nullable(),
+      minPartners: z.number().int().min(1, "Desde 1, o vacío si no se pide").max(1_000_000).nullable(),
+    })
+    .strict()
+
+  app.post("/reward-levels", async (c) => {
+    const actor = requireAdmin(c)
+    if (!actor) return forbid(c, "Solo administración cambia los premios")
+    const parsed = levelInput.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return validationError(c, parsed.error.issues)
+    return runStaffWrite(c, 201, actor, { action: "saas.reward_level_saved", metadata: { name: parsed.data.name } }, async (tx) => {
+      await saveRewardLevel(tx, parsed.data)
+      return { ok: true }
+    })
+  })
+
+  app.put("/reward-levels/:id", async (c) => {
+    const actor = requireAdmin(c)
+    if (!actor) return forbid(c, "Solo administración cambia los premios")
+    const id = z.uuid().safeParse(c.req.param("id"))
+    if (!id.success) return validationError(c, id.error.issues)
+    const parsed = levelInput.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return validationError(c, parsed.error.issues)
+    return runStaffWrite(c, 200, actor, { action: "saas.reward_level_saved", entityId: id.data }, async (tx) => {
+      await saveRewardLevel(tx, { ...parsed.data, id: id.data })
+      return { ok: true }
+    })
+  })
+
+  app.delete("/reward-levels/:id", async (c) => {
+    const actor = requireAdmin(c)
+    if (!actor) return forbid(c, "Solo administración cambia los premios")
+    const id = z.uuid().safeParse(c.req.param("id"))
+    if (!id.success) return validationError(c, id.error.issues)
+    return runStaffWrite(c, 200, actor, { action: "saas.reward_level_archived", entityId: id.data }, async (tx) => {
+      await archiveRewardLevel(tx, id.data)
+      return { ok: true }
+    })
+  })
+
+  app.get("/rewards/pending", async (c) => {
+    if (!requireAdmin(c)) return forbid(c)
+    return runService(c, 200, () => listPendingRewards(deps.ownerDb))
+  })
+
+  app.post("/rewards/:id/delivered", async (c) => {
+    const actor = requireAdmin(c)
+    if (!actor) return forbid(c, "Solo administración marca los premios")
+    const id = z.uuid().safeParse(c.req.param("id"))
+    if (!id.success) return validationError(c, id.error.issues)
+    return runStaffWrite(c, 200, actor, { action: "saas.reward_delivered", entityId: id.data }, async (tx) => {
+      await markRewardDelivered(tx, actor.userId, id.data)
+      return { ok: true }
+    })
   })
 
   app.get("/commissions/pending", async (c) => {

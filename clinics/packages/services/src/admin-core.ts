@@ -25,10 +25,15 @@ import { generateRandomString, type SecretConfig, symmetricEncrypt } from "bette
 import { and, count, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm"
 import { invalidField, ServiceError } from "./errors.js"
 
-/** Actor interno verificado por el guard (sesión + staff activo + MFA). */
+/**
+ * Actor verificado por el guard (sesión + MFA): alguien del equipo o un
+ * partner. El partner solo pasa el guard hacia «Mis ganancias» y el soporte de
+ * los clientes que vendió (`partner.organizationIds`), nunca al resto.
+ */
 export interface AdminActor {
   userId: string
-  role: AdminRole
+  role: AdminRole | "partner"
+  partner?: { sellerId: string; organizationIds: string[] }
 }
 export type { AdminRole }
 export { ADMIN_ROLES, isAdminRole }

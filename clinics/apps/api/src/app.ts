@@ -101,6 +101,7 @@ import { createAdminMetaWebhookRoute } from "./routes/admin-meta-webhook.js"
 import { createAdminOrganizationsRoute } from "./routes/admin-organizations.js"
 import { createAdminReportsRoute } from "./routes/admin-reports.js"
 import { createAdminSupportRoute } from "./routes/admin-support.js"
+import { createPartnerJoinRoute, createPartnerRoute } from "./routes/partner.js"
 import { createAgentRoute } from "./routes/agent.js"
 import { createAgentAdminRoute } from "./routes/agent-admin.js"
 import { createAgentKnowledgeRoute } from "./routes/agent-knowledge.js"
@@ -807,6 +808,7 @@ export function createApp(deps: AppDeps) {
   app.route("/api/admin/billing", createSaasBillingRoute(deps))
   app.route("/api/admin/demos", createAdminDemosRoute(deps))
   app.route("/api/admin/imports", createAdminImportsRoute({ ...deps, panelUrlOf }))
+  app.route("/api/admin/partner", createPartnerRoute(deps))
   app.route(
     "/api/admin/support",
     createAdminSupportRoute({
@@ -891,6 +893,7 @@ export function createApp(deps: AppDeps) {
     c.json(errorBody(c, "NOT_FOUND", "Recurso administrativo no encontrado"), 404),
   )
   app.route("/api/account/admin-access", createAccountAdminAccessRoute(deps))
+  app.route("/api/account/partner", createPartnerJoinRoute(deps))
   app.route("/api/account/billing", createAccountBillingRoute(deps))
   app.route("/api/account/support", createAccountSupportRoute(deps))
   app.route("/api/account", createAccountRoute(deps))
