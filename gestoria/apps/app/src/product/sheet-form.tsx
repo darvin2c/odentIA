@@ -34,6 +34,9 @@ import { copyData, type ProductSheetStore } from "./draft"
  * El borrador sigue siendo la fuente de verdad: los controles muestran `draft`, no el formulario.
  */
 
+/** Por formulario: pinta en su campo el rechazo vigente del servidor (lo llama el campo al montarse). */
+const appliers = new WeakMap<object, (name: string) => void>()
+
 /** Los valores del formulario: los datos del producto que se guardan con `PATCH`. */
 export type SheetValues = Pick<Draft, PatchField>
 
@@ -158,6 +161,20 @@ export function useSheetForm(
     if (Object.keys(own).length > 0) addSubmitErrors(form, own)
   }, [errors, said, form, mounted])
 
+  // Un campo que se monta después del rechazo (una tarjeta que se abre) dice el error vigente: la
+  // meta de un campo que se desmontó y volvió a montar no se puede dar por pintada.
+  useEffect(() => {
+    appliers.set(form.store, (name) => {
+      const text = latestErrors.current[name]
+      if (text === undefined || dismissed.current.get(name) === text) return
+      const info = form.fieldInfo as Record<string, { instance: unknown } | undefined>
+      if (info[name]?.instance) addSubmitErrors(form, { [name]: text })
+    })
+    return () => {
+      appliers.delete(form.store)
+    }
+  }, [form])
+
   return form
 }
 
@@ -256,6 +273,10 @@ export function SheetField({
   children: (control: FieldControl, set: PutValue) => ReactNode
 }) {
   const { form } = useProductSheetContext()
+  // Al montarse el campo (ya con su instancia: los efectos de los hijos van antes), su error vigente.
+  useEffect(() => {
+    appliers.get(form.store)?.(name)
+  }, [form, name])
   return (
     <form.AppField name={name as never}>
       {(field) => (

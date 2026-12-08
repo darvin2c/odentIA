@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
+import { useState } from "react"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it } from "vitest"
 import { ApiError } from "../lib/api"
 import type { Sheet } from "../lib/product"
+import { goTo } from "./parts"
 import { ProductSheetContext } from "./context"
 import { type GridSaved, ProductSheetStore, type SaveApi, useProductSheet } from "./draft"
 import { rejectedNote, rejectedTarget, SheetField, setIn, useSheetForm } from "./sheet-form"
@@ -93,6 +95,7 @@ const saved = (patch: Record<string, unknown>): Sheet => ({
 /** Las tres cosas que el adaptador une: el almacén, el formulario y un campo pintado con él. */
 function Harness({ store }: { store: ProductSheetStore }) {
   const state = useProductSheet(store)
+  const [open, setOpen] = useState(true)
   const form = useSheetForm(store, state.draft, state.errors, state.said)
   return (
     <ProductSheetContext.Provider value={{ form, draft: state.draft } as never}>
@@ -122,15 +125,22 @@ function Harness({ store }: { store: ProductSheetStore }) {
           />
         )}
       </SheetField>
-      <SheetField name="web.slug" label="Enlace" id="enlace">
-        {(control, set) => (
-          <input
-            {...control.props}
-            value={state.draft.web.slug ?? ""}
-            onChange={(e) => set(e.target.value || null, "Cambiaste el enlace", { group: "slug" })}
-          />
-        )}
-      </SheetField>
+      {open ? (
+        <SheetField name="web.slug" label="Enlace" id="enlace">
+          {(control, set) => (
+            <input
+              {...control.props}
+              value={state.draft.web.slug ?? ""}
+              onChange={(e) =>
+                set(e.target.value || null, "Cambiaste el enlace", { group: "slug" })
+              }
+            />
+          )}
+        </SheetField>
+      ) : null}
+      <button type="button" onClick={() => setOpen((v) => !v)}>
+        Tarjeta
+      </button>
       <button type="button" onClick={() => store.undo()}>
         Deshacer
       </button>
@@ -280,6 +290,42 @@ describe("el formulario de la ficha y su almacén", () => {
     await waitFor(() => expect(screen.queryByText("Ese enlace ya lo usa otro producto")).toBeNull())
     await store.flush()
     await screen.findByText("Ese enlace ya lo usa otro producto")
+  })
+
+  it("un campo que se monta después del rechazo dice el error vigente", async () => {
+    const u = userEvent.setup()
+    const store = show({
+      patch: async () => {
+        throw new ApiError(422, "INVALID", "No se guardó", {
+          "web.slug": "Ese enlace ya lo usa otro producto",
+        })
+      },
+    })
+    await u.type(screen.getByRole("textbox", { name: "Enlace" }), "a")
+    await store.flush()
+    await screen.findByText("Ese enlace ya lo usa otro producto")
+    // Se cierra la tarjeta y se vuelve a abrir: el error sigue vigente y se pinta otra vez.
+    await u.click(screen.getByRole("button", { name: "Tarjeta" }))
+    expect(screen.queryByRole("textbox", { name: "Enlace" })).toBeNull()
+    await u.click(screen.getByRole("button", { name: "Tarjeta" }))
+    await screen.findByText("Ese enlace ya lo usa otro producto")
+  })
+
+  it("«Ir al campo» con la tarjeta cerrada espera a que el campo exista y lo enfoca", async () => {
+    const u = userEvent.setup()
+    show()
+    await u.click(screen.getByRole("button", { name: "Tarjeta" }))
+    Element.prototype.scrollIntoView = () => undefined
+    window.matchMedia = (() => ({ matches: false })) as never
+    goTo("enlace")
+    // La tarjeta se abre un momento después del aviso.
+    setTimeout(() => void u.click(screen.getByRole("button", { name: "Tarjeta" })), 100)
+    await waitFor(
+      () => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Enlace" })),
+      {
+        timeout: 2000,
+      },
+    )
   })
 
   it("el stock y la versión siguen siendo del almacén: el campo no guarda por su cuenta", async () => {
