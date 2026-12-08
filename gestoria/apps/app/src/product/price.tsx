@@ -25,7 +25,7 @@ import { daysWindow, flashWindow, type Promo, promoSummary } from "../lib/promot
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/store"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Fold, OnlyLabel, PriceAlertNote, Section, useTyped } from "./parts"
-import { SheetField } from "./sheet-form"
+import { SheetField, useFieldlessErrors } from "./sheet-form"
 
 /**
  * Precio y ofertas de Sofi (prototipo `ficha/precio-card.tsx`): el precio, el mínimo, el costo y
@@ -673,8 +673,9 @@ const OFFER_ROW =
   "min-h-10 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm *:w-auto [&>[data-slot=field-error]]:basis-full"
 
 export function PriceCard() {
-  const { draft, base, sheet, store, edit, costs, change, errors, unit, industry, openMovement } =
+  const { draft, base, sheet, store, edit, costs, change, unit, industry, openMovement } =
     useProductSheetContext()
+  const errors = useFieldlessErrors()
   const listId = useId()
   const today = todayIn(store.timeZone)
   const fmt = (cents: number) => money(cents, store.currency)

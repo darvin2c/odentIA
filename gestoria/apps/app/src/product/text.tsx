@@ -10,7 +10,7 @@ import { AiGlow, FormattedProposal, ImproveInPlace } from "./ai-writing"
 import { useProductSheetContext } from "./context"
 import { HowItArrives, HowItArrivesToggle, StrikeNotice } from "./how-it-arrives"
 import { FieldProblem, Section } from "./parts"
-import { SheetField } from "./sheet-form"
+import { SheetField, useFieldlessErrors } from "./sheet-form"
 
 /**
  * El nombre y la descripción para vender (lienzo «La ficha del producto y la vitrina», tablero
@@ -298,7 +298,8 @@ export function TextCard() {
  * vitrina y Sofi las usa al recomendar.
  */
 function OccasionsField() {
-  const { draft, edit, change, errors } = useProductSheetContext()
+  const { draft, edit, change } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const labelId = useId()
   const full = draft.occasions.length >= OCCASIONS_MAX
   const clean = (raw: string) => raw.trim().replace(/\s+/g, " ")

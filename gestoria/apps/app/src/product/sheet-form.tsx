@@ -94,6 +94,10 @@ export function useSheetForm(
 ) {
   const latest = useRef(store)
   latest.current = store
+  const latestErrors = useRef(errors)
+  latestErrors.current = errors
+  /** Error del servidor que la persona ya corrigió en su campo: no vuelve a pintarse igual. */
+  const dismissed = useRef(new Map<string, string>())
   // Los valores de partida se congelan: lo que cambia el borrador después llega por `setFieldValue`
   // (abajo), no porque TanStack Form vuelva a aplicar unos `defaultValues` nuevos.
   const [initial] = useState(() => valuesOf(draft))
@@ -104,6 +108,8 @@ export function useSheetForm(
         const intent = intents.get(fieldApi.form.store)
         if (!intent?.send) return
         const name = fieldApi.name
+        const said = latestErrors.current[name]
+        if (said !== undefined) dismissed.current.set(name, said)
         const value = copyData(fieldApi.state.value)
         latest.current.change(intent.label, (d) => setIn(d, name, value), { group: intent.group })
       },
@@ -131,9 +137,16 @@ export function useSheetForm(
   const mounted = useStore(form.store, (state) => Object.keys(state.fieldMeta).length)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mounted` solo avisa que hay campos nuevos
   useEffect(() => {
-    clearSubmitErrors(form, (name) => !(name in errors))
+    // Lo corregido deja de contar cuando el servidor ya no lo dice o lo dice de otra forma.
+    for (const [name, said] of dismissed.current)
+      if (errors[name] !== said) dismissed.current.delete(name)
+    clearSubmitErrors(form, (name) => !(name in errors) || dismissed.current.has(name))
     const info = form.fieldInfo as Record<string, { instance: unknown } | undefined>
-    const own = Object.fromEntries(Object.entries(errors).filter(([name]) => info[name]?.instance))
+    const own = Object.fromEntries(
+      Object.entries(errors).filter(
+        ([name]) => info[name]?.instance && !dismissed.current.has(name),
+      ),
+    )
     if (Object.keys(own).length > 0) addSubmitErrors(form, own)
   }, [errors, form, mounted])
 
@@ -141,6 +154,17 @@ export function useSheetForm(
 }
 
 export type SheetForm = ReturnType<typeof useSheetForm>
+
+/**
+ * Los rechazos del servidor que no tienen campo en pantalla: esos los dice la tarjeta. Los que sí
+ * lo tienen salen solo en su campo.
+ */
+export function useFieldlessErrors(): Record<string, string> {
+  const { form, errors } = useProductSheetContext()
+  useStore(form.store, (state) => Object.keys(state.fieldMeta).length)
+  const info = form.fieldInfo as Record<string, { instance: unknown } | undefined>
+  return Object.fromEntries(Object.entries(errors).filter(([name]) => !info[name]?.instance))
+}
 
 /** Lo que recibe quien pinta el control: el valor nuevo, con su rótulo y su grupo de deshacer. */
 export type PutValue = <T>(

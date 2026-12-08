@@ -148,7 +148,8 @@ function HexField({
     <form.AppField
       name="hex"
       validators={{
-        onBlur: ({ value: text }) =>
+        // Al escribir: el aviso se dice al salir del campo y se va solo al llegar a 6.
+        onChange: ({ value: text }) =>
           text && text.length !== 6 ? "El código tiene 6 letras o números" : undefined,
       }}
     >
@@ -360,7 +361,11 @@ function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
                     value={field.state.value}
                     disabled={!edit}
                     maxLength={30}
-                    onChange={(e) => field.handleChange(e.target.value)}
+                    onChange={(e) => {
+                      field.handleChange(e.target.value)
+                      // Un nombre repetido se dice mientras se escribe, como antes.
+                      if (isTaken(e.target.value)) control.onBlur()
+                    }}
                     onBlur={() => {
                       control.onBlur()
                       rename(name)
@@ -368,6 +373,8 @@ function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault()
+                        // Y al confirmar con Enter también.
+                        control.onBlur()
                         rename(name)
                       }
                     }}

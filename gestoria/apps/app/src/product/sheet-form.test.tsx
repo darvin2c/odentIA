@@ -234,6 +234,35 @@ describe("el formulario de la ficha y su almacén", () => {
     await waitFor(() => expect(screen.queryByText("Ese enlace ya lo usa otro producto")).toBeNull())
   })
 
+  it("un error ya corregido no vuelve a pintarse sobre el valor corregido", async () => {
+    const u = userEvent.setup()
+    let calls = 0
+    const store = show({
+      patch: async () => {
+        calls++
+        throw new ApiError(
+          422,
+          "INVALID",
+          "No se guardó",
+          calls === 1
+            ? { "web.slug": "Ese enlace ya lo usa otro producto" }
+            : { name: "Ese nombre ya existe" },
+        )
+      },
+    })
+    const slug = screen.getByRole("textbox", { name: "Enlace" })
+    await u.type(slug, "zapatilla")
+    await store.flush()
+    await screen.findByText("Ese enlace ya lo usa otro producto")
+    await u.type(slug, "-2")
+    await waitFor(() => expect(screen.queryByText("Ese enlace ya lo usa otro producto")).toBeNull())
+    // Otra respuesta del servidor cambia los errores: el del enlace, ya corregido, no reaparece.
+    await u.type(screen.getByRole("textbox", { name: "Nombre" }), "x")
+    await store.flush()
+    await screen.findByText("Ese nombre ya existe")
+    expect(screen.queryByText("Ese enlace ya lo usa otro producto")).toBeNull()
+  })
+
   it("el stock y la versión siguen siendo del almacén: el campo no guarda por su cuenta", async () => {
     const calls: string[] = []
     const store = show({

@@ -41,7 +41,7 @@ import { KeywordProposals, TextProposal } from "./ai"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Section, useTyped } from "./parts"
 import { Count, todayIn } from "./price"
-import { SheetField, type SheetFieldName } from "./sheet-form"
+import { SheetField, type SheetFieldName, useFieldlessErrors } from "./sheet-form"
 
 /**
  * La columna del costado de la ficha (prototipo `product/sidebar.tsx`): el estado, el catálogo web,
@@ -94,7 +94,8 @@ const STATUS_CHOICES = [
 ] as const
 
 export function StatusCard({ stock }: { stock: number }) {
-  const { draft, edit, store, errors } = useProductSheetContext()
+  const { draft, edit, store } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const state = stateOf(draft.status, stock)
   const status = draft.status
   const fromStock = stock > 0 ? "in_stock" : "out_of_stock"
@@ -228,7 +229,8 @@ export function StatusCard({ stock }: { stock: number }) {
 }
 
 export function WebCard({ coverId }: { coverId: string | null }) {
-  const { draft, edit, store, errors } = useProductSheetContext()
+  const { draft, edit, store } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const slugId = useId()
   const brand = useQuery({
     queryKey: ["marca", store.id],
@@ -330,7 +332,8 @@ export function WebCard({ coverId }: { coverId: string | null }) {
 }
 
 export function OrganizationCard() {
-  const { draft, edit, change, store, errors } = useProductSheetContext()
+  const { draft, edit, change, store } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const categoryId = useId()
   const listId = useId()
   const codeId = useId()
@@ -655,7 +658,8 @@ const PACKAGE_FIELDS = [
 ]
 
 export function PackageCard() {
-  const { draft, errors } = useProductSheetContext()
+  const { draft } = useProductSheetContext()
+  const errors = useFieldlessErrors()
   const p = draft.package
   const dims = [p.lengthMm, p.widthMm, p.heightMm]
   const partial = dims.some((v) => v !== null) && dims.some((v) => v === null)

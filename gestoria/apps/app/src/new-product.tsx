@@ -1238,6 +1238,19 @@ export function NewProductPage() {
         to: "/s/$id/catalog/$productId",
         params: { id: store.id, productId },
       })
+    } catch (error) {
+      // Un rechazo 4xx que la pantalla común no reconoce diría «revisa los datos marcados» sin
+      // nada marcado: sin campo, se dice lo que respondió el servidor.
+      if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        ![400, 401, 403, 404, 408, 409, 413, 423, 429].includes(error.status) &&
+        Object.keys(error.fields).length === 0 &&
+        error.message.trim()
+      )
+        throw new ApiError(400, error.code, error.message)
+      throw error
     } finally {
       creatingNow.current = false
       setCreating(false)
