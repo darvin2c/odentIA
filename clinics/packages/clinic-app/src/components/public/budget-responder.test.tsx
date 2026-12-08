@@ -273,4 +273,13 @@ describe("BudgetResponder", () => {
       ],
     })
   })
+
+  it("dos toques seguidos en «Acepto lo marcado» mandan una sola respuesta", () => {
+    const onAnswer = vi.fn()
+    render(<BudgetResponder budget={plain} pending={false} error={null} onAnswer={onAnswer} />)
+    const button = screen.getByRole("button", { name: "Acepto lo marcado" })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(onAnswer).toHaveBeenCalledTimes(1)
+  })
 })

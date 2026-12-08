@@ -3,7 +3,7 @@ import { Checkbox, FieldLegend, FieldSet, RadioGroup, RadioGroupItem } from "@sh
 import { SubmitButton, useAppForm } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { Check, ChevronDown, Minus } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import {
   formatPortalDate,
   formatPortalMoney,
@@ -161,7 +161,19 @@ export function BudgetResponder({
   const postponedItems = [
     ...new Map(budget.items.filter((item) => open(item.decision) && !executed(item.itemStatus)).map((item) => [item.planItemId, item])).values(),
   ]
-  const answer = () =>
+  // Un envío a la vez: la marca es síncrona, así un segundo toque antes de que el padre pinte `pending` no
+  // manda otra respuesta. Se suelta cuando el padre termina (con éxito o con su error).
+  const sent = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se suelta al terminar el envío del padre o al llegar su error.
+  useEffect(() => {
+    if (!pending) sent.current = false
+  }, [pending, error])
+  const answer = () => {
+    if (pending || sent.current) return
+    sent.current = true
+    sendAnswer()
+  }
+  const sendAnswer = () =>
     onAnswer(
       choosing
         ? { optionId: null, decisions: postponedItems.map((item) => ({ planItemId: item.planItemId, decision: "pospuesto" as const })) }
