@@ -60,11 +60,8 @@ const FILES = {
   budgetResponse: "clinics/packages/clinic-app/src/components/patient/plan/budget-response.tsx",
   tomography: "clinics/packages/clinic-app/src/components/patient/tomography-upload.tsx",
   newPatient: "clinics/packages/clinic-app/src/components/patient/new-patient-drawer.tsx",
-  permissions: "clinics/packages/clinic-app/src/components/patient/message-permissions-section.tsx",
   choose: "clinics/packages/clinic-app/src/components/public/choose-appointment.tsx",
   responder: "clinics/packages/clinic-app/src/components/public/budget-responder.tsx",
-  panel: "clinics/packages/clinic-app/src/components/person/person-panel.tsx",
-  thread: "clinics/packages/clinic-app/src/components/inbox/thread-view.tsx",
   brandColor: "clinics/packages/clinic-app/src/components/settings/clinic-brand-color.tsx",
   letterhead: "clinics/packages/clinic-app/src/components/settings/clinic-letterhead.tsx",
   prescriptions: "clinics/apps/optical-clinic/src/product/optical/prescriptions-section.tsx",
@@ -73,10 +70,6 @@ const FILES = {
 } as const
 
 const PENDING: Pending[] = [
-  // Mensajes: B7, B8 y A12 van juntos (Bandeja, entrega ambigua).
-  { file: FILES.panel, what: "Mensajes · B7 Respuesta a la persona (borrador a mano)", still: /writePanelDraft/ },
-  { file: FILES.thread, what: "Mensajes · B8 Compositor de la Bandeja", still: /onSubmit=/ },
-  { file: FILES.permissions, what: "Mensajes · A12 Permisos de mensajes de una persona", still: /useState/ },
   // Reserva pública: B4 y B5 (B6 ya pasó, junto con los formularios simples).
   { file: FILES.choose, what: "Reserva pública · B4 Sede, quién y hora", still: /useState/ },
   { file: FILES.responder, what: "Reserva pública · B5 Responder presupuesto", still: /useState/ },

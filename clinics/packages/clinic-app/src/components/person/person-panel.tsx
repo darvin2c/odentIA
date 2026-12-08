@@ -1,9 +1,20 @@
 import { formatMoney } from "@clinics/clinical"
-import { Badge, Button, buttonVariants, cn, Field, FieldDescription, FieldError, FieldLabel, Textarea, toast } from "@shared/ui"
-import { DetailDrawer, DetailSection, RowActions, submitErrorMessage } from "@shared/ui-patterns"
+import { Badge, Button, buttonVariants, cn, Textarea, toast } from "@shared/ui"
+import {
+  clearSubmitErrors,
+  DetailDrawer,
+  DetailSection,
+  RowActions,
+  submitErrorMessage,
+  useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
+} from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { type ReactNode, useEffect, useState } from "react"
+import { z } from "zod"
 import { useReceptionName } from "../../lib/agent-names"
 import { professionalSaid } from "../../lib/agenda"
 import { invalidateAgentWork } from "../../lib/agent-work"
@@ -20,6 +31,14 @@ import { openBookingAnywhere } from "../agenda/schedule-host"
 import { type PassableTopic, PassTopicDialog } from "../inbox/pass-topic-dialog"
 import { InboxApprovedMessages } from "../integrations/whatsapp/inbox-approved-messages"
 import { useWriteToPerson, WriteToPersonDialog } from "../write-to-person"
+
+/** La respuesta: lo que falta se dice en su campo (los mismos textos de siempre). */
+const replySchema = z.object({
+  text: z.string().trim().min(1, "Escribe tu respuesta.").max(4000, "Escribe como mucho 4000 caracteres."),
+})
+
+/** Otra persona tomó el tema mientras se escribía: no es un error del campo, es un aviso aparte. */
+const isTopicTaken = (error: unknown): error is ApiError => error instanceof ApiError && error.shape.code === "TOPIC_TAKEN"
 
 interface PanelAppointment {
   startsAt: string
@@ -153,8 +172,6 @@ export function PersonPanel({
     retry: false,
   })
   const panel = query.data?.data
-  const [text, setText] = useState("")
-  const [fieldError, setFieldError] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   /** Otra persona lo tomó mientras se escribía: enviar lo pasa a quien escribe. */
   const [takenBy, setTakenBy] = useState<string | null>(null)
@@ -172,8 +189,8 @@ export function PersonPanel({
 
   // Cada persona con lo suyo: al cambiar de fila, su borrador y nada de la anterior.
   useEffect(() => {
-    setText(conversationId ? readPanelDraft(myUserId, conversationId) : "")
-    setFieldError(null)
+    form.reset({ text: conversationId ? readPanelDraft(myUserId, conversationId) : "" })
+    clearSubmitErrors(form)
     setProblem(null)
     setTakenBy(null)
     setTakeOver(false)
@@ -210,26 +227,46 @@ export function PersonPanel({
             body: JSON.stringify({ text: body, ...(panel?.reply.holdOn ? { replyToMessageId: panel.reply.holdOn } : {}) }),
           }),
     onSuccess: (result, body) => {
+      // El borrador se borra solo cuando el envío salió bien.
       if (conversationId) writePanelDraft(myUserId, conversationId, "")
-      setText("")
       setProblem(null)
       setTakenBy(null)
       setSent({ text: body, held: result.data.held === true, resolved: result.data.topicResolved === true, topicId: replying?.id ?? null })
       settled()
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.shape.code === "TOPIC_TAKEN") {
+      if (isTopicTaken(error)) {
         setTakenBy(error.shape.message ?? "Otra persona acaba de tomar este tema.")
         void query.refetch()
         return
       }
       if (isAmbiguousMutationError(error)) {
         setUnknownDelivery(true)
-        return
       }
-      setProblem(submitErrorMessage(error))
+      // Cualquier otro rechazo lo lanza `mutateAsync` al formulario, que lo dice junto a su campo o a «Enviar».
     },
   })
+
+  const form = useAppForm({
+    defaultValues: { text: "" },
+    validators: { onSubmit: replySchema },
+    onSubmit: async ({ value }) => {
+      // Enter no pasa por el botón: mientras sale el mensaje, otro Enter le llegaría dos veces.
+      if (send.isPending) return
+      setProblem(null)
+      try {
+        await send.mutateAsync(value.text.trim())
+      } catch (error) {
+        // Otra persona lo tomó o no se sabe si salió: ya lo dicen sus avisos, con el texto intacto y sin reintentar.
+        if (isTopicTaken(error) || isAmbiguousMutationError(error)) return
+        throw error
+      }
+      form.reset({ text: "" })
+    },
+  })
+  const submitReply = useFormSubmit(form)
+  const replyError = useFormSubmitError(form)
+  const text = useStore(form.store, (state) => state.values.text)
 
   const topicAction = useMutation({
     retry: false,
@@ -266,28 +303,7 @@ export function PersonPanel({
   const question = panel?.topic?.quote ?? panel?.thread.filter((item) => item.from === "person").at(-1)?.text ?? ""
   const { quoteHidden, reasonAdds } = panel?.topic ? caseAdds(panel.topic, panel.thread) : { quoteHidden: false, reasonAdds: false }
 
-  const submit = () => {
-    // Enter no pasa por el botón: mientras sale el mensaje, otro Enter le llegaría dos veces.
-    if (send.isPending) return
-    const body = text.trim()
-    if (!body) {
-      setFieldError("Escribe tu respuesta.")
-      return
-    }
-    if (body.length > 4000) {
-      setFieldError("Escribe como mucho 4000 caracteres.")
-      return
-    }
-    setFieldError(null)
-    setProblem(null)
-    send.mutate(body)
-  }
-
-  const change = (value: string) => {
-    setText(value)
-    setFieldError(null)
-    writePanelDraft(myUserId, conversationId, value)
-  }
+  const change = (value: string) => form.setFieldValue("text", value)
 
   const menu = [
     ...(topic && canWrite ? [{ key: "pasar", label: "Pasar este tema a…", disabled: topicAction.isPending, onSelect: () => setPassing(true) }] : []),
@@ -309,7 +325,7 @@ export function PersonPanel({
         : null
 
   const replyBox = panel && !sent ? (
-    <div className="flex w-full flex-col gap-2">
+    <form noValidate onSubmit={submitReply} className="flex w-full flex-col gap-2">
       {showSuggestions && panel.suggestions.slots.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <p className="text-[13px] text-muted-foreground">
@@ -438,47 +454,61 @@ export function PersonPanel({
           ) : null}
         </div>
       ) : canType ? (
-        <Field data-invalid={fieldError ? true : undefined}>
-          <FieldLabel htmlFor="panel-respuesta">Tu respuesta para {first}</FieldLabel>
-          <Textarea
-            id="panel-respuesta"
-            rows={2}
-            value={text}
-            maxLength={4000}
-            className="text-base sm:text-sm"
-            aria-invalid={fieldError ? true : undefined}
-            onChange={(event) => change(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter envía, como en la Bandeja; Mayús + Enter baja de línea.
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                if (!event.repeat) submit()
+        <form.AppField
+          name="text"
+          listeners={{
+            // El borrador va al navegador al escribir, por usuario y conversación.
+            onChange: ({ value }) => writePanelDraft(myUserId, conversationId, value),
+          }}
+        >
+          {(field) => (
+            <field.Control
+              label={`Tu respuesta para ${first}`}
+              id="panel-respuesta"
+              description={
+                <>
+                  {panel.reply.windowOpen
+                    ? `Se envía por ${channel ?? "su conversación"}${replying?.quote ? ", citando su pregunta" : ""}.`
+                    : "Queda por entregar: le llega cuando toque «Ver respuesta»."}{" "}
+                  {receptionName} sigue con lo demás.{replying && replying.assigneeUserId !== myUserId ? " Al enviar, este tema queda contigo." : ""}
+                </>
               }
-            }}
-          />
-          {fieldError ? <FieldError>{fieldError}</FieldError> : null}
-          <FieldDescription className="text-xs">
-            {panel.reply.windowOpen
-              ? `Se envía por ${channel ?? "su conversación"}${replying?.quote ? ", citando su pregunta" : ""}.`
-              : "Queda por entregar: le llega cuando toque «Ver respuesta»."}{" "}
-            {receptionName} sigue con lo demás.{replying && replying.assigneeUserId !== myUserId ? " Al enviar, este tema queda contigo." : ""}
-          </FieldDescription>
-        </Field>
+            >
+              {(control) => (
+                <Textarea
+                  {...control.props}
+                  rows={2}
+                  value={field.state.value}
+                  maxLength={4000}
+                  className="text-base sm:text-sm"
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter envía, como en la Bandeja; Mayús + Enter baja de línea; con IME, Enter confirma la palabra.
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault()
+                      if (!event.repeat) submitReply()
+                    }
+                  }}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
       ) : null}
-      {problem ? (
+      {problem || replyError ? (
         <p role="alert" className="text-sm text-destructive">
-          {problem}
+          {problem ?? replyError}
         </p>
       ) : null}
       <div className="flex items-center justify-end gap-2">
         {menu.length > 0 ? <RowActions label={`Más sobre ${name}`} items={menu} /> : null}
         {canType ? (
-          <Button type="button" className="min-h-11 sm:min-h-9" disabled={send.isPending} onClick={submit}>
+          <Button type="submit" className="min-h-11 sm:min-h-9" disabled={send.isPending}>
             {send.isPending ? "Enviando…" : "Enviar"}
           </Button>
         ) : null}
       </div>
-    </div>
+    </form>
   ) : panel && sent ? (
     <div className="flex w-full flex-col gap-2">
       <p role="status" className="text-sm">
