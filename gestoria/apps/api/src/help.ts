@@ -2117,7 +2117,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo conecto el Instagram de mi tienda?",
         a: [
           "En Configuración, en Integraciones, abre Instagram. No necesitas página de Facebook. Antes del botón, revisa en tu Instagram que la cuenta sea profesional (de empresa o de creador; si es personal, se cambia gratis en Configuración › Tipo de cuenta) y que esté encendido «Permitir acceso a los mensajes» (Configuración › Mensajes y respuestas a historias › Controles de mensajes › Herramientas conectadas). Si falta, Instagram conecta pero no manda los mensajes.",
-          "Toca «Conectar con Instagram», entra con el correo y la contraseña de tu Instagram y permite lo que te pide. Vuelves a la misma página, ya conectada, con cómo probarlo: escríbele desde otra cuenta de Instagram. La conexión se renueva sola. Si algo no se pudo, la página lo dice con el motivo y el siguiente paso.",
+          "Toca «Conectar con Instagram», entra con tu Facebook o tu Instagram, marca solo la cuenta de Instagram de la tienda y permite lo que te pide. Vuelves a la misma página, ya conectada, con cómo probarlo: escríbele desde otra cuenta de Instagram. La conexión no vence. Si algo no se pudo, la página lo dice con el motivo y el siguiente paso.",
           "Conectada, también ves quién la conectó y cuándo, si Sofi responde por Instagram («Pausar Sofi» o «Encender Sofi») y «Desconectar», que pide confirmación: lo que ya llegó se queda y puedes volver a conectarla. Si se cae, arriba dice qué pasó y «Volver a conectar».",
         ],
         needs: "settings",

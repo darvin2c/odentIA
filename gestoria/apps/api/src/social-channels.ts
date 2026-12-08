@@ -62,7 +62,7 @@ const graphVersionOf = (deps: WhatsAppDeps) =>
 export function socialButtons(deps: WhatsAppDeps) {
   const ready = Boolean(deps.secretsKey && deps.apiURL)
   return {
-    instagram: ready && Boolean(deps.instagramApp),
+    instagram: ready && Boolean(deps.instagramApp || (deps.app && deps.instagramConfigId)),
     messenger: ready && Boolean(deps.app && deps.pagesConfigId),
     messengerPublish: ready && Boolean(deps.app && deps.publishConfigId),
   }
@@ -131,14 +131,20 @@ export async function socialStatus(
 /** A dónde preguntar si la línea sigue viva, con su clave. */
 function probeOf(row: Row, c: ReturnType<typeof config>, deps: WhatsAppDeps) {
   const graphVersion = graphVersionOf(deps)
-  return row.via === "instagram"
-    ? { host: "instagram" as const, graphVersion, path: "me?fields=user_id", token: c.accessToken }
-    : {
-        host: "facebook" as const,
-        graphVersion,
-        path: `${c.pageId}?fields=id`,
-        token: c.accessToken,
-      }
+  if (row.via === "instagram")
+    return {
+      host: "instagram" as const,
+      graphVersion,
+      path: "me?fields=user_id",
+      token: c.accessToken,
+    }
+  return {
+    host: "facebook" as const,
+    graphVersion,
+    // El inicio de sesión unificado no tiene página: se pregunta por la cuenta de Instagram.
+    path: row.via === "unified" ? `${row.accountId}?fields=id` : `${c.pageId}?fields=id`,
+    token: c.accessToken,
+  }
 }
 
 /**
@@ -407,7 +413,9 @@ export function socialConfig(row: Row, key: Buffer, _channel: Channel) {
 
 function pageConfig(row: Row, key: Buffer) {
   if (row.via !== "facebook")
-    throw new Error("Instagram con Instagram Login no tiene página de Facebook")
+    throw new Error(
+      "Instagram sin página (Instagram Login o inicio de sesión unificado) no tiene página de Facebook",
+    )
   const c = config(row, key, row.channel)
   return {
     pageId: c.pageId!,
@@ -418,20 +426,22 @@ function pageConfig(row: Row, key: Buffer) {
 }
 
 /**
- * Lo que necesita el adaptador común: por la página (`pageId` y `pageAccessToken`) o, en Instagram
- * Login, la clave de Instagram sin página (`accessToken`, `via: "instagram"`).
+ * Lo que necesita el adaptador común: por la página (`pageId` y `pageAccessToken`) o, sin página,
+ * la clave de Instagram (`accessToken`): la de Instagram Login o, con `via: "unified"`, la de la
+ * integración del inicio de sesión unificado.
  */
 function config(row: Row, key: Buffer, channel: Channel) {
   const raw: unknown = JSON.parse(
     openSecret(key, socialContext(row.storeId, channel), row.accessTokenEnc),
   )
-  if (channel === "instagram" && row.via === "instagram") {
+  if (channel === "instagram" && (row.via === "instagram" || row.via === "unified")) {
     const { accessToken } = storedInstagram.parse(raw)
     return {
       instagramId: row.accountId,
       accessToken,
       appId: row.appId,
       pageId: null as string | null,
+      ...(row.via === "unified" && { via: "unified" as const }),
     }
   }
   const page = storedPage.parse(raw)

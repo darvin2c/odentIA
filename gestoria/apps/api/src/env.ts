@@ -121,6 +121,16 @@ const schema = z.object({
     .trim()
     .default("")
     .refine((value) => value === "" || /^\d{5,30}$/.test(value), "Son solo números"),
+  /**
+   * «Conectar con Instagram» con el inicio de sesión unificado: la configuración de Facebook Login
+   * for Business con la cuenta de Instagram como activo. La vuelta es
+   * `<GESTORIA_API_URL>/oauth/instagram/callback`. Si está, se usa en lugar de la app de Instagram.
+   */
+  GESTORIA_META_INSTAGRAM_CONFIG_ID: z
+    .string()
+    .trim()
+    .default("")
+    .refine((value) => value === "" || /^\d{5,30}$/.test(value), "Son solo números"),
   GESTORIA_META_PUBLISH_CONFIG_ID: z
     .string()
     .trim()

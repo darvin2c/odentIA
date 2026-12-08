@@ -4,12 +4,15 @@ import {
   buildInstagramLoginUrl,
   buildPagesLoginUrl,
   completeInstagramLoginCode,
+  exchangeInstagramUnifiedCode,
   exchangePagesCode,
+  listAssignedInstagramAccounts,
   listSharedPages,
   MetaSignupError,
   readFacebookPermissions,
   type SharedPage,
   subscribeAppToInstagram,
+  subscribeAppToInstagramUnified,
   subscribeAppToPage,
 } from "@shared/channels"
 import { and, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm"
@@ -47,6 +50,8 @@ export type LoginErrorCode =
   | "taken"
   | "no_pages"
   | "not_admin"
+  | "no_instagram"
+  | "many_instagram"
   | "missing_permission"
   | "not_enabled"
   | "meta_down"
@@ -93,8 +98,16 @@ export async function startSocialLogin(
   const key = deps.secretsKey
   if (!socialButtons(deps)[channel] || !key) throw off()
   const publish = input.publish === true
+  // Instagram va por el inicio de sesión unificado si el servidor tiene su configuración.
+  const unified = channel === "instagram" && Boolean(deps.app && deps.instagramConfigId)
   const configId =
-    channel === "messenger" ? (publish ? deps.publishConfigId : deps.pagesConfigId) : null
+    channel === "messenger"
+      ? publish
+        ? deps.publishConfigId
+        : deps.pagesConfigId
+      : unified
+        ? deps.instagramConfigId
+        : null
   if (channel === "messenger" && !configId) throw off()
   const now = deps.now?.() ?? new Date()
   // Lo vencido de antes se borra aquí: nadie más lo usa.
@@ -111,7 +124,7 @@ export async function startSocialLogin(
   })
   const state = `${nonce}.${signNonce(key, nonce)}`
   const url =
-    channel === "instagram"
+    channel === "instagram" && !unified
       ? buildInstagramLoginUrl(deps.instagramApp!, {
           redirectUri: redirectUri(deps, "instagram"),
           state,
@@ -119,7 +132,7 @@ export async function startSocialLogin(
         })
       : buildPagesLoginUrl(deps.app!, {
           configId: configId!,
-          redirectUri: redirectUri(deps, "messenger"),
+          redirectUri: redirectUri(deps, channel),
           state,
         })
   return { url }
@@ -157,6 +170,14 @@ const LOGIN_ERRORS: Record<LoginErrorCode, [400 | 403 | 409 | 410 | 502, string]
     "No marcaste ninguna página en Facebook. Vuelve a conectar y marca la de tu tienda.",
   ],
   not_admin: [403, "No administras esa página. Pide a quien la administra que la conecte."],
+  no_instagram: [
+    400,
+    "No marcaste ninguna cuenta de Instagram en Meta. Vuelve a conectar y marca la de tu tienda.",
+  ],
+  many_instagram: [
+    400,
+    "Marcaste más de una cuenta de Instagram. Vuelve a conectar y marca solo la de esta tienda.",
+  ],
   missing_permission: [400, "Faltó dar un permiso en Meta. Vuelve a conectar y deja todo marcado."],
   not_enabled: [
     409,
@@ -318,6 +339,8 @@ async function connectInstagram(
   code: string,
   deps: WhatsAppDeps,
 ) {
+  if (deps.app && deps.instagramConfigId)
+    return connectInstagramUnified(appDb, ownerDb, person, storeId, code, deps)
   const app = deps.instagramApp
   const key = deps.secretsKey
   if (!app || !key || !deps.apiURL) throw loginError("not_enabled")
@@ -361,6 +384,63 @@ async function connectInstagram(
       via: "instagram",
       connectedWith: "button",
       tokenExpiresAt: new Date(now.getTime() + (account.expiresInSeconds ?? 60 * 24 * 3600) * 1000),
+    })
+  })
+}
+
+/**
+ * Inicio de sesión unificado: la cuenta de Instagram que la tienda marcó en la ventana de Facebook
+ * queda conectada con el botón (`via: "unified"`), con la clave de la integración (sin vencimiento)
+ * y la app suscrita a sus avisos, que llegan firmados con la clave de la app de gestorIA.
+ */
+async function connectInstagramUnified(
+  appDb: Db,
+  ownerDb: Db,
+  person: Person,
+  storeId: string,
+  code: string,
+  deps: WhatsAppDeps,
+) {
+  const app = deps.app
+  const key = deps.secretsKey
+  if (!app || !key || !deps.apiURL) throw loginError("not_enabled")
+  const token = await exchangeInstagramUnifiedCode(
+    app,
+    { code, redirectUri: redirectUri(deps, "instagram") },
+    deps,
+  )
+  const accounts = await listAssignedInstagramAccounts(app, token, deps)
+  if (accounts.length === 0) throw loginError("no_instagram")
+  if (accounts.length > 1) throw loginError("many_instagram")
+  const account = accounts[0]!
+  const [taken] = await ownerDb
+    .select({ storeId: socialConnection.storeId })
+    .from(socialConnection)
+    .where(
+      and(
+        eq(socialConnection.channel, "instagram"),
+        eq(socialConnection.accountId, account.id),
+        ne(socialConnection.storeId, storeId),
+      ),
+    )
+  if (taken) throw loginError("taken")
+  await subscribeAppToInstagramUnified(app, account.id, token, deps)
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
+    await lockSettings(tx, storeId)
+    await saveLine(tx, storeId, "instagram", {
+      accountId: account.id,
+      appId: app.appId,
+      displayName: account.username ? `@${account.username}` : account.id,
+      connectedBy: person.userId,
+      scopes: ["instagram_basic", "instagram_manage_messages"],
+      accessTokenEnc: sealSecret(
+        key,
+        socialContext(storeId, "instagram"),
+        JSON.stringify({ accessToken: token }),
+      ),
+      via: "unified",
+      connectedWith: "button",
+      tokenExpiresAt: null,
     })
   })
 }

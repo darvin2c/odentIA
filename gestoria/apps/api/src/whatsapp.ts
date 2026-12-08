@@ -110,6 +110,12 @@ export interface WhatsAppDeps {
    * Sin ella, «Conectar con Instagram» no se ofrece.
    */
   instagramApp?: { appId: string; appSecret: string } | null
+  /**
+   * La configuración del inicio de sesión unificado de Instagram (Facebook Login for Business con la
+   * cuenta de Instagram como activo). Con ella, «Conectar con Instagram» va por la app de gestorIA,
+   * sin página y sin la app de Instagram.
+   */
+  instagramConfigId?: string | null
   /** La configuración de Facebook Login for Business para Messenger (páginas). Sin ella, no hay botón. */
   pagesConfigId?: string | null
   /** La configuración que además pide publicar en la página. Sin ella, no se pide publicar. */

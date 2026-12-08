@@ -752,3 +752,159 @@ describe("con la app propia de la tienda", () => {
     expect((await call("rosa", "DELETE", `${base}/meta-app`)).status).toBe(204)
   })
 })
+
+describe("conectar Instagram con el inicio de sesión unificado", () => {
+  const UNI_IG = "17841400000000099"
+  const BISU = `EAAbisu${"b".repeat(40)}`
+  const unifiedDeps: WhatsAppDeps = { ...deps, instagramConfigId: "423456789012" }
+  let unifiedApp: ReturnType<typeof createApp>
+  const otherBase = `/api/stores/${otherStore}`
+
+  beforeAll(() => {
+    unifiedApp = createApp({
+      appDb: db.appDb,
+      ownerDb: db.ownerDb,
+      account: { url: ACCOUNT, eventsSecret: "", keys },
+      webURL: WEB,
+      whatsapp: unifiedDeps,
+    })
+  })
+
+  function metaUnified(accounts: unknown[] = [{ id: UNI_IG, username: "otra.tienda" }]) {
+    meta.set(`GET ${FB}/v25.0/oauth/access_token`, () => json({ access_token: BISU }))
+    meta.set(`GET ${FB}/v25.0/me/assigned_instagram_accounts`, () => json({ data: accounts }))
+    meta.set(`POST ${FB}/v25.0/${UNI_IG}/subscribed_apps`, () => json({ success: true }))
+    meta.set(`GET ${FB}/v25.0/${UNI_IG}`, () => json({ id: UNI_IG, username: "otra.tienda" }))
+    meta.set(`POST ${FB}/v25.0/${UNI_IG}/messages`, () =>
+      json({ recipient_id: "7770001", message_id: `m_${randomUUID()}` }),
+    )
+  }
+
+  async function connect() {
+    const started = await call(
+      "ana",
+      "POST",
+      `${otherBase}/social-channels/instagram/login`,
+      {},
+      unifiedApp,
+    )
+    expect(started.status).toBe(200)
+    const url = new URL(started.json.url)
+    const res = await unifiedApp.request(
+      `${SERVER}/oauth/instagram/callback?${new URLSearchParams({ code: "codigo-unificado", state: stateOf(started.json.url) })}`,
+    )
+    const back = new URL(res.headers.get("location")!)
+    return {
+      url,
+      done: await call(
+        "ana",
+        "POST",
+        `${otherBase}/social-channels/instagram/login/finish`,
+        { loginId: back.searchParams.get("finish") },
+        unifiedApp,
+      ),
+    }
+  }
+
+  it("la ventana es la de Facebook con la configuración de Instagram; queda conectada sin página", async () => {
+    metaUnified([])
+    const none = await connect()
+    expect(none.url.host).toBe("www.facebook.com")
+    expect(none.url.searchParams.get("client_id")).toBe(APP_ID)
+    expect(none.url.searchParams.get("config_id")).toBe("423456789012")
+    expect(none.url.searchParams.get("redirect_uri")).toBe(`${SERVER}/oauth/instagram/callback`)
+    expect(none.done.status).toBe(400)
+    expect(none.done.json.error.code).toBe("NO_INSTAGRAM")
+    metaUnified([{ id: UNI_IG }, { id: "17841400000000100" }])
+    expect((await connect()).done.json.error.code).toBe("MANY_INSTAGRAM")
+    metaUnified()
+    const { done } = await connect()
+    expect(done.status).toBe(200)
+    expect(done.json).toEqual({ connected: ["instagram"] })
+    const [row] = await db.ownerDb
+      .select()
+      .from(socialConnection)
+      .where(
+        and(eq(socialConnection.storeId, otherStore), eq(socialConnection.channel, "instagram")),
+      )
+    expect(row).toMatchObject({
+      accountId: UNI_IG,
+      appId: APP_ID,
+      via: "unified",
+      connectedWith: "button",
+      displayName: "@otra.tienda",
+      tokenExpiresAt: null,
+    })
+    expect(row!.accessTokenEnc).not.toContain(BISU)
+    expect(
+      asked.some(
+        (a) => a.method === "POST" && a.url.pathname === `/v25.0/${UNI_IG}/subscribed_apps`,
+      ),
+    ).toBe(true)
+    const status = await call("ana", "GET", `${otherBase}/social-channels`, undefined, unifiedApp)
+    expect(status.json.lines).toEqual([
+      expect.objectContaining({ channel: "instagram", via: "unified", verified: true, lost: null }),
+    ])
+    expect(JSON.stringify(status.json)).not.toContain(BISU)
+  })
+
+  it("los avisos llegan firmados con la clave de la app de gestorIA y la respuesta sale por graph.facebook.com", async () => {
+    metaUnified()
+    const body = JSON.stringify({
+      object: "instagram",
+      entry: [
+        {
+          id: UNI_IG,
+          time: Date.now(),
+          messaging: [
+            {
+              sender: { id: "7770001" },
+              recipient: { id: UNI_IG },
+              timestamp: Date.now(),
+              message: { mid: `mid.${randomUUID()}`, text: "¿Hacen envíos?" },
+            },
+          ],
+        },
+      ],
+    })
+    const signature = `sha256=${createHmac("sha256", APP_SECRET).update(body, "utf8").digest("hex")}`
+    const res = await unifiedApp.request(`${SERVER}/webhooks/whatsapp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-hub-signature-256": signature },
+      body,
+    })
+    expect(res.status).toBe(200)
+    await settle()
+    const [chat] = await db.ownerDb
+      .select()
+      .from(conversation)
+      .where(and(eq(conversation.storeId, otherStore), eq(conversation.channel, "instagram")))
+    expect(chat?.channelAccountId).toBe(UNI_IG)
+    const [saved] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId: otherStore,
+        conversationId: chat!.id,
+        author: "person",
+        actorUserId: "u-ana",
+        text: "Sí, a todo el país",
+        delivery: "unsent",
+      })
+      .returning({ id: conversationMessage.id })
+    asked.length = 0
+    await sendSocial(db.ownerDb, unifiedDeps)
+    const [send] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, saved!.id))
+    expect(send?.state).toBe("sent")
+    expect(
+      asked.some(
+        (a) =>
+          a.method === "POST" &&
+          a.url.host === FB &&
+          a.url.pathname === `/v25.0/${UNI_IG}/messages`,
+      ),
+    ).toBe(true)
+  })
+})

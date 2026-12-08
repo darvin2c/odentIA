@@ -1,0 +1,2 @@
+ALTER TABLE "social_connection" DROP CONSTRAINT "social_connection_via_check";--> statement-breakpoint
+ALTER TABLE "social_connection" ADD CONSTRAINT "social_connection_via_check" CHECK (via IN ('instagram','facebook','unified'));
