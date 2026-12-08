@@ -551,7 +551,7 @@ function NotConnectedSocial({
       <p className="rounded-lg bg-muted px-4 py-3">
         <b>Ten a la mano:</b>{" "}
         {channel === "instagram"
-          ? "el correo y la contraseña del Instagram de tu tienda. Entra con el correo: con el usuario, Instagram a veces no deja pasar."
+          ? "tu Facebook, o el correo y la contraseña del Instagram de tu tienda. Meta te mostrará tus cuentas de Instagram: marca solo la de tu tienda y acepta lo que te pide."
           : "tu Facebook. Tienes que ser administradora de la página de tu tienda. Facebook te mostrará tus páginas: marca la de tu tienda y acepta todo lo que te pide. Si quitas un permiso, Facebook no conecta nada."}
       </p>
       {!canEdit ? (
