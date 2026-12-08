@@ -47,7 +47,7 @@ export const Route = createFileRoute("/security")({
 })
 
 interface AccessSession {
-  actor: { userId: string; role: "admin" | "support" }
+  actor: { userId: string; role: "admin" | "support" | "partner" }
   user: { name: string; email: string; image: string | null }
   hasPassword: boolean
   enrolled: boolean
@@ -159,7 +159,7 @@ function SecurityPage() {
 
   const accept = useMutation({
     mutationFn: (token: string) =>
-      api<{ userId: string; role: "admin" | "support" }>("/api/admin/access/invitations/accept", {
+      api<{ userId: string; role: "admin" | "support" | "partner" }>("/api/admin/access/invitations/accept", {
         method: "POST",
         body: JSON.stringify({ token }),
       }),

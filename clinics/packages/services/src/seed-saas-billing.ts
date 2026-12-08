@@ -14,7 +14,10 @@ import { isClinicalProduct } from "@clinics/clinical"
 import type { Db } from "@clinics/db"
 import { appContractRequest, saasAccount } from "@clinics/db/schema/admin-accounts"
 import { saasDemo } from "@clinics/db/schema/admin-demos"
-import { member, organization, user } from "@clinics/db/schema/auth"
+import { LEGAL } from "@clinics/auth/legal"
+import { randomUUID } from "node:crypto"
+import { account, member, organization, user } from "@clinics/db/schema/auth"
+import { hashPassword } from "better-auth/crypto"
 import { branch, orgProfile } from "@clinics/db/schema/org"
 import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import {
@@ -26,6 +29,7 @@ import {
   saasPayment,
   saasPaymentMethod,
   saasPlan,
+  saasSeller,
   saasSubscription,
   saasWaitlistRequest,
 } from "@clinics/db/schema/saas-billing"
@@ -43,11 +47,13 @@ import {
   monthKeyUTC,
   monthStartUTC,
   rejectSaasReceipt,
+  assignSaasSeller,
   settleSaasCommissions,
   startSaasTrial,
   submitSaasReceipt,
   upsertSaasSeller,
 } from "./saas-billing.js"
+import { ensureInviteCode, joinPartnerNetwork } from "./saas-partners.js"
 import { SAAS_TERMS_INITIAL } from "./saas-commercial-terms.js"
 import { SALES_INVITATION_DAYS, invitationTokenHash } from "./saas-invitations.js"
 import { SEED_STAFF_ADMIN_ID, SEED_STAFF_SUPPORT_ID } from "./seed-admin-core.js"
@@ -512,6 +518,7 @@ export async function seedSaasBillingDemo(
       notes: "Demo (ficticia)",
     })
   }
+  await seedPartnersDemo(db, seller.id)
   await seedInvitationsDemo(db, now)
   await seedAppAccountDemo(db, now)
   return { orgs: ["seed-saas-prueba", "seed-saas-deuda", "seed-saas-cobrada"] }
@@ -960,4 +967,58 @@ export async function seedClinicNoticesDemo(db: Db, input: { ownerUserId: string
       dedupeKey: `semilla:tope:${index}`,
     })),
   )
+}
+
+const DEMO_PARTNER_USER = "seed-partner-paola"
+const DEMO_INVITED_USER = "seed-partner-invitado"
+
+/** Una cuenta de la demo que entra con contraseña (solo semilla: nunca en producción). */
+async function ensureDemoLogin(db: Db, input: { id: string; name: string; email: string }): Promise<void> {
+  const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.id, input.id)).limit(1)
+  if (existing) return
+  await db.insert(user).values({
+    ...input,
+    emailVerified: true,
+    termsVersion: LEGAL.terms.version,
+    termsAcceptedAt: new Date(),
+  })
+  await db.insert(account).values({
+    id: randomUUID(),
+    accountId: input.id,
+    providerId: "credential",
+    userId: input.id,
+    password: await hashPassword("Demo1234"),
+  })
+}
+
+/**
+ * La red de partners de la demo: Paola (partner@odentia.dev, entra a «Mis ganancias») trajo al
+ * Vendedor Demo, que vendió las clínicas que pagan; ella vendió «Demo Prueba» y tiene a alguien
+ * que entró con su enlace y espera que lo activen.
+ */
+async function seedPartnersDemo(db: Db, demoSellerId: string): Promise<void> {
+  await ensureDemoLogin(db, { id: DEMO_PARTNER_USER, name: "Paola Partner (demo)", email: "partner@odentia.dev" })
+  const paola = await upsertSaasSeller(db, DEMO_ACTOR, {
+    userId: DEMO_PARTNER_USER,
+    displayName: "Paola Partner (demo)",
+    rateBps: 1000,
+  })
+  const [demoSeller] = await db
+    .select({ displayName: saasSeller.displayName, rateBps: saasSeller.rateBps, windowDays: saasSeller.windowDays })
+    .from(saasSeller)
+    .where(eq(saasSeller.id, demoSellerId))
+  await upsertSaasSeller(db, DEMO_ACTOR, { id: demoSellerId, ...demoSeller!, parentSellerId: paola.id })
+  const [prueba] = await db
+    .select({ sellerId: saasSubscription.sellerId })
+    .from(saasSubscription)
+    .where(eq(saasSubscription.organizationId, "seed-saas-prueba"))
+  if (prueba && !prueba.sellerId) await assignSaasSeller(db, "seed-saas-prueba", DEMO_ACTOR, paola.id)
+  // Un caso de soporte de su cliente (abierto a nombre de la cuenta ficticia de la demo, que aún
+  // no tiene equipo): lo atiende ella o lo pasa a Soporte.
+  await db.execute(sql`
+    insert into support_case (organization_id, question, dedupe_key, opened_by, kind)
+    select 'seed-saas-prueba', '¿Cómo invito a mi recepcionista a la cuenta?', 'demo-partner-caso', ${DEMO_ACTOR}, 'pregunta'
+    where not exists (select 1 from support_case where dedupe_key = 'demo-partner-caso')`)
+  await ensureDemoLogin(db, { id: DEMO_INVITED_USER, name: "Iván Invitado (demo)", email: "invitado@odentia.dev" })
+  await joinPartnerNetwork(db, DEMO_INVITED_USER, await ensureInviteCode(db, paola.id))
 }

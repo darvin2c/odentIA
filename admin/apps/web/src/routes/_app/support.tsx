@@ -20,7 +20,7 @@ import {
   SkeletonRegion,
 } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { ProductMark, useOrgProducts } from "../../components/product"
@@ -32,6 +32,7 @@ import {
   SupportPageSkeleton,
 } from "../../components/skeletons/support"
 import { SupportHelpVideos } from "../../components/support-help-videos"
+import { ReasonDialog } from "../../components/reason-dialog"
 import { AccessRequestDialog, CaseTextForm, ManyReplyForm } from "../../components/support-forms"
 import { caseReview, SupportCaseReview } from "../../components/support-review"
 import { api } from "../../lib/api"
@@ -48,6 +49,8 @@ import {
   supportDayTime,
   supportWaitWords,
 } from "../../lib/support-words"
+
+const appRoute = getRouteApi("/_app")
 
 const supportStatus = z.enum(["abierto", "en_atencion", "esperando_clinica", "resuelto"])
 type SupportStatus = z.infer<typeof supportStatus>
@@ -246,7 +249,7 @@ const casesPayload = z.object({ items: z.array(queueItem), total: z.number(), re
 const assigneePayload = z.object({
   userId: z.string(),
   name: z.string(),
-  role: z.enum(["admin", "support"]),
+  role: z.enum(["admin", "support", "partner"]),
 })
 
 /** A quién le llega el pedido y quién lo autoriza: «Le llega a Rosa (Recepción). Lo autoriza: Ana Torres (Propietario) o un administrador.». */
@@ -284,7 +287,11 @@ function SupportPage() {
   const navigate = useNavigate({ from: Route.fullPath })
   const setSearch = (patch: Partial<SupportSearch>) =>
     void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
-  const tab: SupportTab = search.pestana ?? "cola"
+  // El partner solo ve los casos de sus clientes: sin métricas, conocimiento ni equipo.
+  const isPartner = appRoute.useRouteContext({
+    select: (context) => (context as { adminSession?: { actor: { role: string } } }).adminSession?.actor.role === "partner",
+  })
+  const tab: SupportTab = isPartner ? "cola" : (search.pestana ?? "cola")
   const selectedId = search.caso ?? null
   const [page, setPage] = useState(0)
   const [checked, setChecked] = useState<string[]>([])
@@ -294,6 +301,7 @@ function SupportPage() {
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
   const [manyBody, setManyBody] = useState("")
   const [askingAccess, setAskingAccess] = useState(false)
+  const [escalating, setEscalating] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const rowButtons = useRef(new Map<string, HTMLButtonElement>())
@@ -333,29 +341,30 @@ function SupportPage() {
       api("/api/admin/support/knowledge").then((body: unknown) =>
         z.array(knowledgeGroup).parse(body),
       ),
-    enabled: tab === "conocimiento",
+    enabled: tab === "conocimiento" && !isPartner,
   })
   const helpStats = useQuery({
     queryKey: ["admin-support-help-stats"],
     queryFn: () =>
       api("/api/admin/support/help-stats").then((body: unknown) => helpStatsPayload.parse(body)),
-    enabled: tab === "conocimiento",
+    enabled: tab === "conocimiento" && !isPartner,
   })
   const guideGaps = useQuery({
     queryKey: ["admin-support-guide-gaps"],
     queryFn: () =>
       api("/api/admin/support/knowledge/guide-gaps").then((body: unknown) => z.array(guideGapItem).parse(body)),
-    enabled: tab === "conocimiento",
+    enabled: tab === "conocimiento" && !isPartner,
   })
   const metrics = useQuery({
     queryKey: ["admin-support-metrics"],
     queryFn: () =>
       api("/api/admin/support/metrics").then((body: unknown) => metricsPayload.parse(body)),
-    enabled: tab === "metricas",
+    enabled: tab === "metricas" && !isPartner,
   })
   const myUserId = useAdminUserId()
   const isAdmin = useIsAdmin()
-  const products = useOrgProducts().data ?? {}
+  // El partner no ve la lista de todas las organizaciones (la API se la niega).
+  const products = useOrgProducts({ enabled: !isPartner }).data ?? {}
   const assignees = useQuery({
     queryKey: ["admin-support-assignees"],
     queryFn: () =>
@@ -364,6 +373,7 @@ function SupportPage() {
       ),
     staleTime: 300_000,
     retry: false,
+    enabled: !isPartner,
   })
 
   const items = cases.data?.items ?? []
@@ -372,7 +382,7 @@ function SupportPage() {
   const clinic = useQuery({
     queryKey: ["admin-support-clinic", search.clinica],
     queryFn: () => api<{ name: string }>(`/api/admin/organizations/${search.clinica}`).then((body) => body.name),
-    enabled: Boolean(search.clinica) && cases.isSuccess && clinicFromRows === null,
+    enabled: !isPartner && Boolean(search.clinica) && cases.isSuccess && clinicFromRows === null,
     staleTime: 300_000,
   })
   const clinicName = clinicFromRows ?? clinic.data ?? null
@@ -514,6 +524,17 @@ function SupportPage() {
       window.open(body.url, "_blank", "noopener")
     },
   })
+  const escalate = useMutation({
+    mutationFn: (input: { id: string; body: string }) =>
+      api(`/api/admin/support/cases/${input.id}/escalate`, {
+        method: "POST",
+        body: JSON.stringify({ body: input.body }),
+      }),
+    onSuccess: () => {
+      toast.success("Pasaste el caso a Soporte")
+      invalidate()
+    },
+  })
   const revokeGrant = useMutation({
     mutationFn: (grantId: string) =>
       api(`/api/admin/support/grants/revoke`, {
@@ -547,9 +568,14 @@ function SupportPage() {
     <PageShell className="flex flex-col gap-4">
       <PageHeader
         title="Soporte"
-        subtitle="Casos de las clínicas: conversación, responsable y acceso para mirar con permiso."
+        subtitle={
+          isPartner
+            ? "Casos de tus clientes: conversación, responsable y acceso para mirar con permiso."
+            : "Casos de las clínicas: conversación, responsable y acceso para mirar con permiso."
+        }
       />
 
+      {isPartner ? null : (
       <div role="group" aria-label="Vistas de soporte" className="flex flex-wrap gap-2">
         {(["cola", "conocimiento", "metricas"] as const).map((view) => (
           <Button
@@ -564,6 +590,7 @@ function SupportPage() {
           </Button>
         ))}
       </div>
+      )}
 
       {tab === "metricas" ? (
         <section aria-label="Métricas de soporte" className="flex flex-col gap-2">
@@ -1040,8 +1067,12 @@ function SupportPage() {
                       {message.isInternal
                         ? "Nota interna (solo equipo)"
                         : message.authorKind === "staff"
-                          ? "Staff → clínica"
-                          : "Clínica"}{" "}
+                          ? isPartner
+                            ? "Tú o Soporte → cliente"
+                            : "Staff → clínica"
+                          : isPartner
+                            ? "Cliente"
+                            : "Clínica"}{" "}
                       · {supportDayTime(message.createdAt)}
                     </p>
                     <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.body}</p>
@@ -1102,7 +1133,7 @@ function SupportPage() {
               <CaseTextForm
                 key={`respuesta-${kase.id}`}
                 id="soporte-responder"
-                label="Responder a la clínica"
+                label={isPartner ? "Responder al cliente" : "Responder a la clínica"}
                 rows={3}
                 empty="Escribe la respuesta"
                 submitLabel="Enviar respuesta"
@@ -1113,7 +1144,7 @@ function SupportPage() {
               <CaseTextForm
                 key={`nota-${kase.id}`}
                 id="soporte-nota"
-                label="Nota interna (la clínica no la ve)"
+                label={isPartner ? "Nota interna (el cliente no la ve)" : "Nota interna (la clínica no la ve)"}
                 rows={2}
                 empty="Escribe la nota"
                 submitLabel="Guardar nota"
@@ -1127,9 +1158,13 @@ function SupportPage() {
                 <FieldLabel htmlFor="soporte-responsable">Responsable</FieldLabel>
                 <Select
                   value={kase.assigneeStaffId ?? "__none__"}
-                  items={{ __none__: "Sin asignar", ...Object.fromEntries(
-                    (assignees.data ?? []).map((item) => [item.userId, item.name]),
-                  ) }}
+                  items={
+                    isPartner
+                      ? { __none__: "Nadie", [myUserId]: "Yo" }
+                      : { __none__: "Sin asignar", ...Object.fromEntries(
+                          (assignees.data ?? []).map((item) => [item.userId, item.name]),
+                        ) }
+                  }
                   onValueChange={(value) =>
                     assign.mutate(!value || value === "__none__" ? null : value)
                   }
@@ -1139,12 +1174,16 @@ function SupportPage() {
                     <SelectValue placeholder="Sin asignar" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">Sin asignar</SelectItem>
-                    {(assignees.data ?? []).map((item) => (
-                      <SelectItem key={item.userId} value={item.userId}>
-                        {item.name}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="__none__">{isPartner ? "Nadie" : "Sin asignar"}</SelectItem>
+                    {isPartner ? (
+                      <SelectItem value={myUserId}>Yo</SelectItem>
+                    ) : (
+                      (assignees.data ?? []).map((item) => (
+                        <SelectItem key={item.userId} value={item.userId}>
+                          {item.name}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
                 <Button
@@ -1156,6 +1195,16 @@ function SupportPage() {
                 >
                   Asignarme
                 </Button>
+                {isPartner ? (
+                  <Button
+                    type="button"
+                    className="min-h-11 sm:min-h-9"
+                    onClick={() => setEscalating(true)}
+                  >
+                    Pasar a Soporte
+                  </Button>
+                ) : null}
+                {isPartner ? null : (
                 <span className="flex min-h-11 items-center gap-2 sm:min-h-9">
                   <Switch
                     id="soporte-falta-guia"
@@ -1170,6 +1219,7 @@ function SupportPage() {
                   />
                   <FieldLabel htmlFor="soporte-falta-guia">Falta en la guía</FieldLabel>
                 </span>
+                )}
                 {/* Una «Revisión de cobro» se resuelve al decidirla (ADR 0054). */}
                 {STATUSES.filter((value) => value !== kase.status && !(value === "resuelto" && kase.review?.status === "pendiente")).map((value) => (
                   <Button
@@ -1213,7 +1263,7 @@ function SupportPage() {
                             Abrir la clínica (solo mirar) ↗
                           </Button>
                         ) : null}
-                        {grant.active ? (
+                        {grant.active && !isPartner ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -1321,6 +1371,21 @@ function SupportPage() {
                   </div>
                 ) : null}
               </div>
+              {isPartner ? (
+                <ReasonDialog
+                  key={`escalar-${kase.id}`}
+                  open={escalating}
+                  id="soporte-escalar"
+                  label="Qué necesita el cliente"
+                  variant="default"
+                  title="Pasar a Soporte"
+                  description="Queda una nota interna y el caso vuelve a la cola de Soporte, sin responsable."
+                  confirmLabel="Pasar a Soporte"
+                  placeholder="Cuenta lo que pasa y qué necesita"
+                  onConfirm={(body) => escalate.mutateAsync({ id: kase.id, body })}
+                  onClose={() => setEscalating(false)}
+                />
+              ) : null}
               {kase.accessRequestText ? (
                 <AccessRequestDialog
                   key={kase.id}

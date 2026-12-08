@@ -213,10 +213,19 @@ export const saasSeller = adminSchema.table(
     /** Ventana en días tras la confirmación en que un reverso aún ajusta. Se congela por cobro. */
     windowDays: integer("window_days").notNull().default(90),
     isActive: boolean("is_active").notNull().default(true),
+    /** Plan de partners: quien lo trajo (su nivel 1 hacia arriba). Nulo, nadie. */
+    parentSellerId: uuid("parent_seller_id"),
+    /** Su enlace para traer partners (`/partner/<código>`). */
+    inviteCode: text("invite_code"),
+    /** Entró por un enlace y espera que la administración lo active; nulo, ya activado o creado por la administración. */
+    pendingSince: timestamp("pending_since", { withTimezone: true }),
     ...timestamps,
   },
   (table) => [
     unique("saas_seller_user_uidx").on(table.userId),
+    unique("saas_seller_invite_code_uidx").on(table.inviteCode),
+    foreignKey({ name: "saas_seller_parent_fkey", columns: [table.parentSellerId], foreignColumns: [table.id] }),
+    check("saas_seller_parent_check", sql`${table.parentSellerId} IS NULL OR ${table.parentSellerId} <> ${table.id}`),
     foreignKey({ name: "saas_seller_user_id_fkey", columns: [table.userId], foreignColumns: [user.id] }),
     check("saas_seller_rate_check", sql`${table.rateBps} BETWEEN 0 AND 10000`),
     check("saas_seller_window_check", sql`${table.windowDays} BETWEEN 0 AND 730`),
@@ -253,6 +262,8 @@ export const saasSubscription = pgTable(
     sellerWindowDays: integer("seller_window_days"),
     sellerStartedAt: timestamp("seller_started_at", { withTimezone: true }),
     sellerEndedAt: timestamp("seller_ended_at", { withTimezone: true }),
+    /** «red»: la venta va con el plan de partners (primer pago y red de 3 niveles); nulo, la comisión de antes. */
+    sellerPlan: text("seller_plan"),
     /** Descuento negociado sobre el precio base de cada acción (ADR 0031); la cuota no tiene descuento. */
     discountBps: integer("discount_bps").notNull().default(0),
     /** Último instante del descuento negociado (issue 168); null = no vence. Pasado, se cuenta a precio de lista. */
@@ -434,10 +445,15 @@ export const saasSellerCommission = adminSchema.table(
     adjustableUntil: timestamp("adjustable_until", { withTimezone: true }).notNull(),
     status: text("status").notNull().default("pendiente"),
     settledAt: timestamp("settled_at", { withTimezone: true }),
+    /** Plan de partners: 0 = quien vendió; 1, 2 y 3 = quien lo trajo, hacia arriba. */
+    tier: integer("tier").notNull().default(0),
+    /** El primer pago del cliente: se lo lleva entero quien vendió y la red no cobra. */
+    firstPayment: boolean("first_payment").notNull().default(false),
     ...timestamps,
   },
   (table) => [
-    unique("saas_seller_commission_payment_uidx").on(table.paymentId),
+    unique("saas_seller_commission_payment_tier_uidx").on(table.paymentId, table.tier),
+    check("saas_seller_commission_tier_check", sql`${table.tier} BETWEEN 0 AND 10`),
     foreignKey({ name: "saas_seller_commission_org_cascade_fk", columns: [table.organizationId], foreignColumns: [saasAccount.id] }).onDelete("cascade"),
     foreignKey({ name: "saas_seller_commission_seller_id_fkey", columns: [table.sellerId], foreignColumns: [saasSeller.id] }),
     index("saas_seller_commission_seller_status_idx").on(table.sellerId, table.status),
@@ -1051,5 +1067,76 @@ export const saasFollowUp = adminSchema.table(
     ),
     check("saas_follow_up_direction_check", sql`${table.direction} IS NULL OR ${table.direction} IN ('salio','entro')`),
     check("saas_follow_up_outcome_check", sql`${table.outcome} IS NULL OR length(${table.outcome}) <= 500`),
+  ],
+)
+
+/**
+ * Plan de partners (lo que paga cada cobro): cada cambio es una fila nueva y
+ * rige la última. Cada comisión guarda su porcentaje, así que cambiarlo no
+ * toca lo ya cobrado.
+ */
+export const saasPartnerPlan = adminSchema.table(
+  "saas_partner_plan",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    /** Del primer pago del cliente, para quien vendió (10000 = todo). */
+    firstPaymentBps: integer("first_payment_bps").notNull(),
+    /** Cada mes desde el segundo, para quien vendió. */
+    monthlyBps: integer("monthly_bps").notNull(),
+    /** Lo que gana cada nivel de arriba sobre lo del de abajo (5000 = la mitad). */
+    uplineShareBps: integer("upline_share_bps").notNull(),
+    /** Cuántos niveles de arriba cobran. */
+    uplineLevels: integer("upline_levels").notNull(),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({ name: "saas_partner_plan_created_by_fkey", columns: [table.createdBy], foreignColumns: [user.id] }).onDelete("set null"),
+    check(
+      "saas_partner_plan_values_check",
+      sql`${table.firstPaymentBps} BETWEEN 0 AND 10000 AND ${table.monthlyBps} BETWEEN 0 AND 10000 AND ${table.uplineShareBps} BETWEEN 0 AND 10000 AND ${table.uplineLevels} BETWEEN 0 AND 10`,
+    ),
+  ],
+)
+
+/** Nivel de premios del plan de partners; lo nulo no se pide. Se configura en la administración. */
+export const saasRewardLevel = adminSchema.table(
+  "saas_reward_level",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    name: text("name").notNull(),
+    gift: text("gift").notNull(),
+    /** Lo cobrado en un mes, sin impuestos, del partner y su gente (USD). */
+    minBillingCents: integer("min_billing_cents").notNull(),
+    minClients: integer("min_clients"),
+    minPartners: integer("min_partners"),
+    /** Quitado: no se da a nadie más; quien ya lo ganó lo conserva. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    check(
+      "saas_reward_level_values_check",
+      sql`${table.minBillingCents} >= 0 AND (${table.minClients} IS NULL OR ${table.minClients} >= 0) AND (${table.minPartners} IS NULL OR ${table.minPartners} >= 0) AND length(${table.name}) BETWEEN 1 AND 60 AND length(${table.gift}) BETWEEN 1 AND 120`,
+    ),
+  ],
+)
+
+/** El nivel que alcanzó un partner: no se pierde. La administración marca la entrega del premio. */
+export const saasRewardAchievement = adminSchema.table(
+  "saas_reward_achievement",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    sellerId: uuid("seller_id").notNull(),
+    levelId: uuid("level_id").notNull(),
+    reachedAt: timestamp("reached_at", { withTimezone: true }).notNull().defaultNow(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    deliveredBy: text("delivered_by"),
+  },
+  (table) => [
+    unique("saas_reward_achievement_seller_level_uidx").on(table.sellerId, table.levelId),
+    foreignKey({ name: "saas_reward_achievement_seller_fkey", columns: [table.sellerId], foreignColumns: [saasSeller.id] }),
+    foreignKey({ name: "saas_reward_achievement_level_fkey", columns: [table.levelId], foreignColumns: [saasRewardLevel.id] }),
+    foreignKey({ name: "saas_reward_achievement_delivered_by_fkey", columns: [table.deliveredBy], foreignColumns: [user.id] }).onDelete("set null"),
   ],
 )

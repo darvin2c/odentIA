@@ -19,7 +19,7 @@ import { helpAsk } from "@clinics/db/schema/workspace"
 import { agentConfig, channelConnection } from "@clinics/db/schema/crm"
 import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { saasActionReview } from "@clinics/db/schema/saas-billing"
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { AdminActor } from "./admin-core.js"
 import { writeAdminAudit } from "./admin-core.js"
@@ -1126,8 +1126,15 @@ const queueOrderSql = [
 ]
 
 /** Soporte no ve los casos «Revisión de cobro»: son de la administración (ADR 0094 y 0181). */
-const visibleKindsFor = (actor: AdminActor | undefined) =>
-  actor?.role === "admin" ? undefined : ne(supportCase.kind, "cobro")
+const visibleKindsFor = (actor: AdminActor | undefined) => {
+  if (actor?.role === "admin") return undefined
+  // El partner, solo los casos de los clientes que vendió.
+  if (actor?.role === "partner") {
+    const ids = actor.partner?.organizationIds ?? []
+    return ids.length > 0 ? and(ne(supportCase.kind, "cobro"), inArray(supportCase.organizationId, ids)) : sql`false`
+  }
+  return ne(supportCase.kind, "cobro")
+}
 
 function dateOrNull(value: unknown): Date | null {
   if (value === null || value === undefined) return null
@@ -1394,7 +1401,15 @@ export async function getSupportCaseForStaff(
   const messages = await db
     .select()
     .from(supportMessage)
-    .where(eq(supportMessage.caseId, row.kase.id))
+    .where(
+      and(
+        eq(supportMessage.caseId, row.kase.id),
+        // El partner ve la conversación y sus propias notas; las notas internas del equipo, no.
+        actor.role === "partner"
+          ? or(eq(supportMessage.isInternal, false), eq(supportMessage.authorUserId, actor.userId))
+          : undefined,
+      ),
+    )
     .orderBy(asc(supportMessage.createdAt))
   const attachments = await db
     .select()
@@ -1445,6 +1460,16 @@ export async function getSupportCaseForStaff(
 /* ---------- «Pedir acceso de diagnóstico…» (ADR 0181) ---------- */
 
 /** El mensaje fijo del pedido: qué se pide mirar y quién lo autoriza. */
+/**
+ * Quien da el acceso sabe a quién se lo da: si lo pide un partner (quien le vendió el sistema),
+ * el pedido lo nombra; no es el equipo de Soporte.
+ */
+async function partnerAskPrefix(db: Db, actor: AdminActor): Promise<string> {
+  if (actor.role !== "partner") return ""
+  const [person] = await db.select({ name: user.name }).from(user).where(eq(user.id, actor.userId)).limit(1)
+  return `Lo pide ${person?.name ?? "tu partner"}, quien te vendió el sistema (no es del equipo de Soporte). `
+}
+
 function accessRequestText(openerCanGrant: boolean, what: string, minutes: number): string {
   const ask = `Para revisarlo necesitamos mirar ${what}, ${minutes} minutos, sin cambiar nada.`
   return openerCanGrant
@@ -1568,7 +1593,7 @@ export async function requestSupportAccess(
     organizationId: kase.organizationId,
     authorKind: "staff",
     authorUserId: actor.userId,
-    body: accessRequestText(openerCanGrant, accessWhatText(viewRole, product), minutes),
+    body: `${await partnerAskPrefix(db, actor)}${accessRequestText(openerCanGrant, accessWhatText(viewRole, product), minutes)}`,
     createdAt: now,
   })
   await staffWrite(
@@ -1679,7 +1704,13 @@ async function staffWrite(
 }
 
 /** ¿Ve este actor este caso? Un caso de cobro es solo de la administración (ADR 0094 y 0181). */
-const staffSees = (actor: AdminActor, kase: { kind: string }): boolean => kase.kind !== "cobro" || actor.role === "admin"
+const staffSees = (actor: AdminActor, kase: { kind: string; organizationId: string | null }): boolean => {
+  // El partner atiende solo a los clientes que vendió, y nunca un caso de cobro.
+  if (actor.role === "partner") {
+    return kase.kind !== "cobro" && kase.organizationId !== null && (actor.partner?.organizationIds ?? []).includes(kase.organizationId)
+  }
+  return kase.kind !== "cobro" || actor.role === "admin"
+}
 
 /**
  * El caso para el equipo. Para el rol Soporte, un caso de cobro no existe: el

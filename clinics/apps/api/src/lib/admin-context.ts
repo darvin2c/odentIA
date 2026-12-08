@@ -5,7 +5,9 @@ import { adminStaff } from "@clinics/db/schema/admin-core"
 import {
   ADMIN_TRUSTED_DEVICE_IDLE_MS,
   type AdminActor,
+  activePartnerOfUser,
   hasStaffFactor,
+  partnerOrganizationIds,
   resolveAdminVerification,
 } from "@clinics/services"
 import { eq, sql } from "drizzle-orm"
@@ -72,6 +74,14 @@ export const OPEN_TAILS = [
 ]
 
 /**
+ * Lo único que alcanza un partner en `/api/admin`: su sesión y segundo factor,
+ * «Mis ganancias» y la atención de los casos de sus clientes (cada caso se
+ * filtra además por cliente en el servicio). Lo demás responde 403, aunque la
+ * ruta solo pida «alguien del equipo».
+ */
+export const PARTNER_PATHS = [/^\/api\/admin\/access\/(session|mfa\/|challenge\/|recovery\/)/, /^\/api\/admin\/partner(\/|$)/, /^\/api\/admin\/support\/cases(\/|$)/]
+
+/**
  * Guard del personal: sesión + staff activo + segundo factor vinculado a la
  * sesión (si el usuario ya tiene factor enrolado). El staff nunca hereda
  * membresía de tenant y ningún cliente pasa este guard.
@@ -109,8 +119,20 @@ export function requireAdminContext({ auth, ownerDb }: AdminContextDeps) {
       .from(adminStaff)
       .where(eq(adminStaff.userId, identity.userId))
       .limit(1)
-    if (!staff || !staff.active || !isAdminRole(staff.role)) {
-      return c.json(errorBody(c, "STAFF_ONLY", "Sin acceso de personal"), 403)
+    let actor: AdminActor
+    if (staff && staff.active && isAdminRole(staff.role)) {
+      actor = { userId: identity.userId, role: staff.role }
+    } else {
+      // Un partner activo entra solo a lo suyo; el resto de la administración no existe para él.
+      const partner = await activePartnerOfUser(ownerDb, identity.userId)
+      if (!partner || !PARTNER_PATHS.some((pattern) => pattern.test(path))) {
+        return c.json(errorBody(c, "STAFF_ONLY", "Sin acceso de personal"), 403)
+      }
+      actor = {
+        userId: identity.userId,
+        role: "partner",
+        partner: { sellerId: partner.id, organizationIds: await partnerOrganizationIds(ownerDb, partner.id) },
+      }
     }
     // Bloqueo global (tabla user_global_block): Better Auth no lo sabe, así que se
     // honra aquí con owner aunque la sesión siga válida. Expirado = desbloqueado.
@@ -123,7 +145,6 @@ export function requireAdminContext({ auth, ownerDb }: AdminContextDeps) {
         403,
       )
     }
-    const actor: AdminActor = { userId: identity.userId, role: staff.role }
     c.set("adminActor", actor)
 
     if (OPEN_TAILS.some((tail) => path.endsWith(tail))) {

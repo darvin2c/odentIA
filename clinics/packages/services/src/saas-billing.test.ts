@@ -183,6 +183,7 @@ it("el reverso tras liquidar deja un ajuste sin mutar la liquidación", async ()
   const seller = await upsertSaasSeller(ownerDb, f.admin, { displayName: "Vendedor", rateBps: 1000 })
   await startSaasTrial(ownerDb, f.orgId, { planCode: `base-${f.orgId}` })
   await assignSaasSeller(ownerDb, f.orgId, f.admin, seller.id)
+  await legacySale(f.orgId)
   const { charge } = await trialWithCharge(f)
   const payment = await f.run((tx) =>
     submitSaasReceipt(tx, { storage: storageStub }, f.orgId, f.admin, { chargeId: charge.id, ...receipt(10000, randomUUID()) }),
@@ -468,6 +469,7 @@ it("cambiar vendedor congela lo nuevo sin tocar lo liquidado", async () => {
   await assignSaasSeller(ownerDb, f.orgId, f.admin, null)
   const second = await upsertSaasSeller(ownerDb, f.admin, { displayName: "Segundo", rateBps: 2000 })
   await assignSaasSeller(ownerDb, f.orgId, f.admin, second.id)
+  await legacySale(f.orgId)
   const charge = await createSaasCharge(ownerDb, f.orgId, f.admin, {
     planCode: `base-${f.orgId}`,
     periodStart: new Date("2026-12-01T00:00:00Z"),
@@ -492,6 +494,8 @@ it("después de 12 meses no hay comisión", async () => {
     .update(saasSubscription)
     .set({ trialStartedAt: past })
     .where(eq(saasSubscription.organizationId, f.orgId))
+  // Solo lo vendido antes del plan de partners tiene meses de comisión.
+  await legacySale(f.orgId)
   const charge = await createSaasCharge(ownerDb, f.orgId, f.admin, {
     planCode: `base-${f.orgId}`,
     periodStart: new Date("2027-02-01T00:00:00Z"),
@@ -543,6 +547,11 @@ async function dbRefusal(write: Promise<unknown>): Promise<string> {
 async function chargeOf(id: string) {
   const [row] = await ownerDb.select().from(saasCharge).where(eq(saasCharge.id, id))
   return row
+}
+
+/** Una venta de antes del plan de partners: cobra con su porcentaje y sus meses. */
+async function legacySale(orgId: string) {
+  await ownerDb.update(saasSubscription).set({ sellerPlan: null }).where(eq(saasSubscription.organizationId, orgId))
 }
 
 async function subscriptionOf(orgId: string) {

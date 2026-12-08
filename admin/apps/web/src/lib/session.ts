@@ -5,7 +5,7 @@ import { ApiError, api } from "./api"
 import { loginUrl } from "./host"
 
 export const adminSessionSchema = z.object({
-  actor: z.object({ userId: z.string(), role: z.enum(["admin", "support"]) }),
+  actor: z.object({ userId: z.string(), role: z.enum(["admin", "support", "partner"]) }),
   user: z.object({ name: z.string(), email: z.string(), image: z.string().nullable().optional() }),
   verified: z.boolean(),
 })
@@ -18,7 +18,7 @@ export type AdminSession = z.infer<typeof adminSessionSchema>
  * se dibuja un instante, nunca qué se permite.
  */
 const SEEN_KEY = "odentia-admin-session"
-const seenSchema = z.object({ role: z.enum(["admin", "support"]), user: adminSessionSchema.shape.user })
+const seenSchema = z.object({ role: z.enum(["admin", "support", "partner"]), user: adminSessionSchema.shape.user })
 export type SeenSession = z.infer<typeof seenSchema>
 let seen: { raw: string | null; session: SeenSession | null } = { raw: null, session: null }
 
@@ -77,6 +77,23 @@ export async function requireAdminSession(): Promise<AdminSession> {
  */
 export function requireAdminRole({ context }: { context: { adminSession: AdminSession } }): void {
   if (context.adminSession.actor.role !== "admin") throw redirect({ to: "/" })
+}
+
+/** Lo que un partner puede abrir dentro de la administración; lo demás lo cierra también la API. */
+const PARTNER_PATHS = ["/earnings", "/support", "/security"]
+
+export function isPartnerPath(pathname: string): boolean {
+  return PARTNER_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+}
+
+/** Una pantalla solo del personal (administración o soporte): un partner vuelve a «Mis ganancias». */
+export function requireStaffRole({ context }: { context: { adminSession: AdminSession } }): void {
+  if (context.adminSession.actor.role === "partner") throw redirect({ to: "/earnings" })
+}
+
+/** «Mis ganancias» es solo de partners: el personal vuelve a Inicio. */
+export function requirePartnerRole({ context }: { context: { adminSession: AdminSession } }): void {
+  if (context.adminSession.actor.role !== "partner") throw redirect({ to: "/" })
 }
 
 const appRoute = getRouteApi("/_app")
