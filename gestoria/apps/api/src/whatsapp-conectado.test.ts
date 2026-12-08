@@ -343,6 +343,21 @@ describe("conectar con Facebook", () => {
     })
   })
 
+  it("mientras Meta revisa el botón, se ve con «Muy pronto»: no abre la ventana ni conecta", async () => {
+    deps.inReview = ["whatsapp"]
+    try {
+      const status = await call("rosa", "GET", `${base}/whatsapp`)
+      // Sin la ventana, la pantalla muestra el botón apagado; pegar datos sigue siendo de la demo.
+      expect(status.json).toMatchObject({ connected: null, facebook: null, pasteAllowed: false })
+      const sent = await signup()
+      expect(sent.status).toBe(503)
+      expect(sent.json.error.code).toBe("UNAVAILABLE")
+      expect(asked).toHaveLength(0)
+    } finally {
+      deps.inReview = undefined
+    }
+  })
+
   it("con lo que devuelve la ventana de Meta queda conectado, conserva su app y prepara el número", async () => {
     const sent = await signup()
     expect(sent.status).toBe(200)
