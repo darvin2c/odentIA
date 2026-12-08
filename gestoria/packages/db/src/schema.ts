@@ -3970,8 +3970,11 @@ export const storeMetaApp = pgTable("store_meta_app", {
   updatedBy: text("updated_by").notNull(),
 })
 
-/** Instagram con su propio inicio de sesión (Instagram Login) o por la página de Facebook. */
-export const SOCIAL_VIA = ["instagram", "facebook"] as const
+/**
+ * Instagram con su propio inicio de sesión (Instagram Login), por la página de Facebook o con el
+ * inicio de sesión unificado («unified»: la clave de la integración, sin página).
+ */
+export const SOCIAL_VIA = ["instagram", "facebook", "unified"] as const
 export type SocialVia = (typeof SOCIAL_VIA)[number]
 /** Con el botón (la app de gestorIA en Meta) o con la app propia de la tienda (sus claves). */
 export const SOCIAL_CONNECTED_WITH = ["button", "own_app"] as const
