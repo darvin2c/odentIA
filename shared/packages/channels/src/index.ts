@@ -9,6 +9,13 @@ export {
   type InstagramLoginApp,
   subscribeAppToInstagram,
 } from "./instagram-login.js"
+export {
+  exchangeInstagramUnifiedCode,
+  INSTAGRAM_UNIFIED_FIELDS,
+  type InstagramUnifiedAccount,
+  listAssignedInstagramAccounts,
+  subscribeAppToInstagramUnified,
+} from "./instagram-unified-login.js"
 export * from "./meta-graph.js"
 export {
   instagramAdapter,
