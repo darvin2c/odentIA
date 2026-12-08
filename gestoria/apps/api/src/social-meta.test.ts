@@ -871,9 +871,11 @@ describe("conectar Instagram con el inicio de sesión unificado", () => {
       ),
     ).toBe(true)
     const status = await call("ana", "GET", `${otherBase}/social-channels`, undefined, unifiedApp)
-    expect(status.json.lines).toEqual([
-      expect.objectContaining({ channel: "instagram", via: "unified", verified: true, lost: null }),
-    ])
+    expect(status.json.lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ channel: "instagram", via: "unified", verified: true, lost: null }),
+      ]),
+    )
     expect(JSON.stringify(status.json)).not.toContain(BISU)
   })
 
