@@ -12,6 +12,10 @@
 // Instagram por Facebook («Conectar con Facebook»): host graph.facebook.com, el
 // token de la página a la que está unida la cuenta, permisos instagram_basic +
 // instagram_manage_messages, envío POST /{PAGE-ID}/messages.
+// Instagram con el inicio de sesión unificado (apps nuevas): host graph.facebook.com, la
+// clave de usuario del sistema de la integración, permisos instagram_basic +
+// instagram_manage_messages, envío POST /{IG-ID}/messages; sin página.
+// https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login
 // Instagram Login: host graph.instagram.com, token de usuario de Instagram,
 // permisos instagram_business_basic + instagram_business_manage_messages,
 // envío POST /{IG-ID}/messages (sin messaging_type), texto máx. 1000 bytes,
@@ -49,9 +53,10 @@ export interface InstagramConfig {
   /**
    * «instagram»: Instagram Login, token de usuario de Instagram (la app propia).
    * «facebook»: «Conectar con Facebook», token de la página a la que está unida.
+   * «unified»: inicio de sesión unificado, clave de usuario del sistema de la integración.
    */
-  via: "instagram" | "facebook"
-  /** El token con que se envía: el de Instagram o el de la página. */
+  via: "instagram" | "facebook" | "unified"
+  /** El token con que se envía: el de Instagram, el de la página o el de la integración. */
   accessToken: string
   /** La página unida, si se conectó por Facebook. */
   pageId: string | null
@@ -88,6 +93,16 @@ function instagramConfig(config: Record<string, unknown>): InstagramConfig {
       via: "facebook",
       accessToken: config["pageAccessToken"] as string,
       pageId: pick(config, "pageId", "Instagram"),
+      appSecret: optional(config, "appSecret"),
+    }
+  }
+  // El inicio de sesión unificado: la clave de la integración, sin página, por graph.facebook.com.
+  if (config["via"] === "unified") {
+    return {
+      instagramId,
+      via: "unified",
+      accessToken: pick(config, "accessToken", "Instagram"),
+      pageId: null,
       appSecret: optional(config, "appSecret"),
     }
   }
@@ -512,7 +527,7 @@ export const messengerAdapter: ChannelAdapter = {
 export const instagramAdapter: ChannelAdapter = {
   async sendFile(config,to,file,deps) {
     const cfg=instagramConfig(config)
-    return sendPrivateMetaFile({channel:"instagram",host:cfg.via==="facebook"?"graph.facebook.com":"graph.instagram.com",account:cfg.via==="facebook"?cfg.pageId!:cfg.instagramId,token:cfg.accessToken,recipient:stripPrefix(to,"ig")},file,deps)
+    return sendPrivateMetaFile({channel:"instagram",host:cfg.via==="instagram"?"graph.instagram.com":"graph.facebook.com",account:cfg.via==="facebook"?cfg.pageId!:cfg.instagramId,token:cfg.accessToken,recipient:stripPrefix(to,"ig")},file,deps)
   },
   provider: "instagram",
   capabilities: { templates: false, media: true, interactive: false, readReceipts: true, edit: false },
@@ -541,11 +556,10 @@ export const instagramAdapter: ChannelAdapter = {
 
   async sendMessage(config, msg, deps) {
     const cfg = instagramConfig(config)
-    const byFacebook = cfg.via === "facebook"
     return sendViaGraph(
       "Instagram",
-      `${byFacebook ? GRAPH_HOST : IG_HOST}/${metaGraphVersion()}`,
-      `${byFacebook ? cfg.pageId : cfg.instagramId}/messages`,
+      `${cfg.via === "instagram" ? IG_HOST : GRAPH_HOST}/${metaGraphVersion()}`,
+      `${cfg.via === "facebook" ? cfg.pageId : cfg.instagramId}/messages`,
       cfg.accessToken,
       stripPrefix(msg.to, "ig"),
       msg.kind,
@@ -565,7 +579,7 @@ export const instagramAdapter: ChannelAdapter = {
       cfg.accessToken,
       {},
       deps,
-      `${cfg.via === "facebook" ? GRAPH_HOST : IG_HOST}/${metaGraphVersion()}`,
+      `${cfg.via === "instagram" ? IG_HOST : GRAPH_HOST}/${metaGraphVersion()}`,
     )
     if (status >= 500) throw new Error(`Instagram no respondió al comprobar la cuenta: ${graphError(status, json)}`)
     if (status >= 400 || !json || typeof json !== "object" || !("id" in json)) {

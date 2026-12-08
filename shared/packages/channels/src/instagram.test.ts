@@ -245,3 +245,23 @@ it("Instagram: si Meta no responde a tiempo el envío queda ambiguo, no rechazad
   await expect(sent).rejects.not.toBeInstanceOf(ProviderRejectedError)
   expect(signal).toBeInstanceOf(AbortSignal)
 })
+
+it("Instagram con el inicio de sesión unificado: envía y comprueba por graph.facebook.com al IG-ID, con la clave de la integración", async () => {
+  const calls: Array<{ url: string; auth: string | null }> = []
+  const stub = (async (url: string, init?: RequestInit) => {
+    calls.push({ url: String(url), auth: ((init?.headers ?? {}) as Record<string, string>)["Authorization"] ?? null })
+    const body = String(url).includes("/messages") ? { recipient_id: "IGSID9", message_id: "mid.u" } : { id: "IG1", username: "clinica.dental" }
+    return new Response(JSON.stringify(body), { status: 200 })
+  }) as unknown as typeof fetch
+  const unified = { instagramId: "IG1", via: "unified", accessToken: "BISU", appSecret: "" }
+  configureMetaGraphVersion("v26.0")
+  try {
+    await instagramAdapter.sendMessage(unified, { to: "ig:IGSID9", kind: { type: "text", text: "Hola" } }, { fetch: stub })
+    await expect(instagramAdapter.validateConnection(unified, { fetch: stub })).resolves.toEqual({ externalId: "IG1", displayName: "@clinica.dental" })
+  } finally {
+    configureMetaGraphVersion(null)
+  }
+  expect(calls[0]!.url).toBe("https://graph.facebook.com/v26.0/IG1/messages")
+  expect(calls[1]!.url.startsWith("https://graph.facebook.com/v26.0/IG1?")).toBe(true)
+  expect(calls.every(c => c.auth === "Bearer BISU" || c.url.includes("access_token=BISU"))).toBe(true)
+})
