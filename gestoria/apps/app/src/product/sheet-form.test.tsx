@@ -7,7 +7,7 @@ import { ApiError } from "../lib/api"
 import type { Sheet } from "../lib/product"
 import { ProductSheetContext } from "./context"
 import { type GridSaved, ProductSheetStore, type SaveApi, useProductSheet } from "./draft"
-import { SheetField, setIn, useSheetForm } from "./sheet-form"
+import { rejectedNote, SheetField, setIn, useSheetForm } from "./sheet-form"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -93,7 +93,7 @@ const saved = (patch: Record<string, unknown>): Sheet => ({
 /** Las tres cosas que el adaptador une: el almacén, el formulario y un campo pintado con él. */
 function Harness({ store }: { store: ProductSheetStore }) {
   const state = useProductSheet(store)
-  const form = useSheetForm(store, state.draft, state.errors)
+  const form = useSheetForm(store, state.draft, state.errors, state.said)
   return (
     <ProductSheetContext.Provider value={{ form, draft: state.draft } as never}>
       <SheetField name="listPriceCents" label="Precio" id="precio">
@@ -263,6 +263,25 @@ describe("el formulario de la ficha y su almacén", () => {
     expect(screen.queryByText("Ese enlace ya lo usa otro producto")).toBeNull()
   })
 
+  it("un rechazo nuevo con el mismo texto vuelve a decirse tras volver a escribir", async () => {
+    const u = userEvent.setup()
+    const store = show({
+      patch: async () => {
+        throw new ApiError(422, "INVALID", "No se guardó", {
+          "web.slug": "Ese enlace ya lo usa otro producto",
+        })
+      },
+    })
+    const slug = screen.getByRole("textbox", { name: "Enlace" })
+    await u.type(slug, "a")
+    await store.flush()
+    await screen.findByText("Ese enlace ya lo usa otro producto")
+    await u.type(slug, "b")
+    await waitFor(() => expect(screen.queryByText("Ese enlace ya lo usa otro producto")).toBeNull())
+    await store.flush()
+    await screen.findByText("Ese enlace ya lo usa otro producto")
+  })
+
   it("el stock y la versión siguen siendo del almacén: el campo no guarda por su cuenta", async () => {
     const calls: string[] = []
     const store = show({
@@ -287,5 +306,19 @@ describe("setIn", () => {
     setIn(d, "status.days", 3)
     setIn(d, "tiers[4].n", 5)
     expect(d).toEqual({ web: { slug: "a" }, tiers: [{ n: 5 }], status: null })
+  })
+})
+
+describe("el aviso «No se guardó todo»", () => {
+  it("manda a los campos marcados si su texto ya sale bajo un campo", () => {
+    const errors = { minPriceCents: "El mínimo no puede ser mayor" }
+    expect(rejectedNote("El mínimo no puede ser mayor", errors, {})).toBe(
+      "Revisa los campos marcados.",
+    )
+  })
+  it("dice el mensaje si no es de ningún campo", () => {
+    const errors = { grid: "Algo de la cuadrícula" }
+    expect(rejectedNote("Algo de la cuadrícula", errors, errors)).toBe("Algo de la cuadrícula")
+    expect(rejectedNote("No se guardó", {}, {})).toBe("No se guardó")
   })
 })

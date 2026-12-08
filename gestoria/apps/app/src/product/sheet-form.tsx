@@ -91,6 +91,7 @@ export function useSheetForm(
   store: ProductSheetStore,
   draft: Draft,
   errors: Record<string, string>,
+  said: string[] = [],
 ) {
   const latest = useRef(store)
   latest.current = store
@@ -108,8 +109,8 @@ export function useSheetForm(
         const intent = intents.get(fieldApi.form.store)
         if (!intent?.send) return
         const name = fieldApi.name
-        const said = latestErrors.current[name]
-        if (said !== undefined) dismissed.current.set(name, said)
+        const text = latestErrors.current[name]
+        if (text !== undefined) dismissed.current.set(name, text)
         const value = copyData(fieldApi.state.value)
         latest.current.change(intent.label, (d) => setIn(d, name, value), { group: intent.group })
       },
@@ -135,11 +136,18 @@ export function useSheetForm(
   // Rechazos del servidor → su campo. Se vuelve a mirar cuando aparece un campo (una sección que
   // se abre): el error que llegó antes que su campo se dice en cuanto está en pantalla.
   const mounted = useStore(form.store, (state) => Object.keys(state.fieldMeta).length)
+  // Un rechazo nuevo vuelve a valer aunque diga lo mismo: el valor que se corrigió pudo volver a
+  // fallar. Lo que ya estaba corregido solo se calla mientras el servidor no vuelva a señalarlo.
+  const heard = useRef(said)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mounted` solo avisa que hay campos nuevos
   useEffect(() => {
+    if (heard.current !== said) {
+      heard.current = said
+      for (const name of said) dismissed.current.delete(name)
+    }
     // Lo corregido deja de contar cuando el servidor ya no lo dice o lo dice de otra forma.
-    for (const [name, said] of dismissed.current)
-      if (errors[name] !== said) dismissed.current.delete(name)
+    for (const [name, text] of dismissed.current)
+      if (errors[name] !== text) dismissed.current.delete(name)
     clearSubmitErrors(form, (name) => !(name in errors) || dismissed.current.has(name))
     const info = form.fieldInfo as Record<string, { instance: unknown } | undefined>
     const own = Object.fromEntries(
@@ -148,7 +156,7 @@ export function useSheetForm(
       ),
     )
     if (Object.keys(own).length > 0) addSubmitErrors(form, own)
-  }, [errors, form, mounted])
+  }, [errors, said, form, mounted])
 
   return form
 }
@@ -161,9 +169,32 @@ export type SheetForm = ReturnType<typeof useSheetForm>
  */
 export function useFieldlessErrors(): Record<string, string> {
   const { form, errors } = useProductSheetContext()
+  return useFieldless(form, errors)
+}
+
+/** Lo mismo para quien arma el contexto de la ficha y aún no lo puede leer. */
+export function useFieldless(
+  form: SheetForm,
+  errors: Record<string, string>,
+): Record<string, string> {
   useStore(form.store, (state) => Object.keys(state.fieldMeta).length)
   const info = form.fieldInfo as Record<string, { instance: unknown } | undefined>
   return Object.fromEntries(Object.entries(errors).filter(([name]) => !info[name]?.instance))
+}
+
+/**
+ * Lo que dice el aviso de arriba: el texto de un error con campo en pantalla sale solo bajo su
+ * campo; aquí, si el mensaje es ese, se manda a los campos marcados.
+ */
+export function rejectedNote(
+  message: string,
+  errors: Record<string, string>,
+  fieldless: Record<string, string>,
+): string {
+  const inFields = Object.entries(errors).some(
+    ([key, text]) => text === message && !(key in fieldless),
+  )
+  return inFields ? "Revisa los campos marcados." : message
 }
 
 /** Lo que recibe quien pinta el control: el valor nuevo, con su rótulo y su grupo de deshacer. */
