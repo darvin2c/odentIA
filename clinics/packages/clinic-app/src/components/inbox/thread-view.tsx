@@ -215,7 +215,13 @@ export function ThreadView({
           })
         }
         for (const file of files) {
-          const blob = await (await fetch(file.url)).blob()
+          // Si no se puede leer el archivo local, nada salió: no es un fallo de red del envío.
+          let blob: Blob
+          try {
+            blob = await (await fetch(file.url)).blob()
+          } catch {
+            throw new Error(`No pudimos leer el archivo ${file.filename ?? "adjunto"}. Vuelve a adjuntarlo.`)
+          }
           const upload = new FormData()
           upload.set("file", new File([blob], file.filename ?? "adjunto", { type: file.mediaType }))
           await apiUpload(`/api/conversations/${id}/messages/media`, upload)

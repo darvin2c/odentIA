@@ -8,10 +8,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ApiError } from "../../lib/api"
 import { MessagePermissionsSection } from "./message-permissions-section"
 
 const apiFetch = vi.fn()
-vi.mock("../../lib/api", () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }))
+vi.mock("../../lib/api", async (original) => ({
+  ...(await original<typeof import("../../lib/api")>()),
+  apiFetch: (...args: unknown[]) => apiFetch(...args),
+}))
 vi.mock("../../lib/crm", () => ({ useCan: () => () => true }))
 
 const rows = [
@@ -74,5 +78,19 @@ describe("permisos de mensajes de una persona", () => {
     expect(posts()).toEqual([])
     fireEvent.click(screen.getByRole("button", { name: "Sí, no enviarle nada" }))
     await waitFor(() => expect(posts()).toEqual([{ tipo: "ninguno", recibir: false, source: "telefono" }]))
+  })
+
+  it("si el servidor rechaza «cómo lo pidió» con el diálogo abierto, el diálogo lo dice", async () => {
+    mount()
+    fireEvent.click(await screen.findByRole("button", { name: "No quiere ningún mensaje de la clínica" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Guardar" }))
+    await screen.findByText(/no quiere ningún mensaje de la clínica\?/)
+    apiFetch.mockImplementation(async (_path: string, init?: { method?: string }) => {
+      if (init?.method !== "POST") return { data: rows }
+      throw new ApiError(400, { code: "VALIDATION", message: "Revisa los datos.", fields: { source: "Elige cómo lo pidió." } })
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Sí, no enviarle nada" }))
+    const dialog = await screen.findByRole("alertdialog")
+    await waitFor(() => expect(dialog.textContent).toContain("Elige cómo lo pidió."))
   })
 })

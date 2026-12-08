@@ -320,8 +320,9 @@ export function MessagePermissionsSection({
         error={confirmNothing ? error : null}
         pending={save.isPending}
         onConfirm={() => {
-          // El «Sí» del diálogo envía el mismo formulario; si el servidor lo rechaza, el diálogo lo dice.
-          void submitForm(form, { fieldMap: { source: "how" } })
+          // El «Sí» del diálogo envía el mismo formulario. Sin `fieldMap`: lo que el servidor señale de «cómo lo pidió»
+          // se dice en el diálogo, que es lo que se ve, y no en el campo que queda detrás.
+          void submitForm(form)
         }}
       />
     </div>
