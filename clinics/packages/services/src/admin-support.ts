@@ -19,7 +19,7 @@ import { helpAsk } from "@clinics/db/schema/workspace"
 import { agentConfig, channelConnection } from "@clinics/db/schema/crm"
 import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { saasActionReview } from "@clinics/db/schema/saas-billing"
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { AdminActor } from "./admin-core.js"
 import { writeAdminAudit } from "./admin-core.js"
@@ -1401,7 +1401,15 @@ export async function getSupportCaseForStaff(
   const messages = await db
     .select()
     .from(supportMessage)
-    .where(eq(supportMessage.caseId, row.kase.id))
+    .where(
+      and(
+        eq(supportMessage.caseId, row.kase.id),
+        // El partner ve la conversación y sus propias notas; las notas internas del equipo, no.
+        actor.role === "partner"
+          ? or(eq(supportMessage.isInternal, false), eq(supportMessage.authorUserId, actor.userId))
+          : undefined,
+      ),
+    )
     .orderBy(asc(supportMessage.createdAt))
   const attachments = await db
     .select()
@@ -1452,6 +1460,16 @@ export async function getSupportCaseForStaff(
 /* ---------- «Pedir acceso de diagnóstico…» (ADR 0181) ---------- */
 
 /** El mensaje fijo del pedido: qué se pide mirar y quién lo autoriza. */
+/**
+ * Quien da el acceso sabe a quién se lo da: si lo pide un partner (quien le vendió el sistema),
+ * el pedido lo nombra; no es el equipo de Soporte.
+ */
+async function partnerAskPrefix(db: Db, actor: AdminActor): Promise<string> {
+  if (actor.role !== "partner") return ""
+  const [person] = await db.select({ name: user.name }).from(user).where(eq(user.id, actor.userId)).limit(1)
+  return `Lo pide ${person?.name ?? "tu partner"}, quien te vendió el sistema (no es del equipo de Soporte). `
+}
+
 function accessRequestText(openerCanGrant: boolean, what: string, minutes: number): string {
   const ask = `Para revisarlo necesitamos mirar ${what}, ${minutes} minutos, sin cambiar nada.`
   return openerCanGrant
@@ -1575,7 +1593,7 @@ export async function requestSupportAccess(
     organizationId: kase.organizationId,
     authorKind: "staff",
     authorUserId: actor.userId,
-    body: accessRequestText(openerCanGrant, accessWhatText(viewRole, product), minutes),
+    body: `${await partnerAskPrefix(db, actor)}${accessRequestText(openerCanGrant, accessWhatText(viewRole, product), minutes)}`,
     createdAt: now,
   })
   await staffWrite(

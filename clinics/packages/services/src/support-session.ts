@@ -95,6 +95,15 @@ export async function claimSupportGrant(
   const grant = await validSupportGrant(db, open.id, now)
   if (!grant) return null
   if (grant.staffUserId === null) {
+    // Un partner usa solo el acceso que pidió él; el que la clínica dio sin pedido es de Soporte.
+    if (actor.role === "partner") {
+      const [kase] = await db
+        .select({ by: supportCase.accessRequestedBy })
+        .from(supportCase)
+        .where(eq(supportCase.id, caseId))
+        .limit(1)
+      if (kase?.by !== actor.userId) return null
+    }
     const [claimed] = await db
       .update(supportAccessGrant)
       .set({ staffUserId: actor.userId })

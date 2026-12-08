@@ -18,7 +18,13 @@ export const Route = createFileRoute("/partner/$code")({
   component: PartnerInvitePage,
 })
 
-const inviteSchema = z.object({ inviter: z.string().nullable() })
+const inviteSchema = z.object({
+  inviter: z.string().nullable(),
+  firstPaymentBps: z.number(),
+  monthlyBps: z.number(),
+})
+
+const pct = (bps: number) => `${(bps / 100).toLocaleString("es-PE", { maximumFractionDigits: 2 })} %`
 const joinSchema = z.object({ status: z.enum(["pendiente", "ya_partner"]) })
 
 function PartnerInvitePage() {
@@ -77,7 +83,13 @@ function PartnerInvitePage() {
           <>
             <h1 className="text-lg font-semibold">{invite.data.inviter} te invita a ser partner</h1>
             <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
-              <li>Vendes nuestro software y ganas el primer mes completo y 20 % cada mes.</li>
+              <li>
+                Vendes nuestro software y ganas{" "}
+                {invite.data.firstPaymentBps >= 10000
+                  ? "el primer mes completo"
+                  : `el ${pct(invite.data.firstPaymentBps)} del primer mes`}{" "}
+                y {pct(invite.data.monthlyBps)} cada mes.
+              </li>
               <li>Ganas también con lo que venda la gente que traigas.</li>
               <li>Hay premios por niveles a medida que creces.</li>
             </ul>

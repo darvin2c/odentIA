@@ -11,6 +11,7 @@ import { asc, eq, sql } from "drizzle-orm"
 import { beforeEach, expect, it } from "vitest"
 import { getSupportCaseForStaff, listSupportCasesForStaff } from "./admin-support.js"
 import {
+  assignSaasSeller,
   createSaasCharge,
   createSaasPlan,
   registerManualSaasPayment,
@@ -226,7 +227,29 @@ it("en soporte el partner ve solo los casos de sus clientes, nunca los de cobro"
   expect(list.items.map((item) => item.id)).toEqual([myCase])
   await expect(getSupportCaseForStaff(ownerDb, actor, otherCase)).rejects.toMatchObject({ status: 404 })
   await expect(getSupportCaseForStaff(ownerDb, actor, myBilling)).rejects.toMatchObject({ status: 404 })
+  // Las notas internas del equipo no son para el partner; las suyas sí.
+  const teammate = randomUUID()
+  await ownerDb.insert(user).values({ id: teammate, name: "Soporte", email: `${teammate}@example.test` })
+  await ownerDb.execute(sql`
+    insert into support_message (case_id, organization_id, author_kind, author_user_id, body, is_internal)
+    values (${myCase}, ${mine}, 'staff', ${teammate}, 'Nota del equipo', true),
+           (${myCase}, ${mine}, 'staff', ${admin}, 'Nota del partner', true)`)
+  const detail = await getSupportCaseForStaff(ownerDb, actor, myCase)
+  expect(detail.messages.map((message) => message.body)).toContain("Nota del partner")
+  expect(detail.messages.map((message) => message.body)).not.toContain("Nota del equipo")
   // Sin clientes no ve nada.
   const none = await listSupportCasesForStaff(ownerDb, { ...actor, partner: { sellerId: actor.partner.sellerId, organizationIds: [] } })
   expect(none.items).toEqual([])
+})
+
+it("un cliente que ya pagaba sin vendedor no estrena «primer pago» al recibir uno", async () => {
+  const { ana, luis } = await chain("p9")
+  const orgId = await clientOf("partner-09", ana.id)
+  await assignSaasSeller(ownerDb, orgId, admin, null)
+  await pay(orgId, 0)
+  await assignSaasSeller(ownerDb, orgId, admin, ana.id)
+  const later = await pay(orgId, 1)
+  const [own, up] = await commissionsOf(later.id)
+  expect([own?.sellerId, own?.commissionCents, own?.firstPayment]).toEqual([ana.id, 2000, false])
+  expect([up?.sellerId, up?.commissionCents]).toEqual([luis.id, 1000])
 })

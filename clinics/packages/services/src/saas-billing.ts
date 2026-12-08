@@ -2582,7 +2582,8 @@ export async function upsertSaasSeller(
       if (input.parentSellerId && (await wouldLoop(tx, existing.id, input.parentSellerId))) {
         throw invalidField("parentSellerId", "Así quedaría debajo de su propia gente: elige otro")
       }
-      const active = input.isActive ?? true
+      // Sin el campo, el estado no cambia: editar el nombre no activa a uno inactivo o por activar.
+      const active = input.isActive ?? existing.isActive
       const [row] = await tx
         .update(saasSeller)
         .set({
@@ -2592,8 +2593,8 @@ export async function upsertSaasSeller(
           isActive: active,
           ...(input.userId ? { userId: input.userId } : {}),
           ...(input.parentSellerId !== undefined ? { parentSellerId: input.parentSellerId } : {}),
-          // Activarlo también lo saca de «por activar».
-          ...(active ? { pendingSince: null } : {}),
+          // Activarlo a propósito también lo saca de «por activar».
+          ...(input.isActive === true ? { pendingSince: null } : {}),
           updatedAt: new Date(),
         })
         .where(eq(saasSeller.id, existing.id))

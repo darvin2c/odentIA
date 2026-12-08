@@ -11,7 +11,7 @@ import {
   saasSellerCommission,
   saasSubscription,
 } from "@clinics/db/schema/saas-billing"
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"
 
 const conflict = (code: string, message: string) => new ServiceError(code, 409, message)
@@ -118,18 +118,27 @@ export async function uplineOf(tx: Db, sellerId: string, levels: number): Promis
 }
 
 /**
- * ¿Es el primer pago del cliente? Lo es si no hubo comisión de quien vendió
- * antes, o si las que hubo son del primer pago del mismo cargo (el primer mes
- * pagado en partes).
+ * ¿Es el primer pago del cliente? Lo es si el cliente no tiene otro pago confirmado de otro
+ * cargo: el primer mes pagado en partes sigue siendo el primero. Se mira el pago, no las
+ * comisiones: un cliente que pagó meses sin vendedor y después recibe uno no estrena «primer
+ * pago», y uno reversado o devuelto no cuenta.
  */
-async function isFirstPayment(tx: Db, orgId: string, chargeId: string | null): Promise<boolean> {
-  const prior = await tx
-    .select({ first: saasSellerCommission.firstPayment, chargeId: saasPayment.chargeId })
-    .from(saasSellerCommission)
-    .innerJoin(saasPayment, eq(saasPayment.id, saasSellerCommission.paymentId))
-    .where(and(eq(saasSellerCommission.organizationId, orgId), eq(saasSellerCommission.tier, 0)))
-  if (prior.length === 0) return true
-  return chargeId !== null && prior.every((row) => row.first && row.chargeId === chargeId)
+async function isFirstPayment(tx: Db, orgId: string, paymentId: string, chargeId: string | null): Promise<boolean> {
+  const [other] = await tx
+    .select({ id: saasPayment.id })
+    .from(saasPayment)
+    .where(
+      and(
+        eq(saasPayment.organizationId, orgId),
+        eq(saasPayment.status, "confirmado"),
+        ne(saasPayment.id, paymentId),
+        chargeId === null
+          ? undefined
+          : or(isNull(saasPayment.chargeId), ne(saasPayment.chargeId, chargeId)),
+      ),
+    )
+    .limit(1)
+  return !other
 }
 
 export interface PartnerCommissionInput {
@@ -149,7 +158,7 @@ export interface PartnerCommissionInput {
  */
 export async function createPartnerCommissions(tx: Db, input: PartnerCommissionInput): Promise<string | null> {
   const plan = await getPartnerPlan(tx)
-  const first = await isFirstPayment(tx, input.orgId, input.chargeId)
+  const first = await isFirstPayment(tx, input.orgId, input.paymentId, input.chargeId)
   const rows: { sellerId: string; tier: number; rateBps: number }[] = []
   if (first) {
     rows.push({ sellerId: input.sellerId, tier: 0, rateBps: plan.firstPaymentBps })
@@ -515,7 +524,14 @@ export async function partnerOrganizationIds(tx: Db, sellerId: string): Promise<
   const rows = await tx
     .select({ id: saasSubscription.organizationId })
     .from(saasSubscription)
-    .where(and(eq(saasSubscription.sellerId, sellerId), isNull(saasSubscription.sellerEndedAt)))
+    .where(
+      and(
+        eq(saasSubscription.sellerId, sellerId),
+        isNull(saasSubscription.sellerEndedAt),
+        // Un cliente que se fue ya no es suyo para soporte.
+        inArray(saasSubscription.status, ["prueba", "activa", "gracia", "restringida", "pausada"]),
+      ),
+    )
   return rows.map((row) => row.id)
 }
 

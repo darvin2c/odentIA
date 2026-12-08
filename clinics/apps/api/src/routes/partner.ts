@@ -1,6 +1,6 @@
 import type { Auth } from "@clinics/auth"
 import type { Db } from "@clinics/db"
-import { inviterOfCode, joinPartnerNetwork, partnerSummary, ServiceError } from "@clinics/services"
+import { getPartnerPlan, inviterOfCode, joinPartnerNetwork, partnerSummary, ServiceError } from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { adminContextOf } from "../lib/admin-context.js"
@@ -37,10 +37,22 @@ export function createPartnerJoinRoute(deps: { auth: Auth; ownerDb: Db }) {
   app.get("/invite/:code", async (c) => {
     const session = await deps.auth.api.getSession({ headers: c.req.raw.headers })
     if (!session) return c.json(errorBody(c, "UNAUTHORIZED", "Sesión requerida"), 401)
+    if (!session.user.emailVerified) return c.json(errorBody(c, "EMAIL_UNVERIFIED", "Verifica tu correo primero"), 403)
     const code = codeParam.safeParse(c.req.param("code"))
     if (!code.success) return c.json({ data: { inviter: null } }, 200)
     const inviter = await inviterOfCode(deps.ownerDb, code.data)
-    return c.json({ data: { inviter: inviter ? inviter.name : null } }, 200)
+    // Lo que gana, del plan vigente: la invitación no promete un número fijo.
+    const plan = await getPartnerPlan(deps.ownerDb)
+    return c.json(
+      {
+        data: {
+          inviter: inviter ? inviter.name : null,
+          firstPaymentBps: plan.firstPaymentBps,
+          monthlyBps: plan.monthlyBps,
+        },
+      },
+      200,
+    )
   })
   app.post("/join", async (c) => {
     const session = await deps.auth.api.getSession({ headers: c.req.raw.headers })

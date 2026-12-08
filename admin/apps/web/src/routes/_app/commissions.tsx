@@ -429,7 +429,7 @@ function CommissionsPage() {
                   <Button size="sm" variant="outline" onClick={() => setSellerDrawer({ seller })}>
                     Editar
                   </Button>
-                  {seller.pending ? (
+                  {seller.pending || !seller.isActive ? (
                     <Button
                       size="sm"
                       disabled={activate.isPending}
@@ -437,7 +437,8 @@ function CommissionsPage() {
                     >
                       Activar
                     </Button>
-                  ) : (
+                  ) : null}
+                  {seller.pending ? null : (
                     <Button size="sm" onClick={() => setSettleDrawer({ seller })}>
                       Liquidar
                     </Button>
