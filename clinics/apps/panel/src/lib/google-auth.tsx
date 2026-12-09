@@ -1,5 +1,6 @@
 import { Button, toast } from "@shared/ui"
 import { authClient } from "./auth-client"
+import { googleReturn } from "./google-return"
 
 /** "G" oficial de Google: los colores son parte del asset de marca, no tokens del theme. */
 function GoogleMark() {
@@ -27,7 +28,8 @@ function GoogleMark() {
 
 /**
  * Acceso OAuth con Google. Redirige al proveedor; Better Auth devuelve a
- * `callbackURL` ya autenticado. Si no hay `GOOGLE_CLIENT_ID/SECRET` en la API,
+ * `callbackURL` ya autenticado, o a «Entrar» con el motivo si no terminó, siempre en
+ * esta pantalla y no en la API (`googleReturn`). Si no hay `GOOGLE_CLIENT_ID/SECRET` en la API,
  * la petición falla y se muestra el toast en vez de romper la pantalla.
  */
 export function GoogleAuthButton({ label, callbackURL }: { label: string; callbackURL: string }) {
@@ -38,7 +40,10 @@ export function GoogleAuthButton({ label, callbackURL }: { label: string; callba
       className="w-full"
       onClick={async () => {
         try {
-          const { error } = await authClient.signIn.social({ provider: "google", callbackURL })
+          const { error } = await authClient.signIn.social({
+            provider: "google",
+            ...googleReturn(window.location.origin, callbackURL),
+          })
           if (error) throw error
         } catch {
           toast.error("No pudimos conectar con Google. Inténtalo de nuevo.")
