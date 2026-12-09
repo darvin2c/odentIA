@@ -114,6 +114,11 @@ export function clientIpAddress(header: string | undefined): { ipAddressHeaders:
   return { ipAddressHeaders: header ? [header.toLowerCase()] : [] }
 }
 
+/** «Entrar» de la app de esta entrada: ahí vuelven los errores del acceso con Google. */
+export function authErrorURL(webURL: string): string {
+  return `${webURL.replace(/\/$/, "")}/login`
+}
+
 function isChangeEmailToken(token: string): boolean {
   try {
     const payload = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString()) as {
@@ -217,6 +222,11 @@ export function createAuth({
       ipAddress: clientIpAddress(clientIpHeader),
     },
     trustedOrigins,
+    // Un acceso con Google que falla antes de saber a dónde volver (la petición venció o se
+    // perdió) iría a la página de error de Better Auth, que en producción manda a la raíz de la
+    // API: la persona veía el JSON de «Recurso no encontrado». Vuelve a «Entrar» de su app,
+    // que dice el motivo con `?error=<código>`.
+    onAPIError: { errorURL: authErrorURL(webURL) },
     // Denial de sesiones para cuentas con bloqueo global (tabla user_global_block).
     // Sin fallback fail-open: la frontera siempre rechaza closed/blocked.
     databaseHooks: {

@@ -18,6 +18,7 @@ import { AUTH_NETWORK, authError, authErrorMessage, authFailureOf, authFormMessa
 import { AuthAlert, AuthLegal, WelcomeAside } from "../lib/auth-screens"
 import { countdown } from "../lib/countdown"
 import { GoogleAuthButton } from "../lib/google-auth"
+import { googleErrorMessage } from "../lib/google-return"
 import { crossDomainHref } from "../lib/host"
 import { safeNext } from "../lib/safe-next"
 import {
@@ -39,6 +40,8 @@ export const Route = createFileRoute("/login")({
     ...(String(search.bloqueada) === "1" ? { bloqueada: 1 as const } : {}),
     // Llega de «Entrar con otra cuenta» de otra app (la administración): sin la persona recordada.
     ...(String(search.switch) === "1" ? { switch: 1 as const } : {}),
+    // Vuelve de Google sin terminar: Better Auth dice el motivo (`googleReturn`).
+    ...(typeof search.error === "string" && search.error ? { error: search.error } : {}),
   }),
   component: LoginPage,
 })
@@ -67,7 +70,7 @@ const PROBLEM_ID = "login-problem"
  */
 function LoginPage() {
   const navigate = useNavigate()
-  const { next, oauth2fa, bloqueada, switch: switchAccount } = useSearch({ from: "/login" })
+  const { next, oauth2fa, bloqueada, switch: switchAccount, error: googleError } = useSearch({ from: "/login" })
   const [known, setKnown] = useState<RememberedUser | null>(() => {
     if (!switchAccount) return readRememberedUser()
     forgetUser()
@@ -203,6 +206,7 @@ function LoginPage() {
       }
     >
       {bloqueada === 1 && problem !== "blocked" ? <AuthAlert>{BLOCKED_TEXT}</AuthAlert> : null}
+      {googleError && !problem ? <AuthAlert>{googleErrorMessage(googleError)}</AuthAlert> : null}
       {oauth2fa === 1 ? (
         <p
           role="alert"
