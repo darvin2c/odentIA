@@ -301,11 +301,11 @@ function Inbox() {
         >
           <div className="flex flex-col gap-2 border-b p-2">
             <Tabs value={group} onValueChange={(next) => setGroup(next as Group)}>
-              <ScrollingTabsList aria-label="Chats">
+              <ScrollingTabsList aria-label="Chats" className="w-full">
                 {groups.map((g) => {
                   const count = list.data ? rowsOf(g).length : null
                   return (
-                    <TabsTrigger key={g} value={g} className="min-h-11 shrink-0 px-3 sm:min-h-9">
+                    <TabsTrigger key={g} value={g} className="min-h-11 flex-1 px-2 sm:min-h-9">
                       {g}
                       {count ? <span className="tabular-nums opacity-80"> {count}</span> : null}
                     </TabsTrigger>

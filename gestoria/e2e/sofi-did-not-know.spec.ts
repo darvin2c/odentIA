@@ -94,18 +94,21 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
     // La Bandeja: marcado en el chat de Carla, que sigue con Sofi, con quién más lo preguntó.
     await page.setViewportSize(DESKTOP)
     await page.goto(`${BASE}/inbox`)
-    await page.getByRole("button", { name: "Sofi atiende", exact: true }).click()
+    await page.getByRole("tab", { name: /^Sofi atiende/ }).click()
     await page.getByRole("button", { name: /Carla.*1 pregunta para ti/ }).click()
-    await expect(page.getByRole("region", { name: "Mensajes" })).toContainText(
-      "«¿Destiñe al lavarla?»: Sofi no tiene este dato en la ficha de Sandalia de tiras",
+    // La pregunta va en su mensaje, con «Responder» ahí mismo.
+    const thread = page.getByRole("region", { name: "Mensajes" })
+    await expect(thread).toContainText(
+      "Sofi no tiene en la ficha de Sandalia de tiras «¿Destiñe al lavarla?» y lo dejó para ti.",
     )
     const asked = page.getByRole("region", { name: "Preguntas para ti" })
     await expect(asked).toContainText("también Valeria")
-    await asked.getByRole("button", { name: /¿Destiñe al lavarla\?/ }).click()
+    await thread.getByRole("button", { name: "Responder", exact: true }).click()
     const answer = page.getByRole("region", {
       name: "Respuesta para la ficha de Sandalia de tiras",
     })
     await expect(answer).toContainText("Sofi se la envía a Carla y Valeria, en su chat.")
+    await expect(answer).toContainText("preguntó a las")
     await noSideScroll(page)
     await shot(page, "sofi-no-supo-bandeja-1440")
     await answer.getByRole("button", { name: "Cancelar" }).click()

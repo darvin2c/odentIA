@@ -228,7 +228,7 @@ function QuestionMark({ mark }: { mark: ThreadMark }) {
   return (
     <div
       className={cn(
-        "flex max-w-[min(85%,36rem)] flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground",
+        "flex w-full max-w-[min(100%,40rem)] items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] text-foreground",
         mark.active && "border-warning ring-2 ring-warning/30",
       )}
     >
@@ -238,7 +238,7 @@ function QuestionMark({ mark }: { mark: ThreadMark }) {
         <Button
           size="sm"
           variant={mark.active ? "secondary" : "default"}
-          className="min-h-11 sm:min-h-8"
+          className="min-h-11 shrink-0 sm:min-h-8"
           aria-pressed={mark.active}
           onClick={mark.onAnswer}
         >

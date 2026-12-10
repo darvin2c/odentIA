@@ -68,13 +68,13 @@ export function CustomerContext({ customerId, ids }: { customerId: string; ids: 
             {segment.label}
           </Badge>
         ) : null}
-        {c.whoLine ? <p className="text-pretty">{c.whoLine}</p> : null}
+        {c.whoLine && c.purchases ? <p className="text-pretty">{c.whoLine}</p> : null}
         <p className="text-xs text-muted-foreground">{contact}</p>
       </div>
 
       <dl className="grid grid-cols-2 gap-2">
         <Figure label="Compras">
-          {c.purchases ? plural(c.purchases, "compra", "compras") : "Todavía no compra"}
+          {c.purchases ? plural(c.purchases, "compra", "compras") : "Ninguna"}
         </Figure>
         <Figure label="Debe" tone={c.dueCents > 0 ? "warning" : undefined}>
           {c.dueCents > 0
@@ -134,12 +134,12 @@ export function CustomerContext({ customerId, ids }: { customerId: string; ids: 
       ) : null}
 
       {c.similar.length ? (
-        <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-          Puede ser la misma clienta que{" "}
+        <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+          Hay otra ficha que puede ser ella:{" "}
           <span className="font-medium text-foreground">
-            {c.similar.map((s) => s.name).join(", ")}
+            {c.similar.map((s) => [s.name, s.phone].filter(Boolean).join(" · ")).join(", ")}
           </span>
-          . Míralo en su ficha y decide si las unes.
+          . En su ficha completa decides si las unes: así sus chats y compras quedan juntos.
         </p>
       ) : null}
 

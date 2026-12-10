@@ -46,7 +46,7 @@ test("Ventas abre el chat, revisa el pedido en el celular y devuelve la atenció
   await expect(page.getByRole("button", { name: "Devolver a Sofi" })).toBeEnabled()
   await page.screenshot({ path: resolve(shots, "mobile-chat.png") })
   await page.getByRole("button", { name: "Volver a la lista" }).click()
-  await expect(page.getByRole("button", { name: "Te esperan", exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: /^Te esperan/ })).toBeVisible()
   await page.screenshot({ path: resolve(shots, "mobile-list.png") })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

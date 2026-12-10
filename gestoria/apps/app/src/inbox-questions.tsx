@@ -44,15 +44,6 @@ const CHANNELS: Record<string, string> = {
   web: "Tienda en línea",
 }
 
-/** «hace 1 min», «hace 3 h», «ayer». */
-function since(iso: string): string {
-  const minutes = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60_000))
-  if (minutes < 60) return `hace ${minutes} min`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `hace ${hours} h`
-  return hours < 48 ? "ayer" : `hace ${Math.round(hours / 24)} días`
-}
-
 /** Siempre se nombra a quien preguntó; sin nombre, se dice por dónde escribió. */
 export function askerName(asker: Pick<QuestionAsker, "customer" | "channel">): string {
   return (
@@ -93,43 +84,29 @@ export function ChatQuestions({
   lines: WaitingLine[]
   onPick: (line: WaitingLine) => void
 }) {
+  // Un atajo corto: lo que explica la pregunta está en su mensaje, en el chat.
   return (
-    <section
-      aria-label="Preguntas para ti"
-      className="flex flex-col gap-1 rounded-2xl bg-muted/70 p-2"
-    >
-      <p className="flex flex-wrap items-center gap-x-2 px-1.5 text-[13px]">
-        <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
-        <span className="font-semibold text-warning">
-          {lines.length === 1 ? "1 pregunta para ti" : `${lines.length} preguntas para ti`}
-        </span>
-        <span className="text-muted-foreground">
-          Sofi no la tiene en la ficha y sigue atendiendo. Tócala para responderla.
-        </span>
-      </p>
-      <ul className="flex max-h-36 flex-col gap-1 overflow-y-auto">
-        {lines.map((line) => {
-          const mine = line.askers.find((asker) => asker.conversationId === chatId)
-          const others = line.askers.filter((asker) => asker.conversationId !== chatId)
-          return (
-            <li key={line.ids.join()}>
-              <button
-                type="button"
-                onClick={() => onPick(line)}
-                className="flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-xl bg-background px-3 py-1.5 text-left text-[13px] outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
-              >
-                <span className="min-w-[10rem] flex-1 basis-40">
-                  «{line.question}» <span className="text-muted-foreground">· {line.product}</span>
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {mine ? since(mine.askedAt) : null}
-                  {others.length ? ` · también ${namesOf(others)}` : null}
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+    <section aria-label="Preguntas para ti" className="flex flex-col gap-1">
+      {lines.map((line) => {
+        const others = line.askers.filter((asker) => asker.conversationId !== chatId)
+        return (
+          <button
+            key={line.ids.join()}
+            type="button"
+            onClick={() => onPick(line)}
+            className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-1.5 text-left text-[13px] outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+          >
+            <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
+            <span className="min-w-0 flex-1 truncate">
+              <b className="font-semibold">Pregunta para ti:</b> «{line.question}» · {line.product}
+              {others.length ? (
+                <span className="text-muted-foreground"> · también {namesOf(others)}</span>
+              ) : null}
+            </span>
+            <span className="shrink-0 font-medium text-primary">Responder</span>
+          </button>
+        )
+      })}
     </section>
   )
 }

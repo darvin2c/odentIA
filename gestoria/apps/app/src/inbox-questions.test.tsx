@@ -54,7 +54,6 @@ describe("lo que Sofi no supo, en el chat", () => {
     const onPick = vi.fn()
     render(<ChatQuestions chatId="c1" lines={[line]} onPick={onPick} />)
     expect(screen.getByRole("region", { name: "Preguntas para ti" })).toBeTruthy()
-    expect(screen.getByText("1 pregunta para ti")).toBeTruthy()
     const question = screen.getByRole("button", { name: /¿Destiñe al lavarla\?/ })
     expect(question.textContent).toContain("Zapatilla urbana")
     expect(question.textContent).toContain("también Luis Paredes y Cliente sin nombre de Messenger")
