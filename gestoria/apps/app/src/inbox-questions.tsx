@@ -3,10 +3,12 @@ import { Button, toast } from "@shared/ui"
 import { useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
 import { z } from "zod"
 import { api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
 import { ImproveButton, ImproveResult, useImprove } from "./product/text"
+import { SofiOrb } from "./storefront/sofi-orb"
 import { useStoreContext } from "./stores"
 
 /*
@@ -56,23 +58,51 @@ export function SofiWaits() {
   })
   const lines = waiting.data?.lines ?? []
   const [first] = lines
+  // Una línea a la vista; la respuesta se abre ahí mismo, sin empujar la Bandeja hacia abajo.
+  const [open, setOpen] = useState(false)
   if (!first) return null
   return (
     <section
       aria-labelledby="sofi-espera"
-      className="mb-3 flex flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4"
+      className="mb-3 overflow-hidden rounded-2xl border border-agent-border bg-agent-soft"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="sofi-espera" className="font-semibold">
-          Sofi espera tu respuesta
-        </h2>
-        {lines.length > 1 ? (
-          <span className="text-sm text-muted-foreground">
-            1 de {lines.length}: responde una y sale la siguiente
-          </span>
-        ) : null}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+        <SofiOrb size={28} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 id="sofi-espera" className="text-sm font-semibold">
+            Sofi espera tu respuesta
+            {lines.length > 1 ? (
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                · 1 de {lines.length}: responde una y sale la siguiente
+              </span>
+            ) : null}
+          </h2>
+          <p className="truncate text-sm">
+            «{first.question}»{" "}
+            <span className="text-muted-foreground">
+              · {first.customer?.trim() || "Una clienta"}
+              {first.people > 1 ? ` y ${first.people - 1} más` : ""} ·{" "}
+              {CHANNELS[first.channel] ?? "Chat"} · {first.product} · {since(first.askedAt)}
+            </span>
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant={open ? "ghost" : "default"}
+          className="min-h-11 sm:min-h-8"
+          aria-expanded={open}
+          aria-controls="sofi-espera-respuesta"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Ocultar" : "Responder"}
+        </Button>
       </div>
-      <AnswerLine key={first.ids.join()} line={first} />
+      {open ? (
+        <div id="sofi-espera-respuesta" className="border-t border-agent-border bg-card p-3">
+          <AnswerLine key={first.ids.join()} line={first} />
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -123,14 +153,6 @@ function AnswerLine({ line }: { line: WaitingLine }) {
   const editorId = `respuesta-${line.ids[0]}`
   return (
     <form noValidate className="flex flex-col gap-3" onSubmit={submit}>
-      <div className="flex flex-col gap-1">
-        <p className="text-sm text-muted-foreground">
-          {line.customer?.trim() || "Una clienta"}
-          {line.people > 1 ? ` y ${line.people - 1} más` : ""} · {CHANNELS[line.channel] ?? "Chat"}{" "}
-          · {line.product} · {since(line.askedAt)}
-        </p>
-        <blockquote className="text-base">«{line.question}»</blockquote>
-      </div>
       <div className="flex flex-col gap-2">
         <form.AppField name="text">
           {(field) => (

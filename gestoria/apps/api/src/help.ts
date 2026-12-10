@@ -776,7 +776,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Cada cosa se ve como lo que es: el carrusel que mandó Sofi con sus productos y precios, la lista para elegir talla o zona, el botón «Ver mi pedido», «Tocó» con lo que la clienta tocó, su ubicación con «Abrir en el mapa» y el carrito de WhatsApp con sus productos y lo que se agotó. La ubicación queda en su pedido con reparto que todavía no sale.",
           "Abajo tienes dos atajos: «Enviar el pedido» manda el botón «Ver mi pedido» del último pedido del chat, y «Pedir ubicación» manda el botón para que la clienta la envíe con un toque. Al usarlos, el chat queda a tu cargo. Ahí mismo dice hasta cuándo puedes escribirle sin un mensaje aprobado.",
-          "Pasadas 24 horas desde su último mensaje, WhatsApp solo deja escribirle con un mensaje aprobado: abre «Mensajes aprobados de WhatsApp» y elige uno; si lleva el botón del pedido, abre la página del último pedido del chat. Si WhatsApp está desconectado, arriba de la Bandeja lo dice: quien conectó el número lo vuelve a conectar.",
+          "Pasadas 24 horas desde su último mensaje, WhatsApp solo deja escribirle con un mensaje aprobado: toca «Elegir mensaje aprobado», elige uno y llena sus datos viendo «Así le llega»; pasa a la caja para que lo revises y lo envíes. Si lleva el botón del pedido, abre la página del último pedido del chat. Si WhatsApp está desconectado, arriba de la Bandeja lo dice: quien conectó el número lo vuelve a conectar.",
         ],
         needs: "sales.handle",
         screen: "inbox",
@@ -786,6 +786,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo atiendo un chat sin que Sofi responda a la vez?",
         a: [
           "En Bandeja, abre el chat y elige «Atender yo». Si escribes una respuesta, el chat también queda a tu cargo. «Devolver a Sofi» le deja atender los siguientes mensajes. Al cambiar de chat, el texto que estabas escribiendo queda como borrador.",
+          "En la caja, Enter envía y Mayús+Enter baja de línea. Con el clip adjuntas una foto, un audio o un documento: al responder sale primero el archivo y después el texto. Con el micrófono dictas la respuesta en Chrome. Las fotos y los audios de la clienta se ven y se escuchan en el chat sin abrirlos aparte.",
           "En el celular, abre «Clienta y pedido» para revisar la captura y confirmar el pago o marcar «No coincide». Si un envío figura en duda, revisa el chat en el canal antes de escribir de nuevo.",
         ],
         needs: "sales.handle",
