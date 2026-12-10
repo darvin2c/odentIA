@@ -31,6 +31,7 @@ import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { type FileAdapter, queueOrderNotices, reviewInterruptedIntake } from "./channel-outbox.js"
+import { customerForOrderIn } from "./customers.js"
 import { memoryBuckets } from "./files.js"
 import type { ChatModel } from "./sofi/model.js"
 import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
@@ -363,6 +364,51 @@ describe("lo que llega por WhatsApp", () => {
     expect(sent).toMatchObject({ state: "sent", externalId: "wamid.salio1" })
     // Lo que se guardó es lo que vio la persona: dos mensajes, una sola respuesta.
     expect(replies).toHaveLength(0)
+  })
+
+  it("la ficha que nació con el chat toma el nombre del primer pedido, y vincularla la une", async () => {
+    const conv = await theConversation()
+    const [link] = await db.ownerDb
+      .select({ customerId: conversationCustomerLink.customerId })
+      .from(conversationCustomerLink)
+      .where(eq(conversationCustomerLink.conversationId, conv.id))
+    // El primer pedido dice quién es: la misma ficha, con el nombre del pedido.
+    const first = await customerForOrderIn(
+      db.ownerDb,
+      storeId,
+      people.lucia.id,
+      { customerId: null, customerName: "Valeria Núñez Soto", customerPhone: null },
+      { conversationId: conv.id },
+    )
+    expect(first?.id).toBe(link!.customerId)
+    expect(first?.name).toBe("Valeria Núñez Soto")
+    // Decir que el chat es de otra ficha que ya existía une las dos (se puede separar).
+    const [known] = await db.ownerDb
+      .insert(customer)
+      .values({ storeId, name: "Valeria de la tienda", createdBy: people.rosa.id })
+      .returning()
+    await db.ownerDb
+      .update(customer)
+      .set({ createdAt: new Date(Date.now() - 86_400_000) })
+      .where(eq(customer.id, known!.id))
+    expect(
+      (
+        await call("lucia", "POST", base + "/inbox/" + conv.id, {
+          action: "link_customer",
+          customerId: known!.id,
+        })
+      ).status,
+    ).toBe(200)
+    const [born] = await db.ownerDb
+      .select({ mergedInto: customer.mergedInto })
+      .from(customer)
+      .where(eq(customer.id, link!.customerId))
+    expect(born?.mergedInto).toBe(known!.id)
+    // Se deshace para las pruebas que siguen.
+    await db.ownerDb
+      .update(customer)
+      .set({ mergedInto: null })
+      .where(eq(customer.id, link!.customerId))
   })
 
   it("la foto de la clienta se guarda con su mensaje", async () => {

@@ -14,7 +14,7 @@ import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { linkedChatsIn } from "./conversation-history.js"
-import { conversationRecordsIn } from "./customers.js"
+import { conversationRecordsIn, mergeCustomersIn } from "./customers.js"
 import { inStore, StoreError } from "./stores.js"
 
 const canReply = sql<boolean>`coalesce(public.inbox_destination(${conversation.channel},${conversation.channelAccountId}),false) and ${conversation.externalThreadId} is not null`
@@ -46,6 +46,8 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         channel: conversation.channel,
         lastCustomerAt: conversation.lastCustomerAt,
         canReply,
+        // La cuenta del canal sigue conectada (sin el hilo, el chat es solo historial).
+        accountConnected: sql<boolean>`coalesce(public.inbox_destination(${conversation.channel},${conversation.channelAccountId}),false)`,
         name: conversation.customerName,
         handler: conversation.handler,
         assignedTo: accountCopy.name,
@@ -161,6 +163,33 @@ export async function attend(
         .where(and(eq(customer.storeId, storeId), eq(customer.id, action.customerId)))
       if (!known) throw new StoreError(404, "NOT_FOUND", "No encontramos esa clienta en la tienda")
       const records = await conversationRecordsIn(tx, storeId, chatId)
+      // El chat ya tiene la ficha que nació con él: decir quién es es decir que esa ficha y la
+      // elegida son la misma clienta. Se unen (se puede separar desde su ficha), como en «¿Es la
+      // misma clienta?»; nada se pierde ni se borra.
+      const [born] = await tx
+        .select({ customerId: conversationCustomerLink.customerId })
+        .from(conversationCustomerLink)
+        .where(
+          and(
+            eq(conversationCustomerLink.storeId, storeId),
+            eq(conversationCustomerLink.conversationId, chatId),
+            sql`${conversationCustomerLink.verifiedBy} like 'channel:%'`,
+          ),
+        )
+      if (born && records && !records.mixed && records.root !== (known.root ?? known.id)) {
+        await mergeCustomersIn(tx, storeId, person.userId, {
+          a: known.root ?? known.id,
+          b: records.root,
+        })
+        await tx.insert(storeEvent).values({
+          storeId,
+          actorUserId: person.userId,
+          action: "conversation.customer_linked",
+          subject: chatId,
+          detail: { customerId: known.id },
+        })
+        return { ok: true }
+      }
       if (records && (records.mixed || records.root !== (known.root ?? known.id)))
         throw new StoreError(
           409,

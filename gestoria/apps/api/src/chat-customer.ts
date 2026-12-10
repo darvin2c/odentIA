@@ -12,6 +12,9 @@ const CHANNEL_NAMES: Record<ChatChannel, string> = {
 /** Quién firma lo que hace el canal (no una persona del equipo). */
 export const CHANNEL_ACTOR = "canal"
 
+/** El nombre de una ficha cuyo canal no dio nombre: no es un nombre para comparar. */
+export const UNNAMED_PREFIX = "Cliente sin nombre de "
+
 /**
  * La clienta de un chat nuevo (omnicanal, como el contacto de las clínicas): nace con el primer
  * mensaje, con el nombre que da el canal. La misma cuenta del canal vuelve siempre al mismo chat
@@ -34,7 +37,7 @@ export async function customerForChatIn(
     .insert(customer)
     .values({
       storeId,
-      name: name?.trim().slice(0, 120) || `Cliente sin nombre de ${CHANNEL_NAMES[channel]}`,
+      name: name?.trim().slice(0, 120) || `${UNNAMED_PREFIX}${CHANNEL_NAMES[channel]}`,
       phone,
       createdBy: CHANNEL_ACTOR,
     })

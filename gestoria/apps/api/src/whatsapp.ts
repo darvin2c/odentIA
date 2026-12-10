@@ -1330,23 +1330,25 @@ export async function conversationFor(
   const existing = await find()
   if (existing) return existing
   const customerName = name?.trim().slice(0, 120) || null
-  const [created] = await ownerDb
-    .insert(conversation)
-    .values({
-      storeId,
-      channel,
-      channelAccountId: accountId,
-      externalThreadId: thread.slice(0, 200),
-      customerName,
-      createdBy: `channel:${channel}`,
-    })
-    // Dos avisos de la misma persona a la vez: uno la abre y el otro la encuentra.
-    .onConflictDoNothing()
-    .returning({ id: conversation.id })
-  if (created) {
-    await customerForChatIn(ownerDb, storeId, created.id, channel, customerName, thread)
-    return created.id
-  }
+  // El chat y su clienta nacen juntos: nadie ve el chat sin su ficha.
+  const created = await ownerDb.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(conversation)
+      .values({
+        storeId,
+        channel,
+        channelAccountId: accountId,
+        externalThreadId: thread.slice(0, 200),
+        customerName,
+        createdBy: `channel:${channel}`,
+      })
+      // Dos avisos de la misma persona a la vez: uno la abre y el otro la encuentra.
+      .onConflictDoNothing()
+      .returning({ id: conversation.id })
+    if (row) await customerForChatIn(tx, storeId, row.id, channel, customerName, thread)
+    return row
+  })
+  if (created) return created.id
   const again = await find()
   if (!again) throw new Error("whatsapp: la conversación no quedó")
   return again

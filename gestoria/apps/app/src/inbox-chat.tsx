@@ -6,6 +6,8 @@ export type Chat = {
   explicitlyLinked: boolean
   customerId: string | null
   canReply: boolean
+  /** La cuenta del canal sigue conectada: sin poder responder, el chat es solo historial. */
+  accountConnected?: boolean
   lastCustomerAt: string | null
   id: string
   channel: "whatsapp" | "instagram" | "messenger" | "web"

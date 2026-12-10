@@ -533,9 +533,13 @@ function Inbox() {
                       <p className="min-w-0 flex-1 text-pretty">
                         {chat.channel === "web"
                           ? "Escribió en el chat de tu tienda en línea: desde aquí no se le responde. La conversación sigue por tu WhatsApp."
-                          : `La cuenta de ${channels[chat.channel]} por la que te escribió ya no está conectada a la tienda: lo que escribas no le llegaría.${store.permissions.includes("settings") ? " Vuelve a conectarla para responderle desde aquí." : " Avísale al dueño para que la vuelva a conectar."}`}
+                          : chat.accountConnected
+                            ? `Este chat es solo historial: no trae con qué responderle por ${channels[chat.channel]}. Cuando vuelva a escribir, le respondes desde aquí.`
+                            : `La cuenta de ${channels[chat.channel]} por la que te escribió ya no está conectada a la tienda: lo que escribas no le llegaría.${store.permissions.includes("settings") ? " Vuelve a conectarla para responderle desde aquí." : " Avísale al dueño para que la vuelva a conectar."}`}
                       </p>
-                      {chat.channel !== "web" && store.permissions.includes("settings") ? (
+                      {chat.channel !== "web" &&
+                      !chat.accountConnected &&
+                      store.permissions.includes("settings") ? (
                         <Button
                           size="sm"
                           variant="outline"

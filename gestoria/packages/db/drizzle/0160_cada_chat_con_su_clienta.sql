@@ -26,7 +26,12 @@ BEGIN
         THEN '+' || regexp_replace(chat.external_thread_id, '^wa:', '') END,
       'canal')
     RETURNING id INTO born;
+    -- Un mensaje que llega durante el despliegue ya le dio su ficha: esta no queda vinculada.
     INSERT INTO public.conversation_customer_link (store_id, conversation_id, customer_id, verified_by)
-    VALUES (chat.store_id, chat.id, born, 'channel:' || chat.channel);
+    VALUES (chat.store_id, chat.id, born, 'channel:' || chat.channel)
+    ON CONFLICT (conversation_id) DO NOTHING;
+    IF NOT FOUND THEN
+      DELETE FROM public.customer WHERE id = born;
+    END IF;
   END LOOP;
 END $$;
