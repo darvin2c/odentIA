@@ -14,7 +14,7 @@ import { Suggestion, Suggestions } from "@shared/ui/components/ai-elements/sugge
 import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { ArrowLeft, MapPin, MessageCircle, PanelRight, Send, X } from "lucide-react"
+import { Archive, ArrowLeft, MapPin, MessageCircle, PanelRight, Send, X } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
 import {
   ChannelIcon,
@@ -201,15 +201,21 @@ function Inbox() {
   const marks = chat
     ? chatLines.flatMap((line) => {
         const mine = line.askers.find((asker) => asker.conversationId === chat.id)
-        return mine
-          ? [
-              {
-                id: line.ids.join(),
-                at: mine.askedAt,
-                text: `«${line.question}»: Sofi no tiene este dato en la ficha de ${line.product} y lo dejó para ti. Sigue atendiendo.`,
-              },
-            ]
-          : []
+        if (!mine) return []
+        const hour = new Date(mine.askedAt).toLocaleTimeString("es-PE", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+        // Lo que pasa después depende de quién atiende: Sofi sigue; si es el equipo, le toca a él.
+        const next =
+          mine.handler === "sofi" ? "Sofi sigue atendiendo." : "Este chat lo atiende el equipo."
+        return [
+          {
+            id: line.ids.join(),
+            at: mine.askedAt,
+            text: `${hour} · «${line.question}»: Sofi no tiene este dato en la ficha de ${line.product} y lo dejó para ti. ${next}`,
+          },
+        ]
       })
     : []
   return (
@@ -386,8 +392,12 @@ function Inbox() {
               </Avatar>
               <div className="mr-auto min-w-0">
                 <h2 className="truncate font-semibold leading-tight">{chat.name ?? "Clienta"}</h2>
-                <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                  <ChannelIcon channel={chat.channel} className="size-3.5" />
+                {/* En el teléfono, en dos líneas: «Atender yo» deja poco ancho y el estado no se corta. */}
+                <p className="line-clamp-2 text-xs text-muted-foreground sm:line-clamp-1">
+                  <ChannelIcon
+                    channel={chat.channel}
+                    className="mr-1 inline size-3.5 align-[-3px]"
+                  />
                   {channels[chat.channel]} · {chat.assignedTo ?? groupOf(chat)}
                 </p>
               </div>
@@ -407,14 +417,17 @@ function Inbox() {
                   disabled={action.isPending}
                   variant="ghost"
                   size="sm"
-                  className="min-h-11 max-sm:hidden sm:min-h-8"
+                  aria-label="Cerrar chat"
+                  title="Cerrar chat"
+                  className="min-h-11 max-sm:size-11 max-sm:px-0 sm:min-h-8"
                   onClick={() => action.mutate({ chatId: chat.id, action: "close" })}
                 >
-                  Cerrar chat
+                  <Archive className="size-4 sm:hidden" aria-hidden />
+                  <span className="max-sm:hidden">Cerrar chat</span>
                 </Button>
               )}
               <Button
-                className="min-h-11 lg:hidden"
+                className="min-h-11 min-w-11 lg:hidden"
                 variant="outline"
                 size="sm"
                 onClick={() => setSheet(true)}

@@ -237,7 +237,7 @@ export function ReplyForm({
                     {onTemplates ? (
                       <PromptInputButton
                         title="Mensajes aprobados de WhatsApp"
-                        className="max-sm:min-h-11"
+                        className="max-sm:min-h-11 max-sm:min-w-11"
                         onClick={onTemplates}
                       >
                         <FileText className="size-4" aria-hidden />
@@ -348,7 +348,7 @@ export function TemplatesDrawer({
       dock={false}
       onClose={onClose}
       title="Mensajes aprobados de WhatsApp"
-      description="Pasadas 24 horas desde su último mensaje, WhatsApp solo deja escribirle con uno de estos."
+      description="Mensajes que WhatsApp ya aprobó. Dentro de las 24 horas de su último mensaje puedes usarlos o escribir lo que quieras; pasadas las 24 horas, WhatsApp solo deja escribirle con uno de estos."
     >
       {query.isPending ? (
         <LoadingState message="Consultando WhatsApp" />

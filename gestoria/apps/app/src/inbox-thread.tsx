@@ -158,7 +158,11 @@ export function Thread({
             </MessageScrollerContent>
           )}
         </MessageScrollerViewport>
-        <MessageScrollerButton aria-label="Ir al último mensaje" title="Ir al último mensaje" />
+        <MessageScrollerButton
+          aria-label="Ir al último mensaje"
+          title="Ir al último mensaje"
+          className="max-sm:size-11"
+        />
       </MessageScroller>
     </MessageScrollerProvider>
   )
