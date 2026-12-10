@@ -14,7 +14,7 @@ import {
   storeTemplateField,
   whatsappSend,
 } from "@gestoria/db"
-import { and, asc, eq, ne } from "drizzle-orm"
+import { and, asc, eq, ne, sql } from "drizzle-orm"
 import { SOFI_ACTOR } from "./agent.js"
 import { INDUSTRIES } from "./industries.js"
 
@@ -313,6 +313,11 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
         eq(conversation.storeId, storeId),
         ne(conversation.channel, "test"),
         eq(conversation.handler, "sofi"),
+        // Que la pregunta quede como lo último del chat, en su orden: sin mensajes más nuevos ni
+        // seguimientos de Argos por salir.
+        sql`not exists (select 1 from conversation_message m where m.store_id = ${conversation.storeId}
+          and m.conversation_id = ${conversation.id}
+          and (m.created_at > now() - interval '20 minutes' or m.follow_up is not null))`,
       ),
     )
     .orderBy(asc(conversation.createdAt))

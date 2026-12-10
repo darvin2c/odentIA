@@ -41,7 +41,8 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         customerId: sql<
           string | null
         >`case when ${links.roots}>1 then null when ${links.customerId} is not null and coalesce(${customer.mergedInto},${customer.id}) is not null and ${links.customerId}<>coalesce(${customer.mergedInto},${customer.id})::text then null else coalesce(${links.customerId},coalesce(${customer.mergedInto},${customer.id})::text) end`,
-        explicitlyLinked: sql<boolean>`${conversationCustomerLink.conversationId} is not null`,
+        // Lo vinculó una persona del equipo (no el canal al nacer el chat): solo eso se puede quitar.
+        explicitlyLinked: sql<boolean>`coalesce(${conversationCustomerLink.verifiedBy} not like 'channel:%', false)`,
         channel: conversation.channel,
         lastCustomerAt: conversation.lastCustomerAt,
         canReply,

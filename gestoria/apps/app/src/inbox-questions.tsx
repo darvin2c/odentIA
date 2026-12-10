@@ -152,7 +152,16 @@ function ToldBy({ askers }: { askers: QuestionAsker[] }) {
 }
 
 /** La respuesta para la ficha, en el lugar de la caja del chat mientras se escribe. */
-export function AnswerQuestion({ line, onClose }: { line: WaitingLine; onClose: () => void }) {
+export function AnswerQuestion({
+  line,
+  asked,
+  onClose,
+}: {
+  line: WaitingLine
+  /** El mensaje de esta clienta que la hizo, citado: se sabe a qué se responde. */
+  asked?: { who: string; text: string; at: string }
+  onClose: () => void
+}) {
   return (
     <section
       aria-label={`Respuesta para la ficha de ${line.product}`}
@@ -174,6 +183,15 @@ export function AnswerQuestion({ line, onClose }: { line: WaitingLine; onClose: 
           Cancelar
         </Button>
       </div>
+      {asked ? (
+        <blockquote className="border-l-2 border-warning pl-3 text-sm">
+          <span className="text-xs text-muted-foreground">
+            {asked.who} preguntó a las{" "}
+            {new Date(asked.at).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}
+          </span>
+          <span className="block text-pretty">«{asked.text}»</span>
+        </blockquote>
+      ) : null}
       <AnswerLine key={line.ids.join()} line={line} onDone={onClose} />
     </section>
   )

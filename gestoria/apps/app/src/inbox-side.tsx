@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router"
 import { ChevronRight, Link2, Package, UserRound } from "lucide-react"
 import { useId, useRef } from "react"
 import { ChannelIcon, type Chat, channels, initials } from "./inbox-chat"
+import { CustomerContext } from "./inbox-context"
 import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
 import { type OrderDetail, stateName } from "./lib/orders"
@@ -62,38 +63,26 @@ export function CustomerPanel({
             {channels[chat.channel]}
           </span>
         </div>
-        {chat.customerId ? (
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="min-h-11 sm:min-h-8"
-              render={
-                <Link
-                  to="/s/$id/customers/$customerId"
-                  params={{ id: store.id, customerId: chat.customerId }}
-                />
-              }
-            >
-              <UserRound className="size-4" aria-hidden />
-              Ver ficha de la clienta
-            </Button>
-            {chat.explicitlyLinked && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="min-h-11 sm:min-h-8"
-                disabled={busy}
-                onClick={onUnlink}
-              >
-                Quitar vínculo manual
-              </Button>
-            )}
-          </div>
-        ) : (
+        {chat.customerId && chat.explicitlyLinked ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="min-h-11 sm:min-h-8"
+            disabled={busy}
+            onClick={onUnlink}
+          >
+            Quitar vínculo manual
+          </Button>
+        ) : null}
+        {chat.customerId ? null : (
           <LinkCustomer key={chat.id} base={base} chatId={chat.id} linked={linked} />
         )}
       </section>
+      {chat.customerId ? (
+        <section aria-labelledby={`${ids}-clienta`} className="flex flex-col">
+          <CustomerContext customerId={chat.customerId} ids={`${ids}-clienta`} />
+        </section>
+      ) : null}
       <section aria-labelledby={`${ids}-pedidos`} className="flex flex-col gap-2.5">
         <h3
           id={`${ids}-pedidos`}

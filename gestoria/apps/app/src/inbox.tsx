@@ -4,17 +4,28 @@ import {
   AvatarFallback,
   Button,
   cn,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Tabs,
+  TabsTrigger,
 } from "@shared/ui"
 import { Suggestion, Suggestions } from "@shared/ui/components/ai-elements/suggestion"
-import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@shared/ui-patterns"
+import {
+  DetailDrawer,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  ScrollingTabsList,
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { ArrowLeft, MapPin, MessageCircle, PanelRight, Send, X } from "lucide-react"
+import { ArrowLeft, MapPin, MessageCircle, PanelRight, Search, Send, X } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
 import {
   ChannelIcon,
@@ -38,7 +49,7 @@ import {
 } from "./inbox-questions"
 import { ReplyForm, TemplatesDrawer } from "./inbox-reply"
 import { CustomerPanel } from "./inbox-side"
-import { Thread } from "./inbox-thread"
+import { messageDomId, Thread, type ThreadMark } from "./inbox-thread"
 import { api } from "./lib/api"
 import type { ConversationView } from "./lib/sofi"
 import { SofiOrb } from "./storefront/sofi-orb"
@@ -57,6 +68,7 @@ function Inbox() {
   const client = useQueryClient()
   const listKey = ["inbox", store.id, meId]
   const [group, setGroup] = useState<Group>("Te esperan")
+  const [query, setQuery] = useState("")
   const [selected, select] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
   const [templates, setTemplates] = useState(false)
@@ -120,8 +132,13 @@ function Inbox() {
       return true
     })
   }
+  // Buscar acota las tres pestañas a la vez, por el nombre o por lo último que se escribió.
+  const needle = query.trim().toLocaleLowerCase("es")
+  const matches = (row: Chat) =>
+    !needle ||
+    [row.name, row.preview].some((text) => text?.toLocaleLowerCase("es").includes(needle))
   const rowsOf = (g: Group) =>
-    firstOfCustomer((list.data?.chats ?? []).filter((row) => groupOf(row) === g))
+    firstOfCustomer((list.data?.chats ?? []).filter((row) => groupOf(row) === g && matches(row)))
   const attentions = rowsOf(group)
   const threadKey = ["inbox-thread", store.id, meId, selected]
   const thread = useQuery({
@@ -198,22 +215,45 @@ function Inbox() {
     chat && answering?.chatId === chat.id
       ? chatLines.find((line) => line.ids.join() === answering.line.ids.join())
       : undefined
-  const marks = chat
+  // La pregunta que se responde: la vista va a su mensaje, que queda resaltado.
+  const answer = (line: WaitingLine, anchor?: string) => {
+    if (!chat) return
+    setAnswering({ chatId: chat.id, line })
+    if (anchor)
+      requestAnimationFrame(() =>
+        document
+          .getElementById(messageDomId(anchor))
+          ?.scrollIntoView({ block: "center", behavior: "smooth" }),
+      )
+  }
+  const anchorOf = (askedAt: string) => {
+    // El último mensaje de la clienta antes de que Sofi marcara la pregunta: el que la hizo.
+    const at = new Date(askedAt).getTime()
+    return (thread.data?.messages ?? [])
+      .filter((m) => m.author === "customer" && new Date(m.createdAt).getTime() <= at)
+      .at(-1)?.id
+  }
+  const marks: ThreadMark[] = chat
     ? chatLines.flatMap((line) => {
         const mine = line.askers.find((asker) => asker.conversationId === chat.id)
         if (!mine) return []
-        const hour = new Date(mine.askedAt).toLocaleTimeString("es", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
         // Lo que pasa después depende de quién atiende: Sofi sigue; si es el equipo, le toca a él.
         const next =
           mine.handler === "sofi" ? "Sofi sigue atendiendo." : "Este chat lo atiende el equipo."
+        const anchor = anchorOf(mine.askedAt)
         return [
           {
             id: line.ids.join(),
             at: mine.askedAt,
-            text: `${hour} · «${line.question}»: Sofi no tiene este dato en la ficha de ${line.product} y lo dejó para ti. ${next}`,
+            anchor,
+            active: picked?.ids.join() === line.ids.join(),
+            onAnswer: () => answer(line, anchor),
+            text: (
+              <>
+                <b className="font-semibold">Pregunta para ti.</b> Sofi no tiene en la ficha de{" "}
+                {line.product} «{line.question}» y lo dejó para ti. {next}
+              </>
+            ),
           },
         ]
       })
@@ -259,43 +299,32 @@ function Inbox() {
           aria-label="Chats"
           className={cn("flex min-h-0 min-w-0 flex-col lg:border-r", chat && "max-lg:hidden")}
         >
-          <div className="border-b p-2">
-            <fieldset
-              className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1"
-              aria-label="Filtrar chats"
-            >
-              {groups.map((g) => {
-                const count = list.data ? rowsOf(g).length : null
-                return (
-                  <Button
-                    key={g}
-                    size="sm"
-                    variant={group === g ? "secondary" : "ghost"}
-                    aria-pressed={group === g}
-                    className={cn(
-                      "min-h-11 gap-1.5 px-2 sm:min-h-9",
-                      group === g && "bg-background shadow-xs hover:bg-background",
-                    )}
-                    onClick={() => setGroup(g)}
-                  >
-                    {g}
-                    {count ? (
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "rounded-full px-1.5 text-xs tabular-nums",
-                          g === "Te esperan"
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-foreground/10",
-                        )}
-                      >
-                        {count}
-                      </span>
-                    ) : null}
-                  </Button>
-                )
-              })}
-            </fieldset>
+          <div className="flex flex-col gap-2 border-b p-2">
+            <Tabs value={group} onValueChange={(next) => setGroup(next as Group)}>
+              <ScrollingTabsList aria-label="Chats">
+                {groups.map((g) => {
+                  const count = list.data ? rowsOf(g).length : null
+                  return (
+                    <TabsTrigger key={g} value={g} className="min-h-11 shrink-0 px-3 sm:min-h-9">
+                      {g}
+                      {count ? <span className="tabular-nums opacity-80"> {count}</span> : null}
+                    </TabsTrigger>
+                  )
+                })}
+              </ScrollingTabsList>
+            </Tabs>
+            <InputGroup>
+              <InputGroupAddon>
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label="Buscar chats"
+                placeholder="Buscar por nombre o mensaje"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </InputGroup>
           </div>
           {intro && (
             <section
@@ -353,9 +382,11 @@ function Inbox() {
               <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">
                 <MessageCircle className="size-6" aria-hidden />
                 <p>
-                  {list.data.chats.length || list.data.connected
-                    ? "No hay chats en esta lista."
-                    : "Todavía no hay un canal conectado."}
+                  {needle
+                    ? `Ningún chat coincide con «${query.trim()}».`
+                    : list.data.chats.length || list.data.connected
+                      ? "No hay chats en esta lista."
+                      : "Todavía no hay un canal conectado."}
                 </p>
                 {!list.data.connected && store.permissions.includes("settings") && (
                   <Link
@@ -391,7 +422,20 @@ function Inbox() {
                 </AvatarFallback>
               </Avatar>
               <div className="mr-auto min-w-0 flex-1">
-                <h2 className="truncate font-semibold leading-tight">{chat.name ?? "Clienta"}</h2>
+                <h2 className="truncate font-semibold leading-tight">
+                  {/* Su nombre lleva a su ficha, como en la Bandeja de las clínicas. */}
+                  {chat.customerId ? (
+                    <Link
+                      to="/s/$id/customers/$customerId"
+                      params={{ id: store.id, customerId: chat.customerId }}
+                      className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {chat.name ?? "Clienta"}
+                    </Link>
+                  ) : (
+                    (chat.name ?? "Clienta")
+                  )}
+                </h2>
                 <p className="truncate text-xs text-muted-foreground">
                   <ChannelIcon
                     channel={chat.channel}
@@ -457,22 +501,53 @@ function Inbox() {
             />
             <div className="flex flex-col gap-2 border-t bg-card p-2 sm:p-3">
               {picked ? (
-                <AnswerQuestion line={picked} onClose={() => setAnswering(null)} />
+                <AnswerQuestion
+                  line={picked}
+                  asked={(() => {
+                    const anchor = marks.find((m) => m.id === picked.ids.join())?.anchor
+                    const message = thread.data?.messages.find((m) => m.id === anchor)
+                    return message
+                      ? {
+                          who: chat.name ?? "La clienta",
+                          text: message.text,
+                          at: message.createdAt,
+                        }
+                      : undefined
+                  })()}
+                  onClose={() => setAnswering(null)}
+                />
               ) : (
                 <>
                   {chatLines.length ? (
                     <ChatQuestions
                       chatId={chat.id}
                       lines={chatLines}
-                      onPick={(line) => setAnswering({ chatId: chat.id, line })}
+                      onPick={(line) =>
+                        answer(line, marks.find((m) => m.id === line.ids.join())?.anchor)
+                      }
                     />
                   ) : null}
                   {!chat.closedAt && !chat.canReply ? (
-                    <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-                      {chat.channel === "web"
-                        ? "Es del chat de la web: desde aquí no se responde. La clienta sigue por tu WhatsApp."
-                        : "Este chat conserva el historial. Para responder, abre el chat de la cuenta conectada."}
-                    </p>
+                    // Un solo aviso, con su porqué y su salida (como la Bandeja de las clínicas).
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
+                      <p className="min-w-0 flex-1 text-pretty">
+                        {chat.channel === "web"
+                          ? "Escribió en el chat de tu tienda en línea: desde aquí no se le responde. La conversación sigue por tu WhatsApp."
+                          : `La cuenta de ${channels[chat.channel]} por la que te escribió ya no está conectada a la tienda: lo que escribas no le llegaría.${store.permissions.includes("settings") ? " Vuelve a conectarla para responderle desde aquí." : " Avísale al dueño para que la vuelva a conectar."}`}
+                      </p>
+                      {chat.channel !== "web" && store.permissions.includes("settings") ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="min-h-11 bg-background sm:min-h-8"
+                          render={
+                            <Link to="/s/$id/settings/integrations" params={{ id: store.id }} />
+                          }
+                        >
+                          Conectar {channels[chat.channel]}
+                        </Button>
+                      ) : null}
+                    </div>
                   ) : null}
                   {chat.closedAt ? (
                     <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">

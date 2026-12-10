@@ -42,8 +42,23 @@ import { money } from "./lib/store"
 import { CustomerPhoto } from "./storefront/chat"
 import { SofiOrb } from "./storefront/sofi-orb"
 
-/** Algo que pasó en el chat sin ser un mensaje: lo que Sofi no supo y dejó para el equipo. */
-export type ThreadMark = { id: string; at: string; text: ReactNode }
+/**
+ * Algo que pasó en el chat sin ser un mensaje: lo que Sofi no supo y dejó para el equipo. Va pegado
+ * al mensaje de la clienta que lo preguntó (`anchor`), que queda resaltado, y se responde ahí mismo.
+ */
+export type ThreadMark = {
+  id: string
+  at: string
+  text: ReactNode
+  /** El mensaje de la clienta que lo preguntó: el último suyo antes de que Sofi lo marcara. */
+  anchor?: string
+  /** Se está respondiendo ahora: el mensaje y la marca se ven activos. */
+  active?: boolean
+  onAnswer?: () => void
+}
+
+/** El id del mensaje en la página, para llevar la vista a la pregunta que se responde. */
+export const messageDomId = (id: string) => `inbox-message-${id}`
 
 type Entry =
   | { kind: "day"; key: string; words: string }
@@ -56,7 +71,15 @@ type Entry =
  */
 function timeline(messages: ConversationMessage[], marks: ThreadMark[]): Entry[] {
   const entries: Entry[] = []
-  const pending = [...marks].sort((a, b) => a.at.localeCompare(b.at))
+  const ids = new Set(messages.map((m) => m.id))
+  // Con su mensaje a la vista, la marca va justo debajo de él; si no, en su hora.
+  const anchored = new Map<string, ThreadMark[]>()
+  for (const mark of marks)
+    if (mark.anchor && ids.has(mark.anchor))
+      anchored.set(mark.anchor, [...(anchored.get(mark.anchor) ?? []), mark])
+  const pending = marks
+    .filter((mark) => !(mark.anchor && ids.has(mark.anchor)))
+    .sort((a, b) => a.at.localeCompare(b.at))
   let last = ""
   const day = (iso: string) => {
     const key = new Date(iso).toDateString()
@@ -74,6 +97,7 @@ function timeline(messages: ConversationMessage[], marks: ThreadMark[]): Entry[]
     }
     day(message.createdAt)
     entries.push({ kind: "message", message })
+    for (const mark of anchored.get(message.id) ?? []) entries.push({ kind: "mark", mark })
   }
   for (const mark of pending) {
     day(mark.at)
@@ -131,10 +155,7 @@ export function Thread({
                     key={`mark-${entry.mark.id}`}
                     messageId={`mark-${entry.mark.id}`}
                   >
-                    <p className="mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-3 py-1 text-center text-xs text-foreground">
-                      <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
-                      <span>{entry.mark.text}</span>
-                    </p>
+                    <QuestionMark mark={entry.mark} />
                   </MessageScrollerItem>
                 ) : entry.kind === "day" ? (
                   <MessageScrollerItem key={`day-${entry.key}`} messageId={`day-${entry.key}`}>
@@ -145,6 +166,7 @@ export function Thread({
                 ) : (
                   <MessageScrollerItem key={entry.message.id} messageId={entry.message.id}>
                     <InboxMessage
+                      asked={marks.find((mark) => mark.anchor === entry.message.id)}
                       message={entry.message}
                       chat={chat}
                       storeId={storeId}
@@ -198,7 +220,37 @@ function Receipt({ message }: { message: ConversationMessage }) {
   )
 }
 
+/**
+ * Lo que Sofi no supo, debajo de la pregunta de la clienta: qué falta y quién sigue, con
+ * «Responder» ahí mismo. Mientras se responde, se ve activa.
+ */
+function QuestionMark({ mark }: { mark: ThreadMark }) {
+  return (
+    <div
+      className={cn(
+        "flex max-w-[min(85%,36rem)] flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground",
+        mark.active && "border-warning ring-2 ring-warning/30",
+      )}
+    >
+      <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
+      <span className="min-w-0 flex-1 text-pretty">{mark.text}</span>
+      {mark.onAnswer ? (
+        <Button
+          size="sm"
+          variant={mark.active ? "secondary" : "default"}
+          className="min-h-11 sm:min-h-8"
+          aria-pressed={mark.active}
+          onClick={mark.onAnswer}
+        >
+          {mark.active ? "Respondiendo abajo" : "Responder"}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
 function InboxMessage({
+  asked,
   message: m,
   chat,
   storeId,
@@ -206,6 +258,8 @@ function InboxMessage({
   base,
   showChannel,
 }: {
+  /** La pregunta que Sofi no supo y salió de este mensaje: se resalta. */
+  asked?: ThreadMark
   message: ConversationMessage
   chat: Chat
   storeId: string
@@ -225,11 +279,17 @@ function InboxMessage({
         ? null
         : m.text
   return (
-    <Message from={fromCustomer ? "assistant" : "user"} className="max-w-[min(85%,36rem)]">
+    <Message
+      id={messageDomId(m.id)}
+      from={fromCustomer ? "assistant" : "user"}
+      className="max-w-[min(85%,36rem)] scroll-mt-4"
+    >
       <MessageContent
         className={cn(
           "gap-1 px-3.5 py-2 shadow-xs",
           fromCustomer && "rounded-2xl rounded-bl-md border bg-card",
+          asked && "border-warning/60 bg-warning/5",
+          asked?.active && "border-warning ring-2 ring-warning/30",
           bySofi &&
             "group-[.is-user]:rounded-2xl group-[.is-user]:rounded-br-md group-[.is-user]:border group-[.is-user]:border-agent-border group-[.is-user]:bg-agent-soft",
           m.author === "person" &&
