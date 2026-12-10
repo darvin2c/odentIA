@@ -14,7 +14,7 @@ import { Suggestion, Suggestions } from "@shared/ui/components/ai-elements/sugge
 import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { Archive, ArrowLeft, MapPin, MessageCircle, PanelRight, Send, X } from "lucide-react"
+import { ArrowLeft, MapPin, MessageCircle, PanelRight, Send, X } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
 import {
   ChannelIcon,
@@ -202,7 +202,7 @@ function Inbox() {
     ? chatLines.flatMap((line) => {
         const mine = line.askers.find((asker) => asker.conversationId === chat.id)
         if (!mine) return []
-        const hour = new Date(mine.askedAt).toLocaleTimeString("es-PE", {
+        const hour = new Date(mine.askedAt).toLocaleTimeString("es", {
           hour: "2-digit",
           minute: "2-digit",
         })
@@ -375,7 +375,7 @@ function Inbox() {
             aria-label={`Chat con ${chat.name ?? "la clienta"}`}
             className="flex min-h-0 min-w-0 flex-col"
           >
-            <header className="flex items-center gap-2 border-b px-2 py-2 sm:px-3">
+            <header className="flex flex-wrap items-center gap-2 border-b px-2 py-2 sm:flex-nowrap sm:px-3">
               <Button
                 className="size-11 lg:hidden"
                 size="icon"
@@ -390,10 +390,9 @@ function Inbox() {
                   {initials(chat.name, chat.channel)}
                 </AvatarFallback>
               </Avatar>
-              <div className="mr-auto min-w-0">
+              <div className="mr-auto min-w-0 flex-1">
                 <h2 className="truncate font-semibold leading-tight">{chat.name ?? "Clienta"}</h2>
-                {/* En el teléfono, en dos líneas: «Atender yo» deja poco ancho y el estado no se corta. */}
-                <p className="line-clamp-2 text-xs text-muted-foreground sm:line-clamp-1">
+                <p className="truncate text-xs text-muted-foreground">
                   <ChannelIcon
                     channel={chat.channel}
                     className="mr-1 inline size-3.5 align-[-3px]"
@@ -401,31 +400,31 @@ function Inbox() {
                   {channels[chat.channel]} · {chat.assignedTo ?? groupOf(chat)}
                 </p>
               </div>
-              <Button
-                disabled={action.isPending}
-                size="sm"
-                variant={taking ? "default" : "outline"}
-                className="min-h-11 sm:min-h-8"
-                onClick={() =>
-                  action.mutate({ chatId: chat.id, action: taking ? "take" : "return" })
-                }
-              >
-                {taking ? "Atender yo" : "Devolver a Sofi"}
-              </Button>
-              {!chat.closedAt && (
+              {/* En el teléfono, las acciones van en su fila: el nombre y el estado se leen enteros. */}
+              <div className="flex gap-2 max-sm:order-last max-sm:w-full">
                 <Button
                   disabled={action.isPending}
-                  variant="ghost"
                   size="sm"
-                  aria-label="Cerrar chat"
-                  title="Cerrar chat"
-                  className="min-h-11 max-sm:size-11 max-sm:px-0 sm:min-h-8"
-                  onClick={() => action.mutate({ chatId: chat.id, action: "close" })}
+                  variant={taking ? "default" : "outline"}
+                  className="min-h-11 max-sm:flex-1 sm:min-h-8"
+                  onClick={() =>
+                    action.mutate({ chatId: chat.id, action: taking ? "take" : "return" })
+                  }
                 >
-                  <Archive className="size-4 sm:hidden" aria-hidden />
-                  <span className="max-sm:hidden">Cerrar chat</span>
+                  {taking ? "Atender yo" : "Devolver a Sofi"}
                 </Button>
-              )}
+                {!chat.closedAt && (
+                  <Button
+                    disabled={action.isPending}
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11 max-sm:flex-1 max-sm:border sm:min-h-8"
+                    onClick={() => action.mutate({ chatId: chat.id, action: "close" })}
+                  >
+                    Cerrar chat
+                  </Button>
+                )}
+              </div>
               <Button
                 className="min-h-11 min-w-11 lg:hidden"
                 variant="outline"

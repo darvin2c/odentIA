@@ -3,11 +3,11 @@ import {
   createAppDb,
   createOwnerDb,
   type Db,
+  POLICY_PARTS,
   store,
   storeEvent,
   storeInvitation,
   storeMember,
-  POLICY_PARTS,
   storeReturnPolicy,
   storeReturnRule,
   storeSupportAccess,
@@ -30,6 +30,7 @@ import {
   seedDemoLocation,
 } from "./seed-courier.js"
 import { seedDemoCustomers } from "./seed-customers.js"
+import { seedDemoDelivered } from "./seed-delivered.js"
 import { seedDemoDispatch } from "./seed-dispatch.js"
 import { seedDemoDispatchWeek } from "./seed-dispatch-week.js"
 import { seedDemoExchanges } from "./seed-exchanges.js"
@@ -53,11 +54,11 @@ import { seedDemoPromotionMeta } from "./seed-promotion-meta.js"
 import { seedDemoPromotionProfit } from "./seed-promotion-profit.js"
 import { seedDemoPromotions } from "./seed-promotions.js"
 import { seedDemoReturns } from "./seed-return-cases.js"
+import { seedDemoSocial } from "./seed-social.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
 import { seedDemoTax } from "./seed-tax.js"
 import { seedDemoTeam } from "./seed-team.js"
-import { seedDemoSocial } from "./seed-social.js"
 import { seedDemoWhatsApp } from "./seed-whatsapp.js"
 import { profileStore } from "./sofi/profiling.js"
 import { receiveSupportRequest } from "./support.js"
@@ -208,6 +209,7 @@ export async function seedDemoStore(
     await seedDemoPromotionMeta(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
+    await seedDemoDelivered(tx as unknown as Db, DEMO_STORE_ID)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).
     const email = invite?.trim().toLowerCase()
     const [guest] = email
