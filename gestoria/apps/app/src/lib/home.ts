@@ -181,6 +181,13 @@ export type ToDoItem =
       ids: string[]
       people: number
       customer: string | null
+      /** Cada persona que la hizo, con su nombre y su canal: siempre se la nombra. */
+      askers: {
+        conversationId: string
+        customer: string | null
+        channel: string
+        askedAt: string
+      }[]
       askedAt: string
       proposed: { id: string; answer: string } | null
     }

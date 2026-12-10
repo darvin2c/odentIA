@@ -233,6 +233,22 @@ export interface QuestionLine {
   askedAt: Date
   /** Ventas ya la respondió y propone guardarla: la guarda quien cambia la ficha. */
   proposed: { id: string; answer: string } | null
+  /**
+   * Cada persona que la hizo, con su chat: la Bandeja marca la pregunta dentro de cada chat y
+   * nombra a todas (nunca «y 1 más»). En orden de cuándo preguntó.
+   */
+  askers: QuestionAsker[]
+}
+
+export interface QuestionAsker {
+  conversationId: string
+  /** El nombre que dio en el chat, si lo dio. */
+  customer: string | null
+  channel: string
+  /** Quién atiende su chat: si es una persona del equipo, Sofi no le dice la respuesta. */
+  handler: "sofi" | "person"
+  /** Cuándo preguntó por primera vez en ese chat: ahí va la marca en la conversación. */
+  askedAt: Date
 }
 
 /**
@@ -256,6 +272,7 @@ export async function questionLinesIn(
       conversationId: productQuestion.conversationId,
       customer: conversation.customerName,
       channel: conversation.channel,
+      handler: conversation.handler,
       askedAt: productQuestion.askedAt,
     })
     .from(productQuestion)
@@ -293,9 +310,18 @@ export async function questionLinesIn(
       conversationId: row.conversationId!,
       askedAt: row.askedAt,
       proposed: proposed ? { id: row.id, answer: row.answer! } : null,
+      askers: [],
       conversations: new Set<string>(),
     }
     line.ids.push(row.id)
+    if (row.conversationId && !line.conversations.has(row.conversationId))
+      line.askers.push({
+        conversationId: row.conversationId,
+        customer: row.customer,
+        channel: row.channel,
+        handler: row.handler === "person" ? "person" : "sofi",
+        askedAt: row.askedAt,
+      })
     if (row.conversationId) line.conversations.add(row.conversationId)
     line.people = line.conversations.size
     lines.set(key, line)
@@ -304,7 +330,8 @@ export async function questionLinesIn(
 }
 
 /**
- * Lo que Sofi espera, arriba en la Bandeja (lienzo «La ficha del producto y la vitrina», tablero
+ * Lo que Sofi espera, marcado en el chat de cada persona en la Bandeja (lienzo «La Bandeja con AI
+ * Elements», tablero 06; antes «La ficha del producto y la vitrina», tablero
  * 08): solo lo que nadie respondió, con quién y por dónde preguntó. Lo ve quien atiende.
  */
 export async function waitingQuestions(appDb: Db, person: Person, storeId: string) {

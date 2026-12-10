@@ -13,6 +13,7 @@ import { CircleCheck } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { z } from "zod"
 import { SimilarQueue } from "./customers"
+import { namesOf } from "./inbox-questions"
 import { api } from "./lib/api"
 import { LINK_DOMAIN } from "./lib/brand"
 import { fromWhom } from "./lib/cash"
@@ -373,10 +374,8 @@ function ToDoLine({
       ) : (
         <>
           <strong className="font-semibold">«{item.question}»</strong> · {item.product}.{" "}
-          {item.people > 1
-            ? `${item.people} clientas esperan`
-            : `${item.customer ?? "Una clienta"} te espera`}{" "}
-          · {sinceText(item.askedAt)}
+          {namesOf(item.askers)} {item.askers.length > 1 ? "esperan" : "espera"} ·{" "}
+          {sinceText(item.askedAt)}
         </>
       )
       action = (
@@ -463,7 +462,7 @@ function AnswerQuestion({
             body: { ...body, ids: item.ids },
           }),
   })
-  const who = item.people > 1 ? `las ${item.people} clientas` : (item.customer ?? "la clienta")
+  const who = namesOf(item.askers)
   const form = useAppForm({
     defaultValues: { answer: proposal?.answer ?? "", tell: true, save: true },
     validators: {

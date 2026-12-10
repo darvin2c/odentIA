@@ -29,7 +29,13 @@ import {
   untilWords,
   whenShort,
 } from "./inbox-chat"
-import { SofiWaits } from "./inbox-questions"
+import {
+  AnswerQuestion,
+  ChatQuestions,
+  linesOf,
+  useWaitingQuestions,
+  type WaitingLine,
+} from "./inbox-questions"
 import { ReplyForm, TemplatesDrawer } from "./inbox-reply"
 import { CustomerPanel } from "./inbox-side"
 import { Thread } from "./inbox-thread"
@@ -56,6 +62,8 @@ function Inbox() {
   const [templates, setTemplates] = useState(false)
   const [files, setFiles] = useState<Record<string, { id: string; file: File }>>({})
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  // La pregunta de Sofi que se está respondiendo, en el chat donde se tocó.
+  const [answering, setAnswering] = useState<{ chatId: string; line: WaitingLine } | null>(null)
   const introKey = `inbox-intro:${store.id}:${meId}`
   const [intro, showIntro] = useState(() => {
     try {
@@ -183,6 +191,27 @@ function Inbox() {
   const frame = useFillHeight()
   const taking = !chat?.assignedToMe || Boolean(chat?.closedAt)
   const canWrite = Boolean(chat?.canReply && !chat.closedAt)
+  // Lo que Sofi no supo: marcado en el chat de cada persona que preguntó, y en su fila de la lista.
+  const waiting = useWaitingQuestions(store.id)
+  const chatLines = chat ? linesOf(waiting, chat.id) : []
+  const picked =
+    chat && answering?.chatId === chat.id
+      ? chatLines.find((line) => line.ids.join() === answering.line.ids.join())
+      : undefined
+  const marks = chat
+    ? chatLines.flatMap((line) => {
+        const mine = line.askers.find((asker) => asker.conversationId === chat.id)
+        return mine
+          ? [
+              {
+                id: line.ids.join(),
+                at: mine.askedAt,
+                text: `«${line.question}»: Sofi no tiene este dato en la ficha de ${line.product} y lo dejó para ti. Sigue atendiendo.`,
+              },
+            ]
+          : []
+      })
+    : []
   return (
     <>
       <div className={cn(chat && "max-lg:hidden")}>
@@ -209,9 +238,6 @@ function Inbox() {
           ) : null}
         </div>
       ) : null}
-      <div className={cn(chat && "max-lg:hidden")}>
-        <SofiWaits />
-      </div>
       <div
         ref={frame}
         className={cn(
@@ -311,6 +337,7 @@ function Inbox() {
                       chat={row}
                       current={row.id === selected}
                       draft={drafts[row.id]?.text}
+                      questions={linesOf(waiting, row.id).length}
                       onOpen={() => open(row.id)}
                     />
                   </li>
@@ -414,147 +441,163 @@ function Inbox() {
               pending={thread.isPending}
               error={thread.error}
               retry={() => void thread.refetch()}
+              marks={marks}
             />
             <div className="flex flex-col gap-2 border-t bg-card p-2 sm:p-3">
-              {!chat.closedAt && !chat.canReply ? (
-                <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-                  {chat.channel === "web"
-                    ? "Es del chat de la web: desde aquí no se responde. La clienta sigue por tu WhatsApp."
-                    : "Este chat conserva el historial. Para responder, abre el chat de la cuenta conectada."}
-                </p>
-              ) : null}
-              {chat.closedAt ? (
-                <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-                  Chat cerrado. Con «Atender yo» lo vuelves a abrir.
-                </p>
-              ) : null}
-              {canWrite && outsideWindow ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-                  <p className="min-w-0 flex-1">
-                    {chat.channel === "whatsapp"
-                      ? "Pasaron 24 horas desde su último mensaje. Elige un mensaje aprobado para escribirle."
-                      : "Pasaron 24 horas desde su último mensaje. Podrás responder cuando la clienta vuelva a escribir."}
-                  </p>
-                  {chat.channel === "whatsapp" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="min-h-11 bg-background sm:min-h-8"
-                      onClick={() => setTemplates(true)}
-                    >
-                      Elegir mensaje aprobado
-                    </Button>
+              {picked ? (
+                <AnswerQuestion line={picked} onClose={() => setAnswering(null)} />
+              ) : (
+                <>
+                  {chatLines.length ? (
+                    <ChatQuestions
+                      chatId={chat.id}
+                      lines={chatLines}
+                      onPick={(line) => setAnswering({ chatId: chat.id, line })}
+                    />
                   ) : null}
-                </div>
-              ) : null}
-              {canWrite && !outsideWindow && chat.channel === "whatsapp" ? (
-                <fieldset aria-label="Atajos de WhatsApp" className="m-0 min-w-0 border-0 p-0">
-                  <Suggestions>
-                    <Suggestion
-                      suggestion="Enviar el pedido"
-                      disabled={shortcut.isPending}
-                      className="min-h-11 sm:min-h-8"
-                      onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
-                    >
-                      <Send className="size-3.5" aria-hidden />
-                      Enviar el pedido
-                    </Suggestion>
-                    <Suggestion
-                      suggestion="Pedir ubicación"
-                      disabled={shortcut.isPending}
-                      className="min-h-11 sm:min-h-8"
-                      onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
-                    >
-                      <MapPin className="size-3.5" aria-hidden />
-                      Pedir ubicación
-                    </Suggestion>
-                  </Suggestions>
-                </fieldset>
-              ) : null}
-              {shortcut.isError && shortcut.variables.chatId === chat.id && (
-                <p role="alert" className="px-1 text-sm text-destructive">
-                  {shortcut.error.message}
-                </p>
-              )}
-              {canWrite ? (
-                <ReplyForm
-                  key={`reply-${chat.id}`}
-                  chat={chat}
-                  draft={drafts[chat.id]}
-                  needsTemplate={!!needsTemplate}
-                  onDraft={(draft) => setDrafts((old) => ({ ...old, [chat.id]: draft }))}
-                  send={(input) => reply.mutateAsync(input)}
-                  busy={reply.isPending || upload.isPending}
-                  header={
-                    <>
-                      <span className="inline-flex items-center gap-1">
-                        Responder por
-                        {related.length > 1 ? (
-                          <Select
-                            items={Object.fromEntries(
-                              related.map((row) => [
-                                row.id,
-                                channels[row.channel] + (row.canReply ? "" : " · historial"),
-                              ]),
+                  {!chat.closedAt && !chat.canReply ? (
+                    <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+                      {chat.channel === "web"
+                        ? "Es del chat de la web: desde aquí no se responde. La clienta sigue por tu WhatsApp."
+                        : "Este chat conserva el historial. Para responder, abre el chat de la cuenta conectada."}
+                    </p>
+                  ) : null}
+                  {chat.closedAt ? (
+                    <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+                      Chat cerrado. Con «Atender yo» lo vuelves a abrir.
+                    </p>
+                  ) : null}
+                  {canWrite && outsideWindow ? (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                      <p className="min-w-0 flex-1">
+                        {chat.channel === "whatsapp"
+                          ? "Pasaron 24 horas desde su último mensaje. Elige un mensaje aprobado para escribirle."
+                          : "Pasaron 24 horas desde su último mensaje. Podrás responder cuando la clienta vuelva a escribir."}
+                      </p>
+                      {chat.channel === "whatsapp" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="min-h-11 bg-background sm:min-h-8"
+                          onClick={() => setTemplates(true)}
+                        >
+                          Elegir mensaje aprobado
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {canWrite && !outsideWindow && chat.channel === "whatsapp" ? (
+                    <fieldset aria-label="Atajos de WhatsApp" className="m-0 min-w-0 border-0 p-0">
+                      <Suggestions>
+                        <Suggestion
+                          suggestion="Enviar el pedido"
+                          disabled={shortcut.isPending}
+                          className="min-h-11 sm:min-h-8"
+                          onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
+                        >
+                          <Send className="size-3.5" aria-hidden />
+                          Enviar el pedido
+                        </Suggestion>
+                        <Suggestion
+                          suggestion="Pedir ubicación"
+                          disabled={shortcut.isPending}
+                          className="min-h-11 sm:min-h-8"
+                          onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
+                        >
+                          <MapPin className="size-3.5" aria-hidden />
+                          Pedir ubicación
+                        </Suggestion>
+                      </Suggestions>
+                    </fieldset>
+                  ) : null}
+                  {shortcut.isError && shortcut.variables.chatId === chat.id && (
+                    <p role="alert" className="px-1 text-sm text-destructive">
+                      {shortcut.error.message}
+                    </p>
+                  )}
+                  {canWrite ? (
+                    <ReplyForm
+                      key={`reply-${chat.id}`}
+                      chat={chat}
+                      draft={drafts[chat.id]}
+                      needsTemplate={!!needsTemplate}
+                      onDraft={(draft) => setDrafts((old) => ({ ...old, [chat.id]: draft }))}
+                      send={(input) => reply.mutateAsync(input)}
+                      busy={reply.isPending || upload.isPending}
+                      header={
+                        <>
+                          <span className="inline-flex items-center gap-1">
+                            Responder por
+                            {related.length > 1 ? (
+                              <Select
+                                items={Object.fromEntries(
+                                  related.map((row) => [
+                                    row.id,
+                                    channels[row.channel] + (row.canReply ? "" : " · historial"),
+                                  ]),
+                                )}
+                                value={chat.id}
+                                onValueChange={(next) => next && open(String(next))}
+                              >
+                                <SelectTrigger
+                                  size="sm"
+                                  aria-label="Canal de respuesta"
+                                  className="h-7 w-auto gap-1 border-none bg-transparent px-1.5 font-semibold text-foreground shadow-none hover:bg-muted"
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {related.map((row) => (
+                                    <SelectItem key={row.id} value={row.id} data-value={row.id}>
+                                      {channels[row.channel]}
+                                      {row.canReply ? "" : " · historial"}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <b className="font-semibold text-foreground">
+                                {channels[chat.channel]}
+                              </b>
                             )}
-                            value={chat.id}
-                            onValueChange={(next) => next && open(String(next))}
-                          >
-                            <SelectTrigger
-                              size="sm"
-                              aria-label="Canal de respuesta"
-                              className="h-7 w-auto gap-1 border-none bg-transparent px-1.5 font-semibold text-foreground shadow-none hover:bg-muted"
-                            >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {related.map((row) => (
-                                <SelectItem key={row.id} value={row.id} data-value={row.id}>
-                                  {channels[row.channel]}
-                                  {row.canReply ? "" : " · historial"}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <b className="font-semibold text-foreground">{channels[chat.channel]}</b>
-                        )}
-                      </span>
-                      {chat.lastCustomerAt && !outsideWindow ? (
-                        <span>· Puedes escribirle hasta {untilWords(chat.lastCustomerAt)}</span>
-                      ) : null}
-                      {drafts[chat.id]?.template ? (
-                        <span className="font-medium text-primary">· Mensaje aprobado</span>
-                      ) : null}
-                    </>
-                  }
-                  {...(!outsideWindow
-                    ? {
-                        file: attachment,
-                        onPickFile: (file: File) => {
-                          setFiles((previous) => ({
-                            ...previous,
-                            [chat.id]: { file, id: crypto.randomUUID() },
-                          }))
-                          upload.reset()
-                        },
-                        onRemoveFile: () =>
-                          setFiles((previous) => {
-                            const next = { ...previous }
-                            delete next[chat.id]
-                            return next
-                          }),
-                        uploadFile: () =>
-                          attachment
-                            ? upload.mutateAsync({ chatId: chat.id, ...attachment })
-                            : Promise.resolve(),
+                          </span>
+                          {chat.lastCustomerAt && !outsideWindow ? (
+                            <span>· Puedes escribirle hasta {untilWords(chat.lastCustomerAt)}</span>
+                          ) : null}
+                          {drafts[chat.id]?.template ? (
+                            <span className="font-medium text-primary">· Mensaje aprobado</span>
+                          ) : null}
+                        </>
                       }
-                    : {})}
-                  {...(chat.channel === "whatsapp"
-                    ? { onTemplates: () => setTemplates(true) }
-                    : {})}
-                />
-              ) : null}
+                      {...(!outsideWindow
+                        ? {
+                            file: attachment,
+                            onPickFile: (file: File) => {
+                              setFiles((previous) => ({
+                                ...previous,
+                                [chat.id]: { file, id: crypto.randomUUID() },
+                              }))
+                              upload.reset()
+                            },
+                            onRemoveFile: () =>
+                              setFiles((previous) => {
+                                const next = { ...previous }
+                                delete next[chat.id]
+                                return next
+                              }),
+                            uploadFile: () =>
+                              attachment
+                                ? upload.mutateAsync({ chatId: chat.id, ...attachment })
+                                : Promise.resolve(),
+                          }
+                        : {})}
+                      {...(chat.channel === "whatsapp"
+                        ? { onTemplates: () => setTemplates(true) }
+                        : {})}
+                    />
+                  ) : null}
+                </>
+              )}
             </div>
             {chat.channel === "whatsapp" && canWrite ? (
               <TemplatesDrawer
@@ -606,11 +649,14 @@ function ChatRow({
   chat,
   current,
   draft,
+  questions,
   onOpen,
 }: {
   chat: Chat
   current: boolean
   draft: string | undefined
+  /** Lo que Sofi no supo en este chat y espera respuesta del equipo. */
+  questions: number
   onOpen: () => void
 }) {
   const waiting = groupOf(chat) === "Te esperan"
@@ -641,10 +687,17 @@ function ChatRow({
         <span
           className={cn(
             "line-clamp-2 text-xs",
-            waiting && chat.reason ? "font-medium text-warning" : "text-muted-foreground",
+            questions || (waiting && chat.reason)
+              ? "font-medium text-warning"
+              : "text-muted-foreground",
           )}
         >
-          {channels[chat.channel]} · {chat.reason ?? chat.assignedTo ?? groupOf(chat)}
+          {channels[chat.channel]} ·{" "}
+          {questions
+            ? questions === 1
+              ? "1 pregunta para ti"
+              : `${questions} preguntas para ti`
+            : (chat.reason ?? chat.assignedTo ?? groupOf(chat))}
         </span>
         {draft ? (
           <span className="truncate text-sm">
@@ -660,8 +713,8 @@ function ChatRow({
 }
 
 /**
- * La Bandeja ocupa lo que queda de la pantalla, debajo de lo que tenga arriba (el aviso de WhatsApp,
- * «Sofi espera tu respuesta»): así la conversación y la caja de respuesta siempre se ven enteras.
+ * La Bandeja ocupa lo que queda de la pantalla, debajo de lo que tenga arriba (el aviso de que
+ * WhatsApp se cayó): así la conversación y la caja de respuesta siempre se ven enteras.
  */
 function useFillHeight() {
   const ref = useRef<HTMLDivElement>(null)

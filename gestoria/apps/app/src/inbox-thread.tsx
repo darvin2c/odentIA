@@ -33,7 +33,7 @@ import {
   MousePointerClick,
   ShoppingCart,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { type Chat, channels, dayWords } from "./inbox-chat"
 import { api } from "./lib/api"
 import { receiptWords } from "./lib/message-delivery"
@@ -42,21 +42,42 @@ import { money } from "./lib/store"
 import { CustomerPhoto } from "./storefront/chat"
 import { SofiOrb } from "./storefront/sofi-orb"
 
+/** Algo que pasó en el chat sin ser un mensaje: lo que Sofi no supo y dejó para el equipo. */
+export type ThreadMark = { id: string; at: string; text: ReactNode }
+
 type Entry =
   | { kind: "day"; key: string; words: string }
   | { kind: "message"; message: ConversationMessage }
+  | { kind: "mark"; mark: ThreadMark }
 
-/** Los mensajes con su separador de día, como se lee un chat. */
-function timeline(messages: ConversationMessage[]): Entry[] {
+/**
+ * Los mensajes con su separador de día, como se lee un chat, y cada marca en su hora: antes del
+ * primer mensaje posterior (la respuesta de Sofi llega después de anotar la pregunta).
+ */
+function timeline(messages: ConversationMessage[], marks: ThreadMark[]): Entry[] {
   const entries: Entry[] = []
+  const pending = [...marks].sort((a, b) => a.at.localeCompare(b.at))
   let last = ""
-  for (const message of messages) {
-    const key = new Date(message.createdAt).toDateString()
+  const day = (iso: string) => {
+    const key = new Date(iso).toDateString()
     if (key !== last) {
-      entries.push({ kind: "day", key, words: dayWords(message.createdAt) })
+      entries.push({ kind: "day", key, words: dayWords(iso) })
       last = key
     }
+  }
+  for (const message of messages) {
+    const at = new Date(message.createdAt).getTime()
+    for (let mark = pending[0]; mark && new Date(mark.at).getTime() < at; mark = pending[0]) {
+      pending.shift()
+      day(mark.at)
+      entries.push({ kind: "mark", mark })
+    }
+    day(message.createdAt)
     entries.push({ kind: "message", message })
+  }
+  for (const mark of pending) {
+    day(mark.at)
+    entries.push({ kind: "mark", mark })
   }
   return entries
 }
@@ -74,6 +95,7 @@ export function Thread({
   pending,
   error,
   retry,
+  marks = [],
 }: {
   chat: Chat
   storeId: string
@@ -83,6 +105,7 @@ export function Thread({
   pending: boolean
   error: Error | null
   retry: () => void
+  marks?: ThreadMark[]
 }) {
   // Más de un canal en el historial: cada mensaje dice por cuál llegó.
   const multiChannel = new Set((messages ?? []).map((m) => m.channel ?? chat.channel)).size > 1
@@ -102,8 +125,18 @@ export function Thread({
             <ErrorState error={error} onRetry={retry} />
           ) : (
             <MessageScrollerContent className="gap-2.5">
-              {timeline(messages ?? []).map((entry) =>
-                entry.kind === "day" ? (
+              {timeline(messages ?? [], marks).map((entry) =>
+                entry.kind === "mark" ? (
+                  <MessageScrollerItem
+                    key={`mark-${entry.mark.id}`}
+                    messageId={`mark-${entry.mark.id}`}
+                  >
+                    <p className="mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-3 py-1 text-center text-xs text-foreground">
+                      <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
+                      <span>{entry.mark.text}</span>
+                    </p>
+                  </MessageScrollerItem>
+                ) : entry.kind === "day" ? (
                   <MessageScrollerItem key={`day-${entry.key}`} messageId={`day-${entry.key}`}>
                     <Marker variant="separator" className="justify-center py-1 text-xs font-medium">
                       {entry.words}

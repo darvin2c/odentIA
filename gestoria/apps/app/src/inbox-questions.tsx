@@ -3,32 +3,38 @@ import { Button, toast } from "@shared/ui"
 import { useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
 import { z } from "zod"
 import { api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
 import { ImproveButton, ImproveResult, useImprove } from "./product/text"
-import { SofiOrb } from "./storefront/sofi-orb"
 import { useStoreContext } from "./stores"
 
 /*
- * «Sofi espera tu respuesta» (lienzo «La ficha del producto y la vitrina», tablero 08): lo que una
- * clienta preguntó y la ficha no dice, arriba en la Bandeja. Se responde ahí mismo, sin ir a buscar
- * el producto: Sofi se lo escribe a la clienta en esa conversación y queda en la ficha para la
- * próxima. Ventas la propone para la ficha; la guarda quien cambia la ficha. Pasadas 2 horas sin
- * respuesta, Sofi le avisa a la clienta que el dato sigue pendiente (lo hace el servidor).
+ * Lo que Sofi no supo (lienzo «La Bandeja con AI Elements», tablero 06; antes, «La ficha del
+ * producto y la vitrina», tablero 08): la pregunta que la ficha del producto no responde queda
+ * marcada dentro del chat de cada persona que la hizo, y Sofi sigue atendiendo ese chat. Se
+ * responde ahí mismo, sin ir a buscar el producto: Sofi se lo escribe a cada persona, en su chat, y
+ * queda en la ficha del producto para la próxima. Ventas la propone para la ficha; la guarda quien
+ * cambia la ficha. Pasadas 2 horas sin respuesta, Sofi avisa que el dato sigue pendiente (lo hace
+ * el servidor).
  */
 
-type WaitingLine = {
+export type QuestionAsker = {
+  conversationId: string
+  customer: string | null
+  channel: string
+  /** Si lo atiende una persona del equipo, Sofi no le dice la respuesta: se la dices tú. */
+  handler: "sofi" | "person"
+  askedAt: string
+}
+
+export type WaitingLine = {
   productId: string
   product: string
   question: string
   ids: string[]
   people: number
-  customer: string | null
-  channel: string
-  conversationId: string
-  askedAt: string
+  askers: QuestionAsker[]
 }
 
 const CHANNELS: Record<string, string> = {
@@ -47,72 +53,140 @@ function since(iso: string): string {
   return hours < 48 ? "ayer" : `hace ${Math.round(hours / 24)} días`
 }
 
+/** Siempre se nombra a quien preguntó; sin nombre, se dice por dónde escribió. */
+export function askerName(asker: Pick<QuestionAsker, "customer" | "channel">): string {
+  return (
+    asker.customer?.trim() || `Cliente sin nombre de ${CHANNELS[asker.channel] ?? asker.channel}`
+  )
+}
+
+/** «Mónica Díaz», «Mónica Díaz y Luis Paredes», «Mónica Díaz, Luis Paredes y Ana Ruiz». */
+export function namesOf(askers: Pick<QuestionAsker, "customer" | "channel">[]): string {
+  const names = askers.map(askerName)
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} y ${names.at(-1)}` : (names[0] ?? "")
+}
+
 export const WAITING_KEY = (storeId: string) => ["sofi-espera", storeId]
 
-export function SofiWaits() {
-  const { store } = useStoreContext()
+/** Lo que Sofi espera en toda la tienda: la lista marca cada chat y cada chat, sus preguntas. */
+export function useWaitingQuestions(storeId: string) {
   const waiting = useQuery({
-    queryKey: WAITING_KEY(store.id),
-    queryFn: () => api<{ lines: WaitingLine[] }>(`/api/stores/${store.id}/questions/waiting`),
+    queryKey: WAITING_KEY(storeId),
+    queryFn: () => api<{ lines: WaitingLine[] }>(`/api/stores/${storeId}/questions/waiting`),
     refetchInterval: 15_000,
   })
-  const lines = waiting.data?.lines ?? []
-  const [first] = lines
-  // Una línea a la vista; la respuesta se abre ahí mismo, sin empujar la Bandeja hacia abajo.
-  const [open, setOpen] = useState(false)
-  if (!first) return null
+  return waiting.data?.lines ?? []
+}
+
+/** Las preguntas de un chat, con lo que preguntó esa persona primero. */
+export function linesOf(lines: WaitingLine[], chatId: string) {
+  return lines.filter((line) => line.askers.some((asker) => asker.conversationId === chatId))
+}
+
+/** «N preguntas para ti», sobre la caja del chat (como «temas por atender» en las clínicas). */
+export function ChatQuestions({
+  chatId,
+  lines,
+  onPick,
+}: {
+  chatId: string
+  lines: WaitingLine[]
+  onPick: (line: WaitingLine) => void
+}) {
   return (
     <section
-      aria-labelledby="sofi-espera"
-      className="mb-3 overflow-hidden rounded-2xl border border-agent-border bg-agent-soft"
+      aria-label="Preguntas para ti"
+      className="flex flex-col gap-1 rounded-2xl bg-muted/70 p-2"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
-        <SofiOrb size={28} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h2 id="sofi-espera" className="text-sm font-semibold">
-            Sofi espera tu respuesta
-            {lines.length > 1 ? (
-              <span className="font-normal text-muted-foreground">
-                {" "}
-                · 1 de {lines.length}: responde una y sale la siguiente
-              </span>
-            ) : null}
-          </h2>
-          <p className="truncate text-sm">
-            «{first.question}»{" "}
-            <span className="text-muted-foreground">
-              · {first.customer?.trim() || "Una clienta"}
-              {first.people > 1 ? ` y ${first.people - 1} más` : ""} ·{" "}
-              {CHANNELS[first.channel] ?? "Chat"} · {first.product} · {since(first.askedAt)}
-            </span>
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant={open ? "ghost" : "default"}
-          className="min-h-11 sm:min-h-8"
-          aria-expanded={open}
-          aria-controls={open ? "sofi-espera-respuesta" : undefined}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? "Ocultar" : "Responder"}
-        </Button>
-      </div>
-      {open ? (
-        <div id="sofi-espera-respuesta" className="border-t border-agent-border bg-card p-3">
-          <AnswerLine key={first.ids.join()} line={first} />
-        </div>
-      ) : null}
+      <p className="flex flex-wrap items-center gap-x-2 px-1.5 text-[13px]">
+        <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
+        <span className="font-semibold text-warning">
+          {lines.length === 1 ? "1 pregunta para ti" : `${lines.length} preguntas para ti`}
+        </span>
+        <span className="text-muted-foreground">
+          Sofi no la tiene en la ficha y sigue atendiendo. Tócala para responderla.
+        </span>
+      </p>
+      <ul className="flex max-h-36 flex-col gap-1 overflow-y-auto">
+        {lines.map((line) => {
+          const mine = line.askers.find((asker) => asker.conversationId === chatId)
+          const others = line.askers.filter((asker) => asker.conversationId !== chatId)
+          return (
+            <li key={line.ids.join()}>
+              <button
+                type="button"
+                onClick={() => onPick(line)}
+                className="flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-xl bg-background px-3 py-1.5 text-left text-[13px] outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+              >
+                <span className="min-w-[10rem] flex-1 basis-40">
+                  «{line.question}» <span className="text-muted-foreground">· {line.product}</span>
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {mine ? since(mine.askedAt) : null}
+                  {others.length ? ` · también ${namesOf(others)}` : null}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }
 
-function AnswerLine({ line }: { line: WaitingLine }) {
+/**
+ * A quién le escribe Sofi la respuesta: a quien ella atiende. A quien atiende una persona del
+ * equipo, Sofi no le escribe (el servidor no le pasa el turno): se le dice tú en su chat.
+ */
+function ToldBy({ askers }: { askers: QuestionAsker[] }) {
+  const sofi = askers.filter((asker) => asker.handler === "sofi")
+  const team = askers.filter((asker) => asker.handler === "person")
+  return (
+    <span className="block text-xs text-muted-foreground">
+      {sofi.length ? `Sofi se la envía a ${namesOf(sofi)}, en su chat. ` : null}
+      {team.length
+        ? `${namesOf(team)} ${team.length > 1 ? "están" : "está"} con el equipo: díselo tú en su chat.`
+        : null}
+    </span>
+  )
+}
+
+/** La respuesta para la ficha, en el lugar de la caja del chat mientras se escribe. */
+export function AnswerQuestion({ line, onClose }: { line: WaitingLine; onClose: () => void }) {
+  return (
+    <section
+      aria-label={`Respuesta para la ficha de ${line.product}`}
+      className="flex flex-col gap-2 rounded-2xl border-2 border-primary/70 bg-background p-3"
+    >
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="text-muted-foreground">Respuesta para la ficha de </span>
+          <b>{line.product}</b>: «{line.question}»
+          <ToldBy askers={line.askers} />
+        </p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="min-h-11 sm:min-h-8"
+          onClick={onClose}
+        >
+          Cancelar
+        </Button>
+      </div>
+      <AnswerLine key={line.ids.join()} line={line} onDone={onClose} />
+    </section>
+  )
+}
+
+function AnswerLine({ line, onDone }: { line: WaitingLine; onDone: () => void }) {
   const { store } = useStoreContext()
   const client = useQueryClient()
   const editor = store.permissions.includes("settings")
-  const who =
-    line.people > 1 ? `las ${line.people} clientas` : line.customer?.trim() || "la clienta"
+  const told = line.askers.filter((asker) => asker.handler === "sofi")
+  const said = told.length
+    ? `Sofi se lo dice a ${namesOf(told)}`
+    : "A quien atiende el equipo se lo dices tú"
   const send = useMutation({
     mutationFn: (answer: string) =>
       api<{ told: number }>(`/api/stores/${store.id}/questions/answer`, {
@@ -122,10 +196,11 @@ function AnswerLine({ line }: { line: WaitingLine }) {
     onSuccess: async () => {
       toast.success(
         editor
-          ? `Respondido. Sofi se lo dice a ${who} y queda en la ficha.`
-          : `Respondido. Sofi se lo dice a ${who}; la ficha la guarda el Dueño o un Administrador.`,
+          ? `Respondido. ${said} y queda en la ficha.`
+          : `Respondido. ${said}; la ficha la guarda el Dueño o un Administrador.`,
       )
       await client.invalidateQueries({ queryKey: WAITING_KEY(store.id) })
+      onDone()
       void client.invalidateQueries({ queryKey: HOME_KEY(store.id) })
     },
   })
@@ -191,8 +266,8 @@ function AnswerLine({ line }: { line: WaitingLine }) {
         </Button>
         <p className="text-sm text-muted-foreground">
           {editor
-            ? `Sofi se lo dice a ${who} y lo guarda en ${line.product}: la próxima vez responde sola.`
-            : `Sofi se lo dice a ${who}. La ficha la guarda el Dueño o un Administrador.`}
+            ? `Queda en la ficha de ${line.product}: la próxima vez Sofi responde sola.`
+            : "La ficha la guarda el Dueño o un Administrador."}
         </p>
       </div>
     </form>
