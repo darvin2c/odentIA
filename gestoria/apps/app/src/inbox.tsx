@@ -448,7 +448,7 @@ function Inbox() {
                 </div>
               ) : null}
               {canWrite && !outsideWindow && chat.channel === "whatsapp" ? (
-                <div role="group" aria-label="Atajos de WhatsApp">
+                <fieldset aria-label="Atajos de WhatsApp" className="m-0 min-w-0 border-0 p-0">
                   <Suggestions>
                     <Suggestion
                       suggestion="Enviar el pedido"
@@ -469,7 +469,7 @@ function Inbox() {
                       Pedir ubicación
                     </Suggestion>
                   </Suggestions>
-                </div>
+                </fieldset>
               ) : null}
               {shortcut.isError && shortcut.variables.chatId === chat.id && (
                 <p role="alert" className="px-1 text-sm text-destructive">
