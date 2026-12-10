@@ -6,9 +6,11 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./environment"
 /**
  * «Sofi no supo» (lienzo «La ficha del producto», tablero 12), contra su servidor y su base de
  * verdad: dos clientas preguntan en chats de verdad algo que la ficha no dice; Sofi (el modelo de
- * desarrollo, por su misma tubería) no lo inventa y lo deja a la tienda. En Inicio, «Te toca» lo
- * muestra en una sola línea («2 clientas esperan»), se responde una vez con «Responder», Sofi se
- * lo dice a cada una y queda en la ficha, en «Preguntas respondidas».
+ * desarrollo, por su misma tubería) no lo inventa, lo deja a la tienda y sigue atendiendo. En la
+ * Bandeja queda marcado dentro del chat de cada una, con su nombre («1 pregunta para ti»; lienzo
+ * «La Bandeja con AI Elements», tablero 06). En Inicio, «Te toca» lo muestra en una sola línea con
+ * los dos nombres, se responde una vez con «Responder», Sofi se lo dice a cada una y queda en la
+ * ficha, en «Preguntas respondidas».
  */
 
 const SHOTS = resolve("capturas")
@@ -89,13 +91,33 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
     const sofi = (said.conversation.messages as { author: string; text: string }[]).at(-1)!
     expect(sofi.text).toContain("No lo tengo confirmado. Le pregunto a la tienda y te escribo")
 
+    // La Bandeja: marcado en el chat de Carla, que sigue con Sofi, con quién más lo preguntó.
+    await page.setViewportSize(DESKTOP)
+    await page.goto(`${BASE}/inbox`)
+    await page.getByRole("button", { name: "Sofi atiende", exact: true }).click()
+    await page.getByRole("button", { name: /Carla.*1 pregunta para ti/ }).click()
+    await expect(page.getByRole("region", { name: "Mensajes" })).toContainText(
+      "«¿Destiñe al lavarla?»: Sofi no tiene este dato en la ficha de Sandalia de tiras",
+    )
+    const asked = page.getByRole("region", { name: "Preguntas para ti" })
+    await expect(asked).toContainText("también Valeria")
+    await asked.getByRole("button", { name: /¿Destiñe al lavarla\?/ }).click()
+    const answer = page.getByRole("region", {
+      name: "Respuesta para la ficha de Sandalia de tiras",
+    })
+    await expect(answer).toContainText("Sofi se la envía a Carla y Valeria, en su chat.")
+    await noSideScroll(page)
+    await shot(page, "sofi-no-supo-bandeja-1440")
+    await answer.getByRole("button", { name: "Cancelar" }).click()
+    await expect(asked).toBeVisible()
+
     // «Te toca»: una sola línea para las dos, con su único botón.
     await page.setViewportSize(DESKTOP)
     await page.goto(BASE)
     const toDo = page.getByRole("region", { name: "Te toca" })
     const line = toDo.getByRole("listitem").filter({ hasText: "«¿Destiñe al lavarla?»" })
     await expect(line).toHaveCount(1)
-    await expect(line.getByText(/2 clientas esperan/)).toBeVisible()
+    await expect(line.getByText(/Carla y Valeria esperan/)).toBeVisible()
     await noSideScroll(page)
     await shot(page, "sofi-no-supo-te-toca-1440")
     await line.getByRole("button", { name: "Responder" }).click()
@@ -109,7 +131,7 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
     await shot(page, "sofi-no-supo-responder-1440")
     await form.getByRole("button", { name: "Responder" }).click()
     await expect(
-      page.getByText("Respondido. Sofi se lo escribe a las 2 clientas, si atiende su chat."),
+      page.getByText("Respondido. Sofi se lo escribe a Carla y Valeria, si atiende su chat."),
     ).toBeVisible()
     await expect(line).toHaveCount(0)
 
