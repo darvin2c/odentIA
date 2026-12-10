@@ -13,16 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
   Tabs,
+  TabsList,
   TabsTrigger,
 } from "@shared/ui"
 import { Suggestion, Suggestions } from "@shared/ui/components/ai-elements/suggestion"
-import {
-  DetailDrawer,
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  ScrollingTabsList,
-} from "@shared/ui-patterns"
+import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft, MapPin, MessageCircle, PanelRight, Search, Send, X } from "lucide-react"
@@ -301,17 +296,22 @@ function Inbox() {
         >
           <div className="flex flex-col gap-2 border-b p-2">
             <Tabs value={group} onValueChange={(next) => setGroup(next as Group)}>
-              <ScrollingTabsList aria-label="Chats" className="w-full">
+              {/* Las tres caben siempre a lo ancho de la lista: no hay pestañas escondidas. */}
+              <TabsList aria-label="Chats" className="grid h-auto w-full grid-cols-3">
                 {groups.map((g) => {
                   const count = list.data ? rowsOf(g).length : null
                   return (
-                    <TabsTrigger key={g} value={g} className="min-h-11 flex-1 px-2 sm:min-h-9">
+                    <TabsTrigger
+                      key={g}
+                      value={g}
+                      className="min-h-11 min-w-0 gap-1 px-1 text-[13px] sm:min-h-9"
+                    >
                       {g}
                       {count ? <span className="tabular-nums opacity-80"> {count}</span> : null}
                     </TabsTrigger>
                   )
                 })}
-              </ScrollingTabsList>
+              </TabsList>
             </Tabs>
             <InputGroup>
               <InputGroupAddon>

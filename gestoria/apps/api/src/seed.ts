@@ -13,7 +13,7 @@ import {
   storeSupportAccess,
 } from "@gestoria/db"
 import type { AccountState } from "@shared/contract"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
 import { customersForOldChatsIn } from "./chat-customer.js"
 import { saveState } from "./contract.js"
 import { recomputeStoreIn } from "./customer-groups.js"
@@ -211,7 +211,21 @@ export async function seedDemoStore(
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     await seedDemoDelivered(tx as unknown as Db, DEMO_STORE_ID)
-    // Cada chat de la demo con su clienta, como nace hoy con el primer mensaje.
+    // Cada chat de la demo con su clienta. La demo sabe quién es quién (son personas de ficción con
+    // un solo nombre): el chat de quien ya tiene ficha va a esa. En una tienda real nunca se une por
+    // el nombre: lo sugiere «¿Es la misma clienta?». Los demás nacen con la suya, como hoy.
+    await tx.execute(sql`insert into conversation_customer_link
+        (store_id, conversation_id, customer_id, verified_by)
+      select c.store_id, c.id, k.id, 'semilla-rosa'
+      from conversation c
+      join lateral (select id from customer k where k.store_id = c.store_id
+        and k.merged_into is null and lower(k.name) = lower(btrim(c.customer_name))
+        order by k.created_at limit 1) k on true
+      where c.store_id = ${DEMO_STORE_ID} and c.channel in ('whatsapp', 'instagram', 'messenger')
+        and not exists (select 1 from conversation_customer_link l
+          where l.store_id = c.store_id and l.conversation_id = c.id)
+        and not exists (select 1 from sale_order o where o.store_id = c.store_id
+          and o.conversation_id = c.id and o.customer_id is not null)`)
     await customersForOldChatsIn(tx as unknown as Db, DEMO_STORE_ID)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).
     const email = invite?.trim().toLowerCase()
