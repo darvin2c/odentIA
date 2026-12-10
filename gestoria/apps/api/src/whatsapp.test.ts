@@ -9,6 +9,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
   conversation,
+  conversationCustomerLink,
   conversationMessage,
   conversationPhoto,
   customer,
@@ -328,6 +329,17 @@ describe("lo que llega por WhatsApp", () => {
     const conv = await theConversation()
     expect(conv.externalThreadId).toBe(`wa:${CUSTOMER}`)
     expect(conv.customerName).toBe("Valeria Núñez")
+    // Omnicanal: el chat nace con su clienta, con el nombre y el número que da WhatsApp.
+    const [born] = await db.ownerDb
+      .select({
+        name: customer.name,
+        phone: customer.phone,
+        by: conversationCustomerLink.verifiedBy,
+      })
+      .from(conversationCustomerLink)
+      .innerJoin(customer, eq(customer.id, conversationCustomerLink.customerId))
+      .where(eq(conversationCustomerLink.conversationId, conv.id))
+    expect(born).toEqual({ name: "Valeria Núñez", phone: `+${CUSTOMER}`, by: "channel:whatsapp" })
     const messages = await db.ownerDb
       .select()
       .from(conversationMessage)
@@ -376,11 +388,15 @@ describe("lo que llega por WhatsApp", () => {
       .from(conversationPhoto)
       .where(eq(conversationPhoto.messageId, message!.id))
     expect(photo?.contentType).toBe("image/jpeg")
-    // En el bucket de las clientas, en la carpeta de su conversación (todavía no tiene ficha),
-    // nunca en la base (ADR 0246).
+    // En el bucket de las clientas, en la carpeta de su ficha (nace con el primer mensaje), nunca
+    // en la base (ADR 0246).
+    const [link] = await db.ownerDb
+      .select({ customerId: conversationCustomerLink.customerId })
+      .from(conversationCustomerLink)
+      .where(eq(conversationCustomerLink.conversationId, message!.conversationId))
     expect(photo!.data).toBeNull()
     expect(photo!.objectKey).toBe(
-      `stores/${storeId}/conversations/${message!.conversationId}/messages/${message!.id}/${photo!.id}`,
+      `stores/${storeId}/customers/${link!.customerId}/messages/${message!.id}/${photo!.id}`,
     )
     expect(
       Buffer.compare(Buffer.from(buckets.attachments.files.get(photo!.objectKey!)!.bytes), jpeg),

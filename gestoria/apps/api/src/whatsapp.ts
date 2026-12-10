@@ -46,6 +46,7 @@ import type { Person } from "./account.js"
 import { adSourcesOf, noteAdSource } from "./ad-source.js"
 import { imageType } from "./catalog.js"
 import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
+import { customerForChatIn } from "./chat-customer.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
@@ -1342,7 +1343,10 @@ export async function conversationFor(
     // Dos avisos de la misma persona a la vez: uno la abre y el otro la encuentra.
     .onConflictDoNothing()
     .returning({ id: conversation.id })
-  if (created) return created.id
+  if (created) {
+    await customerForChatIn(ownerDb, storeId, created.id, channel, customerName, thread)
+    return created.id
+  }
   const again = await find()
   if (!again) throw new Error("whatsapp: la conversación no quedó")
   return again

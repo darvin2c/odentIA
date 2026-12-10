@@ -506,9 +506,15 @@ if (process.env.E2E_DEMO === "1") {
       'Calzados Rosa', ${sealSecret(SECRETS_KEY, DEMO_STORE_ID, "EAAdemo" + "x".repeat(40))}, 'xxxx',
       ${rosa.id}, now() - interval '3 days', 'facebook', true)
     on conflict (store_id) do nothing`)
-  // Los chats de WhatsApp de la demo (`seed-whatsapp.ts`) son de ese número: se les puede responder.
-  await db.ownerDb.execute(sql`update conversation set channel_account_id = '1379498931910941'
-    where store_id = ${DEMO_STORE_ID} and channel = 'whatsapp' and external_thread_id is not null`)
+  // Todos los chats de la demo llegaron por las cuentas conectadas: se les puede responder desde la
+  // Bandeja, como en una tienda real. El hilo es el de cada persona (de ficción) en su canal.
+  await db.ownerDb.execute(sql`update conversation set channel_account_id = '1379498931910941',
+      external_thread_id = coalesce(external_thread_id, '5199' || lpad((abs(hashtext(id::text)) % 10000000)::text, 7, '0'))
+    where store_id = ${DEMO_STORE_ID} and channel = 'whatsapp'`)
+  await db.ownerDb.execute(sql`update conversation c set channel_account_id = s.account_id,
+      external_thread_id = coalesce(c.external_thread_id, 'demo-' || c.id)
+    from social_connection s
+    where c.store_id = ${DEMO_STORE_ID} and s.store_id = c.store_id and s.channel = c.channel`)
 }
 
 serve({

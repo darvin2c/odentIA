@@ -764,7 +764,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "customer-history",
         q: "¿Cómo reconoce Sofi a la clienta si escribe por otro canal?",
         a: [
-          "Abre «Clienta y pedido». Si ya comprobaste quién te escribe, usa «Vincular con su ficha». Los chats de esa ficha quedan juntos y puedes elegir por qué canal responder. Sofi consulta fragmentos del historial cuando los necesita.",
+          "Cada chat nace con su clienta desde el primer mensaje, con el nombre que da el canal: si vuelve a escribir por la misma cuenta, es la misma ficha. Si la misma persona escribe por otro canal, gestorIA no las une solo: te lo sugiere en «¿Es la misma clienta?» (en Clientes y en Inicio) y tú decides. Unidas, sus chats y pedidos quedan juntos y Sofi consulta fragmentos del historial cuando los necesita.",
           "Al conectar un canal, los mensajes escritos antes de la conexión quedan en el historial. Para un aviso nuevo se revisan la cuenta, el permiso que corresponda y la ventana del canal al enviarlo.",
         ],
         needs: "sales.handle",

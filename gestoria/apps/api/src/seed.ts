@@ -14,6 +14,7 @@ import {
 } from "@gestoria/db"
 import type { AccountState } from "@shared/contract"
 import { and, eq, isNull } from "drizzle-orm"
+import { customersForOldChatsIn } from "./chat-customer.js"
 import { saveState } from "./contract.js"
 import { recomputeStoreIn } from "./customer-groups.js"
 import type { Buckets } from "./files.js"
@@ -210,6 +211,8 @@ export async function seedDemoStore(
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     await seedDemoDelivered(tx as unknown as Db, DEMO_STORE_ID)
+    // Cada chat de la demo con su clienta, como nace hoy con el primer mensaje.
+    await customersForOldChatsIn(tx as unknown as Db, DEMO_STORE_ID)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).
     const email = invite?.trim().toLowerCase()
     const [guest] = email
