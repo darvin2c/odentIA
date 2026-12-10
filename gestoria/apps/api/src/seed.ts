@@ -216,7 +216,7 @@ export async function seedDemoStore(
     // el nombre: lo sugiere «¿Es la misma clienta?». Los demás nacen con la suya, como hoy.
     await tx.execute(sql`insert into conversation_customer_link
         (store_id, conversation_id, customer_id, verified_by)
-      select c.store_id, c.id, k.id, 'semilla-rosa'
+      select c.store_id, c.id, k.id, 'channel:' || c.channel
       from conversation c
       join lateral (select id from customer k where k.store_id = c.store_id
         and k.merged_into is null and lower(k.name) = lower(btrim(c.customer_name))

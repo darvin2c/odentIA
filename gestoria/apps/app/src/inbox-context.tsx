@@ -73,8 +73,9 @@ export function CustomerContext({ customerId, ids }: { customerId: string; ids: 
       </div>
 
       <dl className="grid grid-cols-2 gap-2">
-        <Figure label="Compras">
-          {c.purchases ? plural(c.purchases, "compra", "compras") : "Ninguna"}
+        {/* Sus pedidos, también los por pagar; su grupo cuenta solo los pagados. */}
+        <Figure label="Pedidos">
+          {c.purchases ? plural(c.purchases, "pedido", "pedidos") : "Ninguno"}
         </Figure>
         <Figure label="Debe" tone={c.dueCents > 0 ? "warning" : undefined}>
           {c.dueCents > 0
@@ -108,7 +109,7 @@ export function CustomerContext({ customerId, ids }: { customerId: string; ids: 
       ) : null}
 
       {c.orders.length ? (
-        <Block title="Sus últimas compras">
+        <Block title="Sus últimos pedidos">
           <ul className="flex flex-col">
             {c.orders.slice(0, 3).map((order) => (
               <li key={order.id}>
