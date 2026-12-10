@@ -29,13 +29,21 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useQuery } from "@tanstack/react-query"
 import { CornerDownLeft, FileText, Paperclip } from "lucide-react"
-import { type ReactNode, useEffect, useMemo, useRef } from "react"
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { type Chat, channels, type Draft } from "./inbox-chat"
 import { api } from "./lib/api"
 
 /** Lo que WhatsApp, Instagram y Messenger aceptan como adjunto desde la Bandeja. */
 const ACCEPT =
   "image/jpeg,image/png,image/webp,audio/ogg,audio/mpeg,audio/wav,audio/mp4,application/pdf"
+
+/** Dictar usa la voz del navegador (Chrome, Edge, Safari); donde no la hay, no se ofrece. */
+function canDictate() {
+  return (
+    typeof window !== "undefined" &&
+    ("SpeechRecognition" in window || "webkitSpeechRecognition" in window)
+  )
+}
 
 /**
  * Responder a la clienta (PromptInput de AI Elements). El borrador vive en la Bandeja (por chat,
@@ -108,6 +116,7 @@ export function ReplyForm({
         id: current?.id ?? crypto.randomUUID(),
         ...(current?.template ? { template: current.template } : {}),
       })
+      setSent((n) => n + 1)
     },
   })
   // Un mensaje aprobado elegido o el envío ya hecho cambian el borrador desde fuera: el campo lo sigue.
@@ -123,6 +132,8 @@ export function ReplyForm({
   const preview = useMemo(() => (file ? URL.createObjectURL(file.file) : ""), [file])
   useEffect(() => () => (preview ? URL.revokeObjectURL(preview) : undefined), [preview])
   const label = `Responder por ${channels[chat.channel]}`
+  // Cada envío vuelve a montar el dictado: si seguía escuchando, se apaga con el mensaje que salió.
+  const [sent, setSent] = useState(0)
   return (
     <div className="flex flex-col gap-1.5">
       <form.AppField
@@ -183,6 +194,16 @@ export function ReplyForm({
                     }
                     value={field.state.value}
                     onChange={(e) => field.handleChange(e.target.value)}
+                    // PromptInput guarda lo pegado como adjunto propio, que la Bandeja no envía: un texto
+                    // se pega como texto, y una captura sola pasa a ser el archivo de este chat.
+                    onPaste={(e) => {
+                      const data = e.clipboardData
+                      if (data.types.includes("text/plain")) return
+                      const pasted = Array.from(data.files).find((f) => ACCEPT.includes(f.type))
+                      if (!pasted || !onPickFile) return
+                      e.preventDefault()
+                      onPickFile(pasted)
+                    }}
                   />
                 </PromptInputBody>
                 <PromptInputFooter>
@@ -190,7 +211,8 @@ export function ReplyForm({
                     {onPickFile ? (
                       <>
                         <PromptInputButton
-                          tooltip="Adjuntar una foto, un audio o un PDF"
+                          // Sin `tooltip`: el de PromptInputButton envuelve un botón dentro de otro.
+                          title="Adjuntar una foto, un audio o un PDF"
                           aria-label="Adjuntar archivo"
                           className="max-sm:size-11"
                           onClick={() => picker.current?.click()}
@@ -214,7 +236,7 @@ export function ReplyForm({
                     ) : null}
                     {onTemplates ? (
                       <PromptInputButton
-                        tooltip="Mensajes aprobados de WhatsApp"
+                        title="Mensajes aprobados de WhatsApp"
                         className="max-sm:min-h-11"
                         onClick={onTemplates}
                       >
@@ -222,17 +244,22 @@ export function ReplyForm({
                         <span className="max-sm:sr-only">Mensaje aprobado</span>
                       </PromptInputButton>
                     ) : null}
-                    <SpeechInput
-                      lang="es-PE"
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label="Dictar la respuesta"
-                      title="Dictar la respuesta"
-                      className="max-sm:size-11"
-                      onTranscriptionChange={(said) =>
-                        field.handleChange(text ? `${text.trimEnd()} ${said}` : said)
-                      }
-                    />
+                    {canDictate() ? (
+                      <SpeechInput
+                        key={sent}
+                        lang="es-PE"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="Dictar la respuesta"
+                        title="Dictar la respuesta"
+                        className="max-sm:size-11"
+                        onTranscriptionChange={(said) =>
+                          field.handleChange(
+                            text.trim() ? `${text.trimEnd()} ${said.trim()}` : said.trim(),
+                          )
+                        }
+                      />
+                    ) : null}
                   </PromptInputTools>
                   <PromptInputSubmit
                     size="sm"

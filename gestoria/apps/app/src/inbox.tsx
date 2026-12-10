@@ -405,6 +405,7 @@ function Inbox() {
               </p>
             )}
             <Thread
+              key={`thread-${chat.id}`}
               chat={chat}
               storeId={store.id}
               currency={store.currency}
@@ -447,26 +448,28 @@ function Inbox() {
                 </div>
               ) : null}
               {canWrite && !outsideWindow && chat.channel === "whatsapp" ? (
-                <Suggestions aria-label="Atajos de WhatsApp">
-                  <Suggestion
-                    suggestion="Enviar el pedido"
-                    disabled={shortcut.isPending}
-                    className="min-h-11 sm:min-h-8"
-                    onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
-                  >
-                    <Send className="size-3.5" aria-hidden />
-                    Enviar el pedido
-                  </Suggestion>
-                  <Suggestion
-                    suggestion="Pedir ubicación"
-                    disabled={shortcut.isPending}
-                    className="min-h-11 sm:min-h-8"
-                    onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
-                  >
-                    <MapPin className="size-3.5" aria-hidden />
-                    Pedir ubicación
-                  </Suggestion>
-                </Suggestions>
+                <div role="group" aria-label="Atajos de WhatsApp">
+                  <Suggestions>
+                    <Suggestion
+                      suggestion="Enviar el pedido"
+                      disabled={shortcut.isPending}
+                      className="min-h-11 sm:min-h-8"
+                      onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
+                    >
+                      <Send className="size-3.5" aria-hidden />
+                      Enviar el pedido
+                    </Suggestion>
+                    <Suggestion
+                      suggestion="Pedir ubicación"
+                      disabled={shortcut.isPending}
+                      className="min-h-11 sm:min-h-8"
+                      onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
+                    >
+                      <MapPin className="size-3.5" aria-hidden />
+                      Pedir ubicación
+                    </Suggestion>
+                  </Suggestions>
+                </div>
               ) : null}
               {shortcut.isError && shortcut.variables.chatId === chat.id && (
                 <p role="alert" className="px-1 text-sm text-destructive">
@@ -552,11 +555,6 @@ function Inbox() {
                     : {})}
                 />
               ) : null}
-              {upload.isError && upload.variables.chatId === chat.id && (
-                <p role="alert" className="px-1 text-sm text-destructive">
-                  {upload.error.message}
-                </p>
-              )}
             </div>
             {chat.channel === "whatsapp" && canWrite ? (
               <TemplatesDrawer

@@ -92,7 +92,7 @@ export function SofiWaits() {
           variant={open ? "ghost" : "default"}
           className="min-h-11 sm:min-h-8"
           aria-expanded={open}
-          aria-controls="sofi-espera-respuesta"
+          aria-controls={open ? "sofi-espera-respuesta" : undefined}
           onClick={() => setOpen(!open)}
         >
           {open ? "Ocultar" : "Responder"}

@@ -287,7 +287,12 @@ function FileAttachment({
   if (image)
     return url ? (
       <a href={url} target="_blank" rel="noreferrer" className="block">
-        <img src={url} alt={file.name} className="max-h-64 max-w-full rounded-lg object-contain" />
+        <img
+          src={url}
+          alt={file.name}
+          loading="lazy"
+          className="max-h-64 max-w-full rounded-lg object-contain"
+        />
       </a>
     ) : (
       <span className="block h-32 w-48 animate-pulse rounded-lg bg-muted">

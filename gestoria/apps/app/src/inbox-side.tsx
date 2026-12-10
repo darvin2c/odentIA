@@ -10,7 +10,7 @@ import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ChevronRight, Link2, Package, UserRound } from "lucide-react"
-import { useRef } from "react"
+import { useId, useRef } from "react"
 import { ChannelIcon, type Chat, channels, initials } from "./inbox-chat"
 import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
@@ -40,16 +40,21 @@ export function CustomerPanel({
   linked: () => void
 }) {
   const { store } = useStoreContext()
+  // El panel se arma dos veces en el celular (columna oculta y cajón): ids propios de cada copia.
+  const ids = useId()
   return (
     <div className="flex flex-col gap-5">
-      <section aria-labelledby="clienta" className="flex flex-col items-center gap-2 text-center">
+      <section
+        aria-labelledby={`${ids}-clienta`}
+        className="flex flex-col items-center gap-2 text-center"
+      >
         <Avatar className="size-14 text-lg">
           <AvatarFallback className="bg-primary/10 font-semibold text-primary">
             {initials(chat.name, chat.channel)}
           </AvatarFallback>
         </Avatar>
         <div className="flex flex-col items-center gap-0.5">
-          <h3 id="clienta" className="font-semibold">
+          <h3 id={`${ids}-clienta`} className="font-semibold">
             {chat.name ?? "Clienta"}
           </h3>
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -89,9 +94,9 @@ export function CustomerPanel({
           <LinkCustomer key={chat.id} base={base} chatId={chat.id} linked={linked} />
         )}
       </section>
-      <section aria-labelledby="pedidos" className="flex flex-col gap-2.5">
+      <section aria-labelledby={`${ids}-pedidos`} className="flex flex-col gap-2.5">
         <h3
-          id="pedidos"
+          id={`${ids}-pedidos`}
           className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
         >
           Pedidos de este chat
