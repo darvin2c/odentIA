@@ -310,7 +310,6 @@ import {
   noticePreview,
   noticePreviewInput,
   orderDetail,
-  orderInput,
   orderListQuery,
   packOrder,
   paysWithInput,
@@ -330,6 +329,7 @@ import {
   setShipping,
   shipInput,
   shippingInput,
+  teamOrderInput,
   undoInput,
   undoPayment,
   unpackOrder,
@@ -2853,7 +2853,7 @@ export function createApp(deps: AppDeps) {
     return c.json(await quoteOrder(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   app.post("/api/stores/:id/orders", async (c) => {
-    const input = await bodyOf(c, orderInput)
+    const input = await bodyOf(c, teamOrderInput)
     const order = await createOrder(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ order }, 201)
   })
