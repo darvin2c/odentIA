@@ -232,8 +232,8 @@ describe("mensajes aprobados", () => {
       </QueryClientProvider>,
     )
     const user = userEvent.setup()
-    await user.selectOptions(await screen.findByLabelText("Mensaje"), "gestoria_recordar_pago/es")
-    expect(screen.getByRole("option", { name: "Recordar pago" })).toBeTruthy()
+    await user.click(await screen.findByRole("combobox", { name: "Mensaje" }))
+    await user.click(await screen.findByRole("option", { name: "Recordar pago" }))
     expect((screen.getByLabelText("Nombre de la clienta") as HTMLInputElement).value).toBe("Carla")
     expect(document.body.textContent).not.toMatch(/\{\{\d\}\}/)
     expect(document.querySelector("mark")?.textContent).toBe("[Monto]")

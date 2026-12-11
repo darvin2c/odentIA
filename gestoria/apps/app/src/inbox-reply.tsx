@@ -301,7 +301,8 @@ type Template = {
 }
 
 /** El nombre de cada dato, aunque la API no lo mande. */
-const fieldLabel = (row: Template, index: number) => row.fields?.[index]?.label ?? `Dato ${index + 1}`
+const fieldLabel = (row: Template, index: number) =>
+  row.fields?.[index]?.label ?? `Dato ${index + 1}`
 
 /** Los datos sugeridos del chat para una plantilla, en el orden de sus {{n}}. */
 function suggested(row: Template): string[] {

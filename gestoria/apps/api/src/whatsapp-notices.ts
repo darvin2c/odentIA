@@ -155,7 +155,9 @@ export function describeTemplate(
       title = spec.label
       order = templateBody(spec.body).fields
     } else if (row.name.startsWith(`${spec.name}_t`)) {
-      const mine = custom.find((c) => c.notice === notice && customName(notice, c.version) === row.name)
+      const mine = custom.find(
+        (c) => c.notice === notice && customName(notice, c.version) === row.name,
+      )
       if (!mine) continue
       title = `${spec.label} (texto de la tienda)`
       order = templateBody(mine.customBody ?? spec.body).fields
