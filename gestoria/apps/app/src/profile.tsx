@@ -1,6 +1,9 @@
 import {
   Badge,
   Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   cn,
   FieldGroup,
   Popover,
@@ -19,8 +22,25 @@ import {
   useFormSubmitError,
 } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowRight, History, Lock, Pencil, UserRoundCheck, UserRoundX } from "lucide-react"
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react"
+import {
+  ArrowRight,
+  ChevronDown,
+  History,
+  Lock,
+  Pencil,
+  UserRoundCheck,
+  UserRoundX,
+} from "lucide-react"
+import {
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react"
 import { z } from "zod"
 import { api } from "./lib/api"
 import { CUSTOMER_KEY, type CustomerDetail } from "./lib/customers"
@@ -75,23 +95,67 @@ export function FromArgos({ children, className }: { children: ReactNode; classN
 }
 
 /**
+ * Dónde se dibuja la ficha: en su página, cada apartado es una tarjeta; al lado del chat (la
+ * Bandeja), un apartado plegable sin marco, para que la ficha entera quepa en una columna angosta.
+ */
+export type ProfileLayout = "page" | "panel"
+const ProfileLayoutContext = createContext<ProfileLayout>("page")
+export const ProfileLayoutProvider = ProfileLayoutContext.Provider
+export function useProfileLayout(): ProfileLayout {
+  return useContext(ProfileLayoutContext)
+}
+
+/**
  * Una tarjeta de la ficha (la tarjeta de página común: `elevated rounded-xl border bg-card`), con su
- * título, la frase que la explica si hace falta y su acción.
+ * título, la frase que la explica si hace falta y su acción. Al lado del chat es un apartado que se
+ * abre con su título (`defaultOpen` lo deja abierto) y su acción va dentro, arriba.
  */
 export function ProfileCard({
   title,
   subtitle,
   action,
   className,
+  defaultOpen = false,
   children,
 }: {
   title: string
   subtitle?: string
   action?: ReactNode
   className?: string
+  defaultOpen?: boolean
   children: ReactNode
 }) {
   const id = useId()
+  const layout = useProfileLayout()
+  if (layout === "panel")
+    return (
+      <Collapsible
+        defaultOpen={defaultOpen}
+        render={<section aria-labelledby={id} />}
+        className={cn("flex min-w-0 flex-col border-t", className)}
+      >
+        <h3 id={id} className="m-0">
+          <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-md text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 sm:min-h-9">
+            <span className="min-w-0 flex-1">{title}</span>
+            <ChevronDown
+              aria-hidden
+              className="size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
+            />
+          </CollapsibleTrigger>
+        </h3>
+        <CollapsibleContent className="flex min-w-0 flex-col gap-3 pb-3 text-sm">
+          {subtitle || action ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {subtitle ? (
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground">{subtitle}</p>
+              ) : null}
+              {action}
+            </div>
+          ) : null}
+          {children}
+        </CollapsibleContent>
+      </Collapsible>
+    )
   return (
     <section
       aria-labelledby={id}
@@ -227,7 +291,12 @@ function FactRow({
             <Popover>
               <PopoverTrigger
                 render={
-                  <Button variant="ghost" size="icon-sm" aria-label={`Historial de ${lower}`} />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="max-md:size-11"
+                    aria-label={`Historial de ${lower}`}
+                  />
                 }
               >
                 <History aria-hidden />
@@ -255,6 +324,7 @@ function FactRow({
               ref={correctButton}
               variant="ghost"
               size="xs"
+              className="max-md:min-h-11"
               aria-label={`Corregir ${lower}`}
               onClick={() => setEditing(true)}
             >
@@ -289,6 +359,7 @@ function FactRow({
                       key={option.raw}
                       size="xs"
                       variant="outline"
+                      className="max-md:min-h-11"
                       pending={pick.isPending && pick.variables?.value === option.raw}
                       disabled={pick.isPending}
                       onClick={() =>

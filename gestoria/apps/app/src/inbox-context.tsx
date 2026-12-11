@@ -1,31 +1,45 @@
-import { Badge, cn, Skeleton } from "@shared/ui"
+import { Badge, Button, cn, Skeleton } from "@shared/ui"
 import { ErrorState, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
-import { ChevronRight } from "lucide-react"
-import type { ReactNode } from "react"
-import { api } from "./lib/api"
+import { Plus, Repeat } from "lucide-react"
+import { type ReactNode, useId } from "react"
 import {
-  CUSTOMER_KEY,
-  type CustomerDetail,
-  channelsText,
-  plural,
-  SEGMENTS,
-  sinceText,
-} from "./lib/customers"
-import { stateName } from "./lib/orders"
+  ArgosComputes,
+  CustomerHistory,
+  CustomerOrders,
+  contactOf,
+  OrderList,
+  useCustomerSheets,
+  WhatWeKnow,
+} from "./customer-sections"
+import { api } from "./lib/api"
+import { CUSTOMER_KEY, type CustomerDetail, plural, SEGMENTS } from "./lib/customers"
 import { money } from "./lib/store"
 import { useOrderDrawer } from "./order/drawer"
+import { ArgosKnows, CustomerCampaignsCard, ProfileLayoutProvider, WhenToWrite } from "./profile"
 import { useStoreContext } from "./stores"
 
 /**
- * Todo el contexto de la clienta al lado del chat, como la persona en la Bandeja de las clínicas:
- * quién es, lo que se sabe de ella, lo que compra y lo que debe, sin salir de la conversación. Lee
- * la misma ficha que Clientes (`customerDetail`): una sola verdad.
+ * La ficha entera de la clienta al lado del chat: el chat es la venta y todo se hace desde aquí.
+ * Arriba lo principal (su grupo, lo que debe, sus pedidos en curso y anotarle uno); después los
+ * pedidos de este chat (`children`) y, plegados, los mismos apartados que su página de Clientes. Lee
+ * la misma ficha (`customerDetail`): una sola verdad. Cada pedido abre su cajón y cada cambio su
+ * hoja, sin salir de la Bandeja.
  */
-export function CustomerContext({ customerId, ids }: { customerId: string; ids: string }) {
+export function CustomerContext({
+  customerId,
+  chatName,
+  chatOrderIds,
+  children,
+}: {
+  customerId: string
+  /** El nombre con que llegó el chat: si su ficha dice otro, se muestra el de la ficha. */
+  chatName: string | null
+  /** Los pedidos de este chat, que van aparte con sus pagos: no se repiten en «En curso». */
+  chatOrderIds: string[]
+  children?: ReactNode
+}) {
   const { store } = useStoreContext()
-  const drawer = useOrderDrawer()
   const detail = useQuery({
     queryKey: CUSTOMER_KEY(store.id, customerId),
     queryFn: async () =>
@@ -34,27 +48,62 @@ export function CustomerContext({ customerId, ids }: { customerId: string; ids: 
   })
   if (detail.isPending)
     return (
-      <SkeletonRegion message="Trayendo su ficha…" className="flex flex-col gap-3">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </SkeletonRegion>
+      <>
+        <SkeletonRegion message="Trayendo su ficha…" className="flex flex-col gap-3">
+          <Skeleton className="h-4 w-3/4" />
+          <div className="grid grid-cols-2 gap-2">
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+          </div>
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+        </SkeletonRegion>
+        {children}
+      </>
     )
   if (detail.isError)
-    return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
-  const c = detail.data
+    return (
+      <>
+        <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
+        {children}
+      </>
+    )
+  return (
+    <CustomerFicha customer={detail.data} chatName={chatName} chatOrderIds={chatOrderIds}>
+      {children}
+    </CustomerFicha>
+  )
+}
+
+function CustomerFicha({
+  customer: c,
+  chatName,
+  chatOrderIds,
+  children,
+}: {
+  customer: CustomerDetail
+  chatName: string | null
+  chatOrderIds: string[]
+  children?: ReactNode
+}) {
+  const { store } = useStoreContext()
+  const drawer = useOrderDrawer()
+  // El panel se arma dos veces en el celular (columna oculta y cajón): ids propios de cada copia.
+  const ids = useId()
+  // Al crear el pedido se abre su cajón, en la Bandeja; si se une con otra ficha, la consulta ya
+  // trae la que quedó (la API sigue la unión): el chat sigue en su lugar.
+  const sheets = useCustomerSheets(c, { onOrderCreated: (orderId) => drawer.open(orderId) })
   const computed = c.computed ?? null
   const segment = computed ? SEGMENTS[computed.segment] : null
-  const contact = [channelsText(c.channels), ...c.phones, c.addresses[0]?.zone, sinceText(c.since)]
-    .filter(Boolean)
-    .join(" · ")
   const measure = computed?.measures[0]?.[0]
   const likes = computed?.categories
     .slice(0, 2)
     .map(([name]) => name)
     .join(" y ")
-  const wanted = computed?.wanted.slice(0, 2) ?? []
-  const notes = [c.note, ...c.members.map((m) => m.note)].filter(Boolean)
+  const open = c.orders.filter(
+    (o) => o.state !== "delivered" && o.state !== "cancelled" && !chatOrderIds.includes(o.id),
+  )
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-1.5">
@@ -68,8 +117,14 @@ export function CustomerContext({ customerId, ids }: { customerId: string; ids: 
             {segment.label}
           </Badge>
         ) : null}
+        {c.name !== chatName ? (
+          <p>
+            <span className="text-muted-foreground">En su ficha: </span>
+            <span className="font-medium">{c.name}</span>
+          </p>
+        ) : null}
         {c.whoLine && c.purchases ? <p className="text-pretty">{c.whoLine}</p> : null}
-        <p className="text-xs text-muted-foreground">{contact}</p>
+        <p className="text-xs break-words text-muted-foreground">{contactOf(c)}</p>
       </div>
 
       <dl className="grid grid-cols-2 gap-2">
@@ -86,73 +141,67 @@ export function CustomerContext({ customerId, ids }: { customerId: string; ids: 
         {likes ? <Figure label="Compra">{likes}</Figure> : null}
       </dl>
 
-      {notes.length ? (
-        <Block title="Lo que sabemos">
-          {notes.map((note) => (
-            <p key={note} className="whitespace-pre-line text-pretty">
-              {note}
-            </p>
-          ))}
-        </Block>
-      ) : null}
-
-      {wanted.length ? (
-        <Block title="Quiso y no compró">
-          <ul className="flex flex-col gap-1">
-            {wanted.map((w) => (
-              <li key={`${w.kind}-${w.at}`} className="text-pretty">
-                {w.text}
-              </li>
-            ))}
-          </ul>
-        </Block>
-      ) : null}
-
-      {c.orders.length ? (
-        <Block title="Sus últimos pedidos">
-          <ul className="flex flex-col">
-            {c.orders.slice(0, 3).map((order) => (
-              <li key={order.id}>
-                <button
-                  type="button"
-                  className="group flex min-h-11 w-full items-center justify-between gap-2 rounded-md py-1 text-left outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
-                  onClick={() => drawer.open(order.id)}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">
-                      {order.number} · {order.text}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">{stateName(order)}</span>
-                  </span>
-                  <span className="shrink-0 tabular-nums">
-                    {money(order.totalCents, order.currency ?? store.currency)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Block>
-      ) : null}
-
-      {c.similar.length ? (
-        <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
-          Hay otra ficha que puede ser ella:{" "}
-          <span className="font-medium text-foreground">
-            {c.similar.map((s) => [s.name, s.phone].filter(Boolean).join(" · ")).join(", ")}
-          </span>
-          . En su ficha completa decides si las unes: así sus chats y compras quedan juntos.
-        </p>
-      ) : null}
-
-      <Link
-        to="/s/$id/customers/$customerId"
-        params={{ id: store.id, customerId: c.id }}
-        className="inline-flex min-h-11 items-center gap-1 self-start rounded-md font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
-        aria-describedby={ids}
+      <Button
+        variant="outline"
+        size="sm"
+        className="min-h-11 w-full sm:min-h-8"
+        onClick={sheets.order}
       >
-        Ver su ficha completa
-        <ChevronRight className="size-4" aria-hidden />
-      </Link>
+        {c.repeat ? <Repeat aria-hidden /> : <Plus aria-hidden />}
+        {c.repeat ? "Repetir su último pedido" : "Anotarle un pedido"}
+      </Button>
+
+      {c.similar.map((other) => (
+        <div
+          key={other.id}
+          className="flex flex-col gap-2 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground"
+        >
+          <p>
+            <span className="font-medium text-foreground">
+              «{[other.name, other.phone].filter(Boolean).join(" · ")}»
+            </span>{" "}
+            podría ser ella. Si la unes, sus chats y compras quedan juntos.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-11 self-start sm:min-h-8"
+            onClick={() => sheets.compare(other.id)}
+          >
+            Comparar
+          </Button>
+        </div>
+      ))}
+
+      {open.length ? (
+        <section aria-labelledby={`${ids}-en-curso`} className="flex flex-col gap-1">
+          <h3
+            id={`${ids}-en-curso`}
+            className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+          >
+            Otros pedidos en curso
+          </h3>
+          <OrderList orders={open} campaigns={c.campaigns} onOpenOrder={drawer.open} />
+        </section>
+      ) : null}
+
+      {children}
+
+      {/* El resto de la ficha, plegado: se abre lo que se necesita, sin salir del chat. */}
+      <ProfileLayoutProvider value="panel">
+        <div className="flex flex-col">
+          <WhatWeKnow customer={c} onEdit={sheets.edit} defaultOpen={Boolean(c.note)} />
+          {c.profile ? <ArgosKnows customer={c} profile={c.profile} /> : null}
+          {computed ? <ArgosComputes computed={computed} campaigns={c.campaigns ?? null} /> : null}
+          <CustomerOrders customer={c} title="Todas sus compras" onOpenOrder={drawer.open} />
+          {c.campaigns ? (
+            <CustomerCampaignsCard customerName={c.name} campaigns={c.campaigns} />
+          ) : null}
+          {c.profile ? <WhenToWrite profile={c.profile} campaigns={c.campaigns} /> : null}
+          <CustomerHistory customer={c} onPick={sheets.pick} onSeparate={sheets.separate} />
+        </div>
+      </ProfileLayoutProvider>
+      {sheets.sheets}
     </div>
   )
 }
@@ -171,16 +220,5 @@ function Figure({
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className={cn("font-medium", tone === "warning" && "text-warning")}>{children}</dd>
     </div>
-  )
-}
-
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-1.5">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h4>
-      {children}
-    </section>
   )
 }
