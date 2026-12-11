@@ -3,7 +3,6 @@ import {
   AvatarBadge,
   AvatarFallback,
   Button,
-  Checkbox,
   cn,
   InputGroup,
   InputGroupAddon,
@@ -58,6 +57,7 @@ import {
 } from "./inbox-chat"
 import { AnswerQuestion, linesOf, useWaitingQuestions, type WaitingLine } from "./inbox-questions"
 import { ReplyForm, TemplatesDrawer } from "./inbox-reply"
+import { ReplyingTo, replyExtras } from "./inbox-replying"
 import { CustomerPanel } from "./inbox-side"
 import { messageDomId, Thread, type ThreadMark } from "./inbox-thread"
 import { api } from "./lib/api"
@@ -642,46 +642,15 @@ function Inbox() {
         ) : (
           <>
             {replyingHere ? (
-              <div className="flex items-start gap-2 rounded-xl border-l-[3px] border-primary/60 bg-primary/5 px-3 py-2 text-sm">
-                <p className="min-w-0 flex-1">
-                  <span className="block text-xs font-semibold text-foreground/80">
-                    Respondes a {chat.name ?? "la clienta"}
-                  </span>
-                  <span className="line-clamp-2 text-muted-foreground">{replyingHere.text}</span>
-                  {chat.channel !== "whatsapp" ? (
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {channels[chat.channel]} no muestra la cita: en tu respuesta dile a qué le
-                      respondes.
-                    </span>
-                  ) : null}
-                  {teachable ? (
-                    <label className="mt-2 flex cursor-pointer items-start gap-2 text-foreground">
-                      <Checkbox
-                        checked={teach}
-                        onCheckedChange={(next) => setTeach(next === true)}
-                        className="mt-0.5"
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium">
-                          Que Sofi lo sepa para todas
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          Queda en Sofi › «Lo que sabe», con las preguntas que le enseña la tienda.
-                          Ahí se cambia o se quita.
-                        </span>
-                      </span>
-                    </label>
-                  ) : null}
-                </p>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="min-h-11 shrink-0 sm:min-h-8"
-                  onClick={() => setReplying(null)}
-                >
-                  Quitar
-                </Button>
-              </div>
+              <ReplyingTo
+                name={chat.name}
+                channel={chat.channel}
+                replying={replyingHere}
+                teachable={teachable}
+                teach={teach}
+                onTeach={setTeach}
+                onRemove={() => setReplying(null)}
+              />
             ) : waitingMarks.length ? (
               <button
                 type="button"
@@ -806,8 +775,7 @@ function Inbox() {
                 send={(input) =>
                   reply.mutateAsync({
                     ...input,
-                    ...(replyingHere ? { replyTo: replyingHere.messageId } : {}),
-                    ...(replyingHere && teachable && teach ? { teachSofi: true } : {}),
+                    ...replyExtras(replyingHere, teachable, teach),
                   })
                 }
                 busy={reply.isPending || upload.isPending}
