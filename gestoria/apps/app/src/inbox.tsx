@@ -399,7 +399,7 @@ function Inbox() {
     <aside
       aria-label="Chats"
       // Los chats van sobre el fondo del costado, sin tarjetas: la conversación es la zona blanca.
-      className={cn("flex h-full min-h-0 min-w-0 flex-col lg:bg-muted", chat && "max-lg:hidden")}
+      className={cn("flex h-full min-h-0 min-w-0 flex-col", chat && "max-lg:hidden")}
     >
       <div className="flex flex-col gap-2 p-2 pb-1">
         <Tabs value={group} onValueChange={(next) => setGroup(next as Group)}>
@@ -892,7 +892,7 @@ function Inbox() {
     </div>
   )
   const sideColumn = (
-    <aside aria-label="Clienta y pedido" className="flex h-full min-h-0 flex-col lg:bg-muted/60">
+    <aside aria-label="Clienta y pedido" className="flex h-full min-h-0 flex-col">
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-4">
           {side ?? (
@@ -1014,7 +1014,7 @@ function ChatRow({
       type="button"
       aria-current={current}
       onClick={onOpen}
-      className="flex w-full items-start gap-3 rounded-xl p-2.5 text-left outline-none transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-card aria-current:shadow-xs aria-current:ring-1 aria-current:ring-primary/25"
+      className="flex w-full items-start gap-3 rounded-xl p-2.5 text-left outline-none transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-muted"
     >
       <Avatar size="lg" className="mt-0.5">
         <AvatarFallback className="bg-muted font-semibold">
