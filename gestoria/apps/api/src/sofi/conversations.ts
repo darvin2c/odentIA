@@ -1,5 +1,6 @@
 import {
   type ArgosAction,
+  accountCopy,
   argosActionSetting,
   conversation,
   conversationMessage,
@@ -9,6 +10,7 @@ import {
   type Db,
   MAX_PHOTO_BYTES,
   messageAttachment,
+  orderPayment,
   type PaymentKind,
   product,
   productVideo,
@@ -522,6 +524,76 @@ function usageOf(detail: Record<string, unknown>) {
 }
 
 /**
+ * La captura de pago de cada foto de la clienta: solo si su huella (SHA-256) es la de la captura
+ * anotada en un pago de un pedido de esta conversación y de esta tienda. Una consulta por hilo; nunca
+ * se adivina por el texto ni por el monto. Si la misma imagen está en varios pagos, gana la que
+ * espera confirmación y, después, la más nueva.
+ */
+async function paymentsOfPhotosIn(
+  tx: Db,
+  storeId: string,
+  orders: { id: string; number: string }[],
+  photoMessageIds: string[],
+) {
+  const found = new Map<
+    string,
+    {
+      orderId: string
+      orderNumber: string
+      paymentId: string
+      amountCents: number
+      status: "to_confirm" | "confirmed" | "mismatch"
+      confirmedBy?: string
+      confirmedAt?: string
+    }
+  >()
+  if (!orders.length || !photoMessageIds.length) return found
+  const numbers = new Map(orders.map((o) => [o.id, o.number]))
+  const rows = await tx
+    .select({
+      messageId: conversationPhoto.messageId,
+      orderId: orderPayment.orderId,
+      paymentId: orderPayment.id,
+      amountCents: orderPayment.amountCents,
+      status: orderPayment.status,
+      reviewedAt: orderPayment.reviewedAt,
+      reviewer: accountCopy.name,
+    })
+    .from(conversationPhoto)
+    .innerJoin(
+      orderPayment,
+      and(
+        eq(orderPayment.storeId, conversationPhoto.storeId),
+        sql`${orderPayment.photoSha256} = ${conversationPhoto.sha256}`,
+      ),
+    )
+    .leftJoin(accountCopy, eq(accountCopy.userId, orderPayment.reviewedBy))
+    .where(
+      and(
+        eq(conversationPhoto.storeId, storeId),
+        inArray(conversationPhoto.messageId, photoMessageIds),
+        inArray(orderPayment.orderId, [...numbers.keys()]),
+      ),
+    )
+    .orderBy(sql`(${orderPayment.status} = 'to_confirm') desc`, desc(orderPayment.createdAt))
+  for (const row of rows) {
+    if (found.has(row.messageId)) continue
+    found.set(row.messageId, {
+      orderId: row.orderId,
+      orderNumber: numbers.get(row.orderId)!,
+      paymentId: row.paymentId,
+      amountCents: row.amountCents,
+      status: row.status,
+      ...(row.status === "confirmed" && row.reviewer ? { confirmedBy: row.reviewer } : {}),
+      ...(row.status === "confirmed" && row.reviewedAt
+        ? { confirmedAt: row.reviewedAt.toISOString() }
+        : {}),
+    })
+  }
+  return found
+}
+
+/**
  * Una conversación como la ve quien tiene `role`. La de «Probar a Sofi» es de Configuración: solo
  * la abre quien la cambia, aunque atender (`sales.handle`) abra las de verdad. Lo que costó el
  * modelo, solo con `reports.view`.
@@ -645,6 +717,13 @@ async function viewIn(
         ).map((r) => r.messageId)
       : [],
   )
+  const paymentByMessage = await paymentsOfPhotosIn(
+    tx,
+    storeId,
+    orders.map((o) => ({ id: o.id, number: o.number })),
+    [...withPhoto],
+  )
+  const canConfirm = can(role, "payments.confirm")
   // Lo que espera a una persona, en el mensaje de la clienta (ADR 0247): la Bandeja lo marca ahí.
   const topics = await tx
     .select({
@@ -691,6 +770,10 @@ async function viewIn(
         followUp: m.followUp,
         byArgos: agentName(m.actorUserId) === "Argos",
         ...(m.author === "customer" ? { hasPhoto: withPhoto.has(m.id) } : {}),
+        // La captura de un pago que ya se anotó en un pedido de esta tienda: su acción va debajo.
+        ...(paymentByMessage.has(m.id)
+          ? { payment: { ...paymentByMessage.get(m.id)!, canConfirm } }
+          : {}),
         ...(m.author === "sofi"
           ? {
               basis: basisOf(m.detail, seesCost),

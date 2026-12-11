@@ -37,8 +37,9 @@ import { type ReactNode, useEffect, useState } from "react"
 import { type Chat, channels, dayWords } from "./inbox-chat"
 import { api } from "./lib/api"
 import { receiptWords } from "./lib/message-delivery"
-import type { ConversationMessage, WhatsAppBit } from "./lib/sofi"
+import type { ConversationMessage, ConversationView, WhatsAppBit } from "./lib/sofi"
 import { money } from "./lib/store"
+import { useOrderDrawer } from "./order/drawer"
 import { CustomerPhoto } from "./storefront/chat"
 import { SofiOrb } from "./storefront/sofi-orb"
 
@@ -118,6 +119,7 @@ export function Thread({
   currency,
   base,
   messages,
+  orders = [],
   pending,
   error,
   retry,
@@ -128,6 +130,8 @@ export function Thread({
   currency: string
   base: string
   messages: ConversationMessage[] | undefined
+  /** Los pedidos de este chat: de ahí salen el número y el total de «Pedido … · lo anotó Sofi». */
+  orders?: ConversationView["orders"]
   pending: boolean
   error: Error | null
   retry: () => void
@@ -176,6 +180,7 @@ export function Thread({
                       chat={chat}
                       storeId={storeId}
                       currency={currency}
+                      orders={orders}
                       base={base}
                       showChannel={multiChannel}
                     />
@@ -278,6 +283,7 @@ function InboxMessage({
   chat,
   storeId,
   currency,
+  orders,
   base,
   showChannel,
 }: {
@@ -290,6 +296,7 @@ function InboxMessage({
   chat: Chat
   storeId: string
   currency: string
+  orders: ConversationView["orders"]
   base: string
   showChannel: boolean
 }) {
@@ -361,6 +368,10 @@ function InboxMessage({
         ) : null}
         {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
         {m.whatsapp ? <WhatsAppPiece bit={m.whatsapp} currency={currency} /> : null}
+        {m.payment ? <PaymentStrip payment={m.payment} currency={currency} /> : null}
+        {m.orders?.length ? (
+          <NotedOrders ids={m.orders} orders={orders} currency={currency} />
+        ) : null}
         <div
           className={cn(
             "flex flex-wrap items-center gap-1 text-xs text-muted-foreground",
@@ -375,6 +386,134 @@ function InboxMessage({
         </div>
       </MessageContent>
     </Message>
+  )
+}
+
+/**
+ * Lo que pasó con la captura de un pago, debajo de la foto (lo pendiente en ámbar, con su botón;
+ * lo hecho en gris, con su enlace). Solo sale si la huella de la foto es la de un pago del pedido:
+ * el servidor lo une, aquí nunca se adivina. «Confirmar pago» abre el cajón en ese pago.
+ */
+function PaymentStrip({
+  payment,
+  currency,
+}: {
+  payment: NonNullable<ConversationMessage["payment"]>
+  currency: string
+}) {
+  const drawer = useOrderDrawer()
+  const amount = money(payment.amountCents, currency)
+  if (payment.status === "to_confirm")
+    return (
+      <div className="flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] text-foreground">
+        <p className="flex items-start gap-2.5 text-pretty">
+          <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-[2px] bg-warning" />
+          <span className="min-w-0 flex-1">
+            Pago de <strong>{amount}</strong> para {payment.orderNumber} ·{" "}
+            <strong>por confirmar</strong>
+          </span>
+        </p>
+        {payment.canConfirm ? (
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              className="min-h-11 sm:min-h-8"
+              onClick={() =>
+                drawer.open(payment.orderId, "confirm", { payment: payment.paymentId })
+              }
+            >
+              Confirmar pago
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    )
+  const when = payment.confirmedAt
+    ? new Date(payment.confirmedAt).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })
+    : null
+  return (
+    <GreyStrip
+      onOpen={() => drawer.open(payment.orderId)}
+      label={`Ver pedido ${payment.orderNumber}`}
+    >
+      {payment.status === "confirmed" ? (
+        <>
+          <Check className="size-4 shrink-0 text-success" aria-hidden />
+          <span>
+            Pago confirmado
+            {payment.confirmedBy ? ` por ${payment.confirmedBy}` : ""}
+            {when ? ` · ${when}` : ""}
+          </span>
+        </>
+      ) : (
+        <span>
+          Pago de {amount} para {payment.orderNumber} · no coincide con lo anotado
+        </span>
+      )}
+    </GreyStrip>
+  )
+}
+
+/** Los pedidos que Sofi anotó con este mensaje: su número, el total y «Ver pedido ›». */
+function NotedOrders({
+  ids,
+  orders,
+  currency,
+}: {
+  ids: string[]
+  orders: ConversationView["orders"]
+  currency: string
+}) {
+  const noted = ids.flatMap((id) => orders.find((o) => o.id === id) ?? [])
+  return (
+    <>
+      {noted.map((order) => (
+        <NotedOrder key={order.id} order={order} currency={order.currency ?? currency} />
+      ))}
+    </>
+  )
+}
+
+function NotedOrder({
+  order,
+  currency,
+}: {
+  order: ConversationView["orders"][number]
+  currency: string
+}) {
+  const drawer = useOrderDrawer()
+  return (
+    <GreyStrip onOpen={() => drawer.open(order.id)} label={`Ver pedido ${order.number}`}>
+      <ShoppingCart className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span>
+        Pedido <strong>{order.number}</strong> · {money(order.totalCents, currency)} · lo anotó Sofi
+      </span>
+    </GreyStrip>
+  )
+}
+
+/** Lo que ya está hecho: una franja gris con un enlace para abrirlo (un botón de verdad). */
+function GreyStrip({
+  children,
+  onOpen,
+  label,
+}: {
+  children: ReactNode
+  onOpen: () => void
+  label: string
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-muted/40 px-3 py-2 text-[13px] text-foreground">
+      <p className="flex min-w-0 flex-1 items-center gap-1.5 text-pretty">{children}</p>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onOpen}
+        className="inline-flex min-h-11 items-center rounded-md px-1 font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
+      >
+        Ver pedido ›
+      </button>
+    </div>
   )
 }
 
