@@ -1095,7 +1095,7 @@ describe("la tienda de ejemplo", () => {
       expect.objectContaining({
         question: "¿Dónde le digo a Sofi el horario de la tienda?",
         replies: [
-          expect.objectContaining({ body: expect.stringContaining("«Cuándo te pasa el chat»") }),
+          expect.objectContaining({ body: expect.stringContaining("«Cuándo te deja un mensaje»") }),
         ],
       }),
     ])
