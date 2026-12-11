@@ -43,6 +43,7 @@ import { inStore, StoreError } from "../stores.js"
 import { momentWords, storeClockIn } from "../time.js"
 import { whatsappViewOf } from "../whatsapp-chat.js"
 import { briefLineIn } from "./assignment.js"
+import { isTeachableTopic } from "./knowledge.js"
 import {
   choicesInput,
   choicesOf,
@@ -592,6 +593,7 @@ async function viewIn(
   const orders = await tx
     .select({
       id: saleOrder.id,
+      chatId: saleOrder.conversationId,
       number: saleOrder.code,
       state: saleOrder.state,
       /** El paso que se ve (`order-steps.ts`): el mismo de Pedidos. */
@@ -650,6 +652,7 @@ async function viewIn(
       reason: conversationTopic.reason,
       said: conversationTopic.said,
       messageId: sql<string | null>`${conversationTopic.askedMessageIds}[1]`,
+      orderId: conversationTopic.orderId,
       createdAt: conversationTopic.createdAt,
     })
     .from(conversationTopic)
@@ -713,7 +716,11 @@ async function viewIn(
       ...o,
       balance: balances.get(o.id) ?? unpaidBalance(o.totalCents),
     })),
-    topics,
+    // «teachable»: lo que Sofi no supo y quien responde puede enseñarle a Sofi (Configuración).
+    topics: topics.map(({ orderId, ...topic }) => ({
+      ...topic,
+      teachable: can(role, "settings") && isTeachableTopic({ reason: topic.reason, orderId }),
+    })),
     consentNotes: consents.map((c) => ({
       id: c.id,
       state: c.state,

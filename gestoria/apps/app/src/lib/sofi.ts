@@ -213,6 +213,8 @@ export interface ConversationView {
     reason: string
     said: string | null
     messageId: string | null
+    /** Lo que Sofi no supo y quien responde puede enseñarle (con permiso de Configuración). */
+    teachable?: boolean
     createdAt: string
   }[]
   /**
@@ -224,6 +226,8 @@ export interface ConversationView {
   brief?: BriefLine | null
   orders: {
     id: string
+    /** El chat del pedido (con chats unidos, el de este pedido). */
+    chatId?: string | null
     number: string
     state: OrderState
     step: OrderStep

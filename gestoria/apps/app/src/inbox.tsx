@@ -3,6 +3,7 @@ import {
   AvatarBadge,
   AvatarFallback,
   Button,
+  Checkbox,
   cn,
   InputGroup,
   InputGroupAddon,
@@ -31,7 +32,16 @@ import {
 } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { ArrowLeft, MapPin, MessageCircle, PanelRight, Search, Send, X } from "lucide-react"
+import {
+  ArrowLeft,
+  Banknote,
+  MapPin,
+  MessageCircle,
+  PanelRight,
+  Search,
+  Send,
+  X,
+} from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import {
   ChannelIcon,
@@ -79,6 +89,8 @@ function Inbox() {
   // El mensaje de la clienta que se está respondiendo: la respuesta sale citándolo.
   // «Ya está resuelto» desmarca sin escribirle: se confirma para que un clic sin querer no lo pierda.
   const [resolving, setResolving] = useState<{ chatId: string; messageId: string } | null>(null)
+  // «Que Sofi lo sepa para todas»: va marcada al responder lo que Sofi no supo.
+  const [teach, setTeach] = useState(true)
   const [replying, setReplying] = useState<{
     chatId: string
     messageId: string
@@ -177,12 +189,21 @@ function Inbox() {
         )
       ).conversation,
   })
-  // «Pedir ubicación» y el enlace de su pedido (decisión 12): una respuesta del equipo.
+  // Los atajos (decisiones 8 y 12): el enlace de su pedido, pedirle el pago y, en WhatsApp, su
+  // ubicación. Cada uno es una respuesta del equipo por el canal del chat.
   const shortcut = useMutation({
-    mutationFn: (input: { chatId: string; kind: "order" | "location" }) =>
+    mutationFn: (input: {
+      chatId: string
+      kind: "order" | "location" | "payment"
+      orderId?: string
+    }) =>
       api(`${base}/inbox/${input.chatId}/shortcut`, {
         method: "POST",
-        body: { id: crypto.randomUUID(), kind: input.kind },
+        body: {
+          id: crypto.randomUUID(),
+          kind: input.kind,
+          ...(input.orderId ? { orderId: input.orderId } : {}),
+        },
       }),
     onSuccess: (_, input) => refresh(input.chatId),
   })
@@ -198,6 +219,7 @@ function Inbox() {
       id: string
       text: string
       replyTo?: string
+      teachSofi?: boolean
       template?: { name: string; language: string }
     }) =>
       api(`${base}/inbox/${input.chatId}`, { method: "POST", body: { action: "reply", ...input } }),
@@ -278,6 +300,7 @@ function Inbox() {
     const source = message.sourceChatId ?? chat.id
     if (source !== chat.id) open(source)
     setAnswering(null)
+    setTeach(true)
     setReplying({ chatId: source, messageId, text: message.text })
     goTo(messageId)
   }
@@ -295,9 +318,22 @@ function Inbox() {
     return Boolean(row?.canReply && !row.closedAt)
   }
   // El atajo manda el más reciente; con uno solo, se nombra.
-  const sendable = (thread.data?.orders ?? []).filter((o) => !o.test && o.state !== "cancelled")
+  const sendable = (thread.data?.orders ?? []).filter(
+    (o) => !o.test && o.state !== "cancelled" && (!chat || !o.chatId || o.chatId === chat.id),
+  )
   const orderToSend: string | boolean =
     sendable.length === 1 ? sendable[0]!.number : sendable.length > 1
+  // «Pedirle el pago»: el último pedido de este chat que todavía debe algo y no se cobra al recibir.
+  const owing = sendable.filter(
+    (o) => o.balance.dueCents > 0 && o.paymentCollection !== "on_delivery",
+  )
+  const toCharge = owing.at(-1)
+  // Con casilla solo si el tema es de lo que Sofi no supo y la persona configura la tienda.
+  const teachable = Boolean(
+    replyingHere &&
+      store.permissions.includes("settings") &&
+      thread.data?.topics?.some((t) => t.messageId === replyingHere.messageId && t.teachable),
+  )
   // «¿Dan boleta?» ya cierra la frase: el punto va solo si le falta.
   const sentence = (text: string) => (/[.?!…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`)
   const topicMarks: ThreadMark[] = (thread.data?.topics ?? []).map((topic) => ({
@@ -615,6 +651,24 @@ function Inbox() {
                       respondes.
                     </span>
                   ) : null}
+                  {teachable ? (
+                    <label className="mt-2 flex cursor-pointer items-start gap-2 text-foreground">
+                      <Checkbox
+                        checked={teach}
+                        onCheckedChange={(next) => setTeach(next === true)}
+                        className="mt-0.5"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium">
+                          Que Sofi lo sepa para todas
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          Queda en Sofi › «Lo que sabe», con las preguntas que le enseña la tienda.
+                          Ahí se cambia o se quita.
+                        </span>
+                      </span>
+                    </label>
+                  ) : null}
                 </p>
                 <Button
                   size="sm"
@@ -688,8 +742,8 @@ function Inbox() {
                 ) : null}
               </div>
             ) : null}
-            {canWrite && !outsideWindow && chat.channel === "whatsapp" ? (
-              <fieldset aria-label="Atajos de WhatsApp" className="m-0 min-w-0 border-0 p-0">
+            {canWrite && !outsideWindow ? (
+              <fieldset aria-label="Atajos" className="m-0 min-w-0 border-0 p-0">
                 <Suggestions>
                   {/* Le manda a la clienta el enlace de la página de su pedido: solo si este chat tiene uno. */}
                   {orderToSend ? (
@@ -705,15 +759,32 @@ function Inbox() {
                         : `Enviarle el enlace de su pedido ${orderToSend}`}
                     </Suggestion>
                   ) : null}
-                  <Suggestion
-                    suggestion="Pedir ubicación"
-                    disabled={shortcut.isPending}
-                    className="min-h-11 sm:min-h-8"
-                    onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
-                  >
-                    <MapPin className="size-3.5" aria-hidden />
-                    Pedir ubicación
-                  </Suggestion>
+                  {toCharge ? (
+                    <Suggestion
+                      suggestion="Pedirle el pago"
+                      disabled={shortcut.isPending}
+                      className="min-h-11 sm:min-h-8"
+                      onClick={() =>
+                        shortcut.mutate({ chatId: chat.id, kind: "payment", orderId: toCharge.id })
+                      }
+                    >
+                      <Banknote className="size-3.5" aria-hidden />
+                      {sendable.length > 1
+                        ? `Pedirle el pago del pedido ${toCharge.number}`
+                        : "Pedirle el pago"}
+                    </Suggestion>
+                  ) : null}
+                  {chat.channel === "whatsapp" ? (
+                    <Suggestion
+                      suggestion="Pedir ubicación"
+                      disabled={shortcut.isPending}
+                      className="min-h-11 sm:min-h-8"
+                      onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
+                    >
+                      <MapPin className="size-3.5" aria-hidden />
+                      Pedir ubicación
+                    </Suggestion>
+                  ) : null}
                 </Suggestions>
               </fieldset>
             ) : null}
@@ -733,6 +804,7 @@ function Inbox() {
                   reply.mutateAsync({
                     ...input,
                     ...(replyingHere ? { replyTo: replyingHere.messageId } : {}),
+                    ...(replyingHere && teachable && teach ? { teachSofi: true } : {}),
                   })
                 }
                 busy={reply.isPending || upload.isPending}

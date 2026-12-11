@@ -17,7 +17,16 @@ import type { Person } from "./account.js"
 import { linkedChatsIn } from "./conversation-history.js"
 import { conversationRecordsIn, mergeCustomersIn } from "./customers.js"
 import { logEvent } from "./orders.js"
+import { can } from "./permissions.js"
+import { isTeachableTopic, NOT_KNOWN_PREFIX, teachSofiIn } from "./sofi/knowledge.js"
 import { inStore, StoreError } from "./stores.js"
+
+/** La pregunta que se guarda: las palabras de la clienta, o la del tema si no caben o no sirven. */
+function questionToTeach(said: string, reason: string) {
+  const own = said.trim().replace(/\s+/g, " ")
+  if (own.length >= 3 && own.length <= 200) return own
+  return reason.slice(NOT_KNOWN_PREFIX.length).trim().slice(0, 200)
+}
 
 const canReply = sql<boolean>`coalesce(public.inbox_destination(${conversation.channel},${conversation.channelAccountId}),false) and ${conversation.externalThreadId} is not null`
 const FROM = "áàäâãéèëêíìïîóòöôõúùüûñÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑ"
@@ -164,6 +173,11 @@ export const inboxAction = z.discriminatedUnion("action", [
     text: z.string().trim().min(1).max(4000),
     /** El mensaje de la clienta que responde: sale citado y se desmarca (ADR 0247). */
     replyTo: z.uuid().optional(),
+    /**
+     * «Que Sofi lo sepa para todas»: además de enviar, la pregunta y esta respuesta quedan en «Lo
+     * que sabe». Solo con un mensaje que Sofi no supo responder y con permiso de Configuración.
+     */
+    teachSofi: z.boolean().optional(),
     template: z
       .object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/), language: z.string().max(16) })
       .optional(),
@@ -219,7 +233,7 @@ export async function attend(
     hash: string
   },
 ) {
-  return inStore(db, person, storeId, "sales.handle", async (tx) => {
+  return inStore(db, person, storeId, "sales.handle", async (tx, role) => {
     if (!z.uuid().safeParse(chatId).success)
       throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
     const where = and(
@@ -341,10 +355,20 @@ export async function attend(
       return { ok: true }
     }
     const replyTo = action.action === "reply" ? action.replyTo : undefined
+    const teach = action.action === "reply" && action.teachSofi === true
+    if (teach && !can(role, "settings"))
+      throw new StoreError(
+        403,
+        "FORBIDDEN",
+        "Enseñarle a Sofi es de quien configura la tienda: envía la respuesta sin esa casilla",
+      )
+    if (teach && !replyTo)
+      throw new StoreError(409, "NOT_TEACHABLE", "Responde un mensaje para enseñárselo a Sofi")
+    let taught: { question: string } | null = null
     if (replyTo) {
       // Se cita un mensaje de la clienta de este mismo chat: el canal lo muestra como respuesta.
       const [quoted] = await tx
-        .select({ id: conversationMessage.id })
+        .select({ id: conversationMessage.id, text: conversationMessage.text })
         .from(conversationMessage)
         .where(
           and(
@@ -358,7 +382,11 @@ export async function attend(
         throw new StoreError(404, "NOT_FOUND", "Ese mensaje ya no está en este chat. Recarga.")
       // Con el candado del chat: si otra persona ya lo respondió, no sale una segunda respuesta.
       const [open] = await tx
-        .select({ id: conversationTopic.id })
+        .select({
+          id: conversationTopic.id,
+          reason: conversationTopic.reason,
+          orderId: conversationTopic.orderId,
+        })
         .from(conversationTopic)
         .where(
           and(
@@ -374,6 +402,15 @@ export async function attend(
           "TOPIC_CLOSED",
           "Ese mensaje ya lo respondió alguien del equipo. Recarga para verlo.",
         )
+      if (teach) {
+        if (!isTeachableTopic(open))
+          throw new StoreError(
+            409,
+            "NOT_TEACHABLE",
+            "Esto no es una pregunta que Sofi no supo: desmarca la casilla",
+          )
+        taught = { question: questionToTeach(quoted.text, open.reason) }
+      }
     }
     if (action.action === "reply") {
       const [saved] = await tx
@@ -421,6 +458,12 @@ export async function attend(
           filename: file.filename,
           objectKey: file.objectKey,
           contentType: file.contentType,
+        })
+      // Lo que se le enseña a Sofi se guarda con el envío: si falla, no sale ni queda a medias.
+      if (taught && action.action === "reply")
+        await teachSofiIn(tx, person, storeId, chatId, {
+          question: taught.question,
+          answer: action.text,
         })
     }
     if (replyTo) {

@@ -79,7 +79,7 @@ import { personalChatUrlIn } from "../storefront-chat.js"
 import { StoreError } from "../stores.js"
 import { momentWords } from "../time.js"
 import { CAROUSEL_CARDS, putLinesIn, type WhatsAppExtra } from "../whatsapp-chat.js"
-import { noteGapIn } from "./knowledge.js"
+import { NOT_KNOWN_PREFIX, noteGapIn } from "./knowledge.js"
 import type { ToolDef } from "./model.js"
 import {
   type AgentChoices,
@@ -2335,7 +2335,8 @@ async function handOff(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.hand_o
     await tx.insert(conversationTopic).values({
       storeId: ctx.storeId,
       conversationId: ctx.conversationId,
-      reason,
+      // Lo que no supo lleva su pregunta: la Bandeja deja que quien responde se la enseñe a Sofi.
+      reason: args.question ? `${NOT_KNOWN_PREFIX} ${args.question.trim()}`.slice(0, 200) : reason,
       said: (args.quote ?? message?.text ?? "").slice(0, 500) || null,
       askedMessageIds: message ? [message.id] : [],
       createdBy: SOFI_ACTOR,

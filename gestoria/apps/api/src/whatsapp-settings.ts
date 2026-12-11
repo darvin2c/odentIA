@@ -3,6 +3,7 @@ import {
   conversationMessage,
   type Db,
   saleOrder,
+  store,
   storeLink,
   storeWhatsappNotice,
 } from "@gestoria/db"
@@ -10,7 +11,10 @@ import { whatsappCloudApiAdapter } from "@shared/channels"
 import { and, desc, eq, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import { balanceIn } from "./balance.js"
 import { linkedChatsIn } from "./conversation-history.js"
+import { formatMoney } from "./money.js"
+import { sendSocial } from "./social-channels.js"
 import { storefrontOrderUrl } from "./storefront-payment.js"
 import { inStore, StoreError } from "./stores.js"
 import { lineConfigOf, sendWhatsApp, setUpLine, type WhatsAppDeps } from "./whatsapp.js"
@@ -121,17 +125,22 @@ export async function retryWhatsappSetup(
 export const shortcutInput = z.object({
   /** El id del mensaje, del navegador: repetirlo no lo manda dos veces. */
   id: z.uuid(),
-  kind: z.enum(["order", "location"]),
+  kind: z.enum(["order", "location", "payment"]),
+  /** El pedido de «order» y «payment»; sin él, el más reciente del chat que no se anuló. */
+  orderId: z.uuid().optional(),
 })
 
 const SHORTCUT_TEXT = {
   location: "Para que el repartidor llegue sin perderse, mándame tu ubicación.",
 } as const
 
+const DAY_MS = 86_400_000
+
 /**
- * «Enviar el pedido» (el botón «Ver mi pedido» del último pedido del chat) y «Pedir ubicación»
- * (decisión 12). Son una respuesta del equipo como cualquier otra: el chat pasa a la persona y
- * sale por WhatsApp dentro de las 24 horas.
+ * Los atajos de la Bandeja, en WhatsApp, Instagram y Messenger: «Enviarle el enlace de su pedido»,
+ * «Pedirle el pago» y, solo en WhatsApp, «Pedir ubicación» (decisión 12 y 8 del lienzo de la
+ * Bandeja). Son una respuesta del equipo como cualquier otra: el chat pasa a la persona y sale por
+ * su canal dentro de las 24 horas desde el último mensaje de la clienta.
  */
 export async function inboxShortcut(
   appDb: Db,
@@ -145,12 +154,14 @@ export async function inboxShortcut(
   if (!z.uuid().safeParse(chatId).success)
     throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
   const key = deps.secretsKey
-  await inStore(appDb, person, storeId, "sales.handle", async (tx) => {
+  const channel = await inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const [chat] = await tx
       .select({
         id: conversation.id,
         channel: conversation.channel,
         closedAt: conversation.closedAt,
+        lastCustomerAt: conversation.lastCustomerAt,
+        canReply: sql<boolean>`coalesce(public.inbox_destination(${conversation.channel},${conversation.channelAccountId}),false) and ${conversation.externalThreadId} is not null`,
       })
       .from(conversation)
       .where(
@@ -161,11 +172,19 @@ export async function inboxShortcut(
         ),
       )
     if (!chat) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
-    if (chat.channel !== "whatsapp" || chat.closedAt)
+    if (chat.channel === "web" || chat.closedAt || !chat.canReply)
       throw new StoreError(
         409,
-        "NOT_WHATSAPP",
-        "Este atajo es solo para un chat de WhatsApp abierto",
+        "NO_DESTINATION",
+        "Este atajo es solo para un chat abierto al que se puede responder",
+      )
+    if (input.kind === "location" && chat.channel !== "whatsapp")
+      throw new StoreError(409, "NOT_WHATSAPP", "Pedir la ubicación es solo para WhatsApp")
+    if (!chat.lastCustomerAt || Date.now() - chat.lastCustomerAt.getTime() >= DAY_MS)
+      throw new StoreError(
+        409,
+        "OUTSIDE_WINDOW",
+        "Pasaron 24 horas desde su último mensaje: podrás escribirle cuando vuelva a escribir",
       )
     let text: string
     let detail: Record<string, unknown>
@@ -174,23 +193,67 @@ export async function inboxShortcut(
       detail = { whatsapp: { type: "location_request" }, shortcut: "location" }
     } else {
       const [order] = await tx
-        .select({ id: saleOrder.id, code: saleOrder.code, state: saleOrder.state })
+        .select({
+          id: saleOrder.id,
+          code: saleOrder.code,
+          state: saleOrder.state,
+          conversationId: saleOrder.conversationId,
+          test: saleOrder.test,
+          paymentCollection: saleOrder.paymentCollection,
+          advanceCents: saleOrder.advanceCents,
+          totalCents: saleOrder.totalCents,
+        })
         .from(saleOrder)
         .where(
-          and(
-            eq(saleOrder.storeId, storeId),
-            eq(saleOrder.conversationId, chatId),
-            eq(saleOrder.test, false),
-          ),
+          input.orderId
+            ? and(eq(saleOrder.storeId, storeId), eq(saleOrder.id, input.orderId))
+            : and(
+                eq(saleOrder.storeId, storeId),
+                eq(saleOrder.conversationId, chatId),
+                eq(saleOrder.test, false),
+                ne(saleOrder.state, "cancelled"),
+              ),
         )
         .orderBy(desc(saleOrder.createdAt))
         .limit(1)
+      // Un pedido de otro chat (o de prueba) no se manda desde este.
+      if (input.orderId && (!order || order.conversationId !== chatId || order.test))
+        throw new StoreError(404, "NOT_FOUND", "Ese pedido no es de este chat")
       if (!order || order.state === "cancelled")
         throw new StoreError(409, "NO_ORDER", "Este chat todavía no tiene un pedido para enviar")
       if (!key) throw new StoreError(503, "UNAVAILABLE", "La página del pedido no está disponible")
       const url = await storefrontOrderUrl(tx, storeId, order.id, key)
-      text = `Tu pedido ${order.code} está aquí: ${url}`
-      detail = { shortcut: "order", orderId: order.id }
+      if (input.kind === "order") {
+        text = `Tu pedido ${order.code} está aquí: ${url}`
+        detail = { shortcut: "order", orderId: order.id }
+      } else {
+        // «Pedirle el pago»: lo que falta, con la página del pedido, donde la clienta ve y elige
+        // entre las formas de cobro que la tienda tiene configuradas (la misma página que usa Sofi).
+        const balance = await balanceIn(tx, order)
+        const owed =
+          order.paymentCollection === "on_delivery"
+            ? Math.max(
+                0,
+                Math.min(order.advanceCents, order.totalCents) -
+                  balance.confirmedCents -
+                  balance.pendingCents,
+              )
+            : balance.dueCents
+        if (owed < 1)
+          throw new StoreError(
+            409,
+            "NOTHING_DUE",
+            order.paymentCollection === "on_delivery" && balance.dueCents > 0
+              ? `El pedido ${order.code} se cobra al recibir: no hay nada que pedirle ahora`
+              : `El pedido ${order.code} no debe nada`,
+          )
+        const [{ currency } = { currency: "PEN" }] = await tx
+          .select({ currency: store.currency })
+          .from(store)
+          .where(eq(store.id, storeId))
+        text = `Para tu pedido ${order.code} falta pagar ${formatMoney(owed, currency)}. Elige cómo pagarlo aquí: ${url}`
+        detail = { shortcut: "payment", orderId: order.id, dueCents: owed }
+      }
     }
     // El mismo candado que Sofi: una respuesta suya en curso termina antes.
     for (const id of await linkedChatsIn(tx, storeId, chatId))
@@ -218,8 +281,14 @@ export async function inboxShortcut(
         updatedAt: new Date(),
       })
       .where(and(eq(conversation.storeId, storeId), eq(conversation.id, chatId)))
+    return chat.channel
   })
-  const work = sendWhatsApp(ownerDb, deps, { storeId, conversationId: chatId }).catch(() => {})
+  // WhatsApp sale enseguida; Instagram y Messenger, por su propio envío (el mismo de las respuestas).
+  const work = (
+    channel === "whatsapp"
+      ? sendWhatsApp(ownerDb, deps, { storeId, conversationId: chatId })
+      : sendSocial(ownerDb, deps)
+  ).catch(() => {})
   deps.track?.(work.then(() => {}))
   return { ok: true }
 }
