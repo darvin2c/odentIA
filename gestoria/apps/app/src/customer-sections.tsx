@@ -465,15 +465,24 @@ export function CustomerAddresses({ customer }: { customer: CustomerDetail }) {
 }
 
 /** «Lo que sabemos»: su contacto, la nota del equipo, sus direcciones y lo que debe. */
-export function WhatWeKnow({ customer, onEdit }: { customer: CustomerDetail; onEdit: () => void }) {
+export function WhatWeKnow({
+  customer,
+  onEdit,
+}: {
+  customer: CustomerDetail
+  /** Sin él, «Editar» lo pone quien la muestra (en la Bandeja, junto al título del panel). */
+  onEdit?: () => void
+}) {
   const { store } = useStoreContext()
   return (
     <ProfileCard
       title="Lo que sabemos"
       action={
-        <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={onEdit}>
-          Editar
-        </Button>
+        onEdit ? (
+          <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={onEdit}>
+            Editar
+          </Button>
+        ) : undefined
       }
     >
       <div className="flex flex-col gap-3">

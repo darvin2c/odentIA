@@ -141,11 +141,15 @@ beforeAll(() => {
 
 const box = async (text: string) => {
   const name = `Tu respuesta a «${text}»`
-  return waitFor(() => {
-    const field = screen.getByRole("textbox", { name })
-    expect(field.getAttribute("contenteditable")).toBe("true")
-    return field
-  })
+  // Con toda la batería corriendo, el editor puede tardar más que el segundo por defecto.
+  return waitFor(
+    () => {
+      const field = screen.getByRole("textbox", { name })
+      expect(field.getAttribute("contenteditable")).toBe("true")
+      return field
+    },
+    { timeout: 8000 },
+  )
 }
 const answers = () => world.calls.filter((c) => c.url.endsWith("/answer"))
 

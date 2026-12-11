@@ -105,10 +105,13 @@ export function PanelItem({
 export function PanelDetail({
   panel,
   title,
+  action,
   children,
 }: {
   panel: Panel
   title: string
+  /** Lo que se hace con lo abierto («Editar»), a la altura del título. */
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -123,9 +126,12 @@ export function PanelDetail({
           <ChevronLeft aria-hidden />
           Volver
         </Button>
-        <h3 ref={panel.headingRef} tabIndex={-1} className="text-base font-semibold outline-none">
-          {title}
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 ref={panel.headingRef} tabIndex={-1} className="text-base font-semibold outline-none">
+            {title}
+          </h3>
+          {action}
+        </div>
       </header>
       {children}
     </section>

@@ -179,12 +179,27 @@ function CustomerFicha({
     const view = panel.view
     return (
       <>
-        <PanelDetail panel={panel} title={titles[view]}>
+        <PanelDetail
+          panel={panel}
+          title={titles[view]}
+          action={
+            view === "known" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 sm:min-h-8"
+                onClick={sheets.edit}
+              >
+                Editar
+              </Button>
+            ) : undefined
+          }
+        >
           {view === "orders" ? (
             <OrdersView panel={panel} chat={chat} chatOrders={chatOrders} others={others} />
           ) : (
             <ProfileLayoutProvider value={view === "argos" ? "stacked" : "open"}>
-              {view === "known" ? <WhatWeKnow customer={c} onEdit={sheets.edit} /> : null}
+              {view === "known" ? <WhatWeKnow customer={c} /> : null}
               {view === "argos" ? (
                 <>
                   {profile ? <ArgosKnows customer={c} profile={profile} /> : null}
