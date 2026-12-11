@@ -56,7 +56,11 @@ vi.mock("../lib/draft-guard", () => ({
     return <div data-testid="guard" data-dirty={String(props.dirty)} />
   },
 }))
-vi.mock("./ai", () => ({ DataProposal: () => null, IndustryProposal: () => null, NewTypeProposal: () => null }))
+vi.mock("./ai", () => ({
+  DataProposal: () => null,
+  IndustryProposal: () => null,
+  NewTypeProposal: () => null,
+}))
 vi.mock("./warranty", () => ({ WarrantyLine: () => null }))
 vi.mock("./short-text", () => ({ ShortText: () => null }))
 
@@ -105,14 +109,51 @@ function show() {
   )
   return view
 }
-const box = (text: string) => screen.getByLabelText(`Tu respuesta a «${text}»`)
+// El campo es el editor con formato: baja aparte, así que se espera a que esté (no al campo simple).
+// ProseMirror (el editor con formato) mide la selección; jsdom no mide nada.
+beforeAll(() => {
+  const empty = () =>
+    ({
+      length: 0,
+      item: () => null,
+      [Symbol.iterator]: [][Symbol.iterator],
+    }) as unknown as DOMRectList
+  const rect = () =>
+    ({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      toJSON: () => ({}),
+    }) as DOMRect
+  Range.prototype.getClientRects ??= empty
+  Range.prototype.getBoundingClientRect ??= rect
+  for (const proto of [Text.prototype, Node.prototype] as unknown as {
+    getClientRects?: () => DOMRectList
+  }[])
+    proto.getClientRects ??= empty
+  document.elementFromPoint ??= () => null
+})
+
+const box = async (text: string) => {
+  const name = `Tu respuesta a «${text}»`
+  return waitFor(() => {
+    const field = screen.getByRole("textbox", { name })
+    expect(field.getAttribute("contenteditable")).toBe("true")
+    return field
+  })
+}
 const answers = () => world.calls.filter((c) => c.url.endsWith("/answer"))
 
 describe("«Lo que Sofi no supo»: responder desde la ficha", () => {
   it("guarda la respuesta en la ficha con save:true y lo dice", async () => {
     const u = userEvent.setup()
     show()
-    await u.type(box("¿Es apta para lluvia?"), "  Sí, es impermeable  ")
+    await u.type(await box("¿Es apta para lluvia?"), "  Sí, es impermeable  ")
     await u.click(screen.getAllByRole("button", { name: "Guardar en la ficha" })[0]!)
     await waitFor(() => expect(answers()).toHaveLength(1))
     expect(answers()[0]!.url).toBe("/api/stores/tienda-1/questions/q1/answer")
@@ -124,7 +165,7 @@ describe("«Lo que Sofi no supo»: responder desde la ficha", () => {
     const u = userEvent.setup()
     world.edit = false
     show()
-    await u.type(box("¿Viene en caja?"), "Sí")
+    await u.type(await box("¿Viene en caja?"), "Sí")
     await u.click(screen.getAllByRole("button", { name: "Proponer la respuesta" })[1]!)
     await waitFor(() => expect(answers()).toHaveLength(1))
     expect(answers()[0]!.body).toEqual({ answer: "Sí", save: true })
@@ -134,7 +175,7 @@ describe("«Lo que Sofi no supo»: responder desde la ficha", () => {
   it("nunca envía sola: escribir no manda nada", async () => {
     const u = userEvent.setup()
     show()
-    await u.type(box("¿Es apta para lluvia?"), "Sí")
+    await u.type(await box("¿Es apta para lluvia?"), "Sí")
     expect(answers()).toHaveLength(0)
   })
 
@@ -142,12 +183,14 @@ describe("«Lo que Sofi no supo»: responder desde la ficha", () => {
     const u = userEvent.setup()
     show()
     expect(screen.getByTestId("guard").dataset.dirty).toBe("false")
-    await u.type(box("¿Es apta para lluvia?"), "Sí")
+    await u.type(await box("¿Es apta para lluvia?"), "Sí")
     await waitFor(() => expect(screen.getByTestId("guard").dataset.dirty).toBe("true"))
     expect(world.guard.lost).toBe("Tu respuesta a «¿Es apta para lluvia?» todavía no se guardó.")
-    await u.type(box("¿Viene en caja?"), "No")
+    await u.type(await box("¿Viene en caja?"), "No")
     await waitFor(() =>
-      expect(world.guard.lost).toBe("Tus respuestas a lo que Sofi no supo todavía no se guardaron."),
+      expect(world.guard.lost).toBe(
+        "Tus respuestas a lo que Sofi no supo todavía no se guardaron.",
+      ),
     )
     expect(answers()).toHaveLength(0)
   })
@@ -155,11 +198,11 @@ describe("«Lo que Sofi no supo»: responder desde la ficha", () => {
   it("lo escrito a una pregunta no se pierde cuando otra se contesta", async () => {
     const u = userEvent.setup()
     show()
-    await u.type(box("¿Viene en caja?"), "Borrador")
-    await u.type(box("¿Es apta para lluvia?"), "Sí")
+    await u.type(await box("¿Viene en caja?"), "Borrador")
+    await u.type(await box("¿Es apta para lluvia?"), "Sí")
     await u.click(screen.getAllByRole("button", { name: "Guardar en la ficha" })[0]!)
     await waitFor(() => expect(answers()).toHaveLength(1))
-    expect((box("¿Viene en caja?") as HTMLTextAreaElement).value).toBe("Borrador")
+    expect((await box("¿Viene en caja?")).textContent).toBe("Borrador")
   })
 })
 
@@ -169,7 +212,7 @@ describe("«Lo que Sofi no supo»: lo que falla se dice en su campo", () => {
     show()
     await u.click(screen.getAllByRole("button", { name: "Guardar en la ficha" })[0]!)
     expect(await screen.findByText("Escribe tu respuesta.")).toBeTruthy()
-    expect(box("¿Es apta para lluvia?").getAttribute("aria-invalid")).toBe("true")
+    expect((await box("¿Es apta para lluvia?")).getAttribute("aria-invalid")).toBe("true")
     expect(answers()).toHaveLength(0)
   })
 
@@ -181,10 +224,10 @@ describe("«Lo que Sofi no supo»: lo que falla se dice en su campo", () => {
       })
     }
     show()
-    await u.type(box("¿Es apta para lluvia?"), "Cuesta 50")
+    await u.type(await box("¿Es apta para lluvia?"), "Cuesta 50")
     await u.click(screen.getAllByRole("button", { name: "Guardar en la ficha" })[0]!)
     expect(await screen.findByText("La respuesta no puede decir precios.")).toBeTruthy()
-    expect((box("¿Es apta para lluvia?") as HTMLTextAreaElement).value).toBe("Cuesta 50")
+    expect((await box("¿Es apta para lluvia?")).textContent).toBe("Cuesta 50")
     expect(world.toasts.some((t) => t.startsWith("error"))).toBe(false)
   })
 
@@ -196,7 +239,7 @@ describe("«Lo que Sofi no supo»: lo que falla se dice en su campo", () => {
         finish = () => resolve({ product: { id: "p1", questions: [] } })
       })
     show()
-    await u.type(box("¿Es apta para lluvia?"), "Sí")
+    await u.type(await box("¿Es apta para lluvia?"), "Sí")
     const button = screen.getAllByRole("button", { name: "Guardar en la ficha" })[0]!
     await u.click(button)
     await u.click(button)
