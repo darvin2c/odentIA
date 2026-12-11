@@ -155,7 +155,7 @@ function Inbox() {
         )
       ).conversation,
   })
-  // «Enviar el pedido» y «Pedir ubicación» (decisión 12): una respuesta del equipo.
+  // «Pedir ubicación» y el enlace de su pedido (decisión 12): una respuesta del equipo.
   const shortcut = useMutation({
     mutationFn: (input: { chatId: string; kind: "order" | "location" }) =>
       api(`${base}/inbox/${input.chatId}/shortcut`, {
@@ -259,6 +259,10 @@ function Inbox() {
     const row = list.data?.chats.find((c) => c.id === source)
     return Boolean(row?.canReply && !row.closedAt)
   }
+  // El atajo manda el más reciente; con uno solo, se nombra.
+  const sendable = (thread.data?.orders ?? []).filter((o) => !o.test && o.state !== "cancelled")
+  const orderToSend: string | boolean =
+    sendable.length === 1 ? sendable[0]!.number : sendable.length > 1
   const topicMarks: ThreadMark[] = (thread.data?.topics ?? []).map((topic) => ({
     id: topic.id,
     at: topic.createdAt,
@@ -673,15 +677,20 @@ function Inbox() {
                   {canWrite && !outsideWindow && chat.channel === "whatsapp" ? (
                     <fieldset aria-label="Atajos de WhatsApp" className="m-0 min-w-0 border-0 p-0">
                       <Suggestions>
-                        <Suggestion
-                          suggestion="Enviar el pedido"
-                          disabled={shortcut.isPending}
-                          className="min-h-11 sm:min-h-8"
-                          onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
-                        >
-                          <Send className="size-3.5" aria-hidden />
-                          Enviar el pedido
-                        </Suggestion>
+                        {/* Le manda a la clienta el enlace de la página de su pedido: solo si este chat tiene uno. */}
+                        {orderToSend ? (
+                          <Suggestion
+                            suggestion="Enviarle el enlace de su pedido"
+                            disabled={shortcut.isPending}
+                            className="min-h-11 sm:min-h-8"
+                            onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
+                          >
+                            <Send className="size-3.5" aria-hidden />
+                            {orderToSend === true
+                              ? "Enviarle el enlace de su pedido"
+                              : `Enviarle el enlace de su pedido ${orderToSend}`}
+                          </Suggestion>
+                        ) : null}
                         <Suggestion
                           suggestion="Pedir ubicación"
                           disabled={shortcut.isPending}

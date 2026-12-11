@@ -231,7 +231,7 @@ function AnswerLine({ line, onDone }: { line: WaitingLine; onDone: () => void })
             <field.FormattedTextField
               id={editorId}
               label="Tu respuesta"
-              profile="list"
+              profile="whatsapp"
               maxLength={500}
               placeholder="Escríbelo como se lo dirías."
               tools={

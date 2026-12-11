@@ -503,11 +503,10 @@ function AnswerQuestion({
       <FieldGroup className="gap-5">
         <form.AppField name="answer">
           {(field) => (
-            <field.TextareaField
+            <field.FormattedTextField
               label="Tu respuesta"
-              rows={3}
+              profile="whatsapp"
               maxLength={1000}
-              autoFocus
               description="Escríbela una vez. Sofi se lo dice con sus palabras, sin agregar datos."
             />
           )}

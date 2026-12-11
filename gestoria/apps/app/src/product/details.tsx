@@ -637,10 +637,10 @@ function AnswerBox({
     <form noValidate className="flex flex-col gap-2" onSubmit={submit}>
       <form.AppField name="answer" listeners={{ onChange: ({ value }) => onDraft(value) }}>
         {(field) => (
-          <field.TextareaField
+          <field.FormattedTextField
             label={`Tu respuesta a «${q.question}»`}
             hideLabel
-            rows={2}
+            profile="whatsapp"
             maxLength={1000}
             placeholder="Tu respuesta. Sofi la usará la próxima vez."
           />
