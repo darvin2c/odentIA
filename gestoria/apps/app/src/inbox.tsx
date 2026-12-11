@@ -644,8 +644,8 @@ function Inbox() {
                     </p>
                   ) : null}
                   {canWrite && outsideWindow ? (
-                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-                      <p className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                      <p className="min-w-[min(100%,16rem)] flex-1 text-pretty">
                         {chat.channel === "whatsapp"
                           ? "Pasaron 24 horas desde su último mensaje. Elige un mensaje aprobado para escribirle."
                           : "Pasaron 24 horas desde su último mensaje. Podrás responder cuando la clienta vuelva a escribir."}
