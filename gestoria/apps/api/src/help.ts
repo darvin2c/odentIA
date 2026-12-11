@@ -791,6 +791,16 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "inbox",
       },
       {
+        id: "message-action",
+        q: "¿Qué sale debajo de una captura o de un pedido en el chat?",
+        a: [
+          "Debajo de lo que pasó en un mensaje sale su acción, para no buscarla en la ficha. Si la foto de la clienta es la captura anotada en un pago de un pedido de ese chat, sale en ámbar el monto del pago, el pedido y que está por confirmar, con «Confirmar pago» (solo si puedes confirmar pagos): abre el pedido encima del chat, en ese pago, y ahí lo confirmas o lo cierras. Ya confirmado, sale en gris «Pago confirmado» con quién lo confirmó y a qué hora, y un enlace «Ver pedido». Si Sofi anotó un pedido con su respuesta, sale en gris el número del pedido, su total y que lo anotó Sofi, con el enlace «Ver pedido».",
+          "Solo se enlaza lo que ya está unido: la captura se reconoce porque es la misma imagen que se anotó en el pago, nunca por lo que dice el texto. Funciona igual en WhatsApp, Instagram y Messenger.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
         id: "attend-chat",
         q: "¿Cómo atiendo un chat sin que Sofi responda a la vez?",
         a: [

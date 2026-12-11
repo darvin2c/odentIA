@@ -188,8 +188,22 @@ export interface ConversationMessage {
     label: string | null
     urls: { video: string; poster: string } | null
   }[]
-  /** Los pedidos que anotó Sofi con esta respuesta: van como tarjeta del carrito. */
+  /** Los pedidos que anotó Sofi con esta respuesta: debajo del mensaje, «Ver pedido». */
   orders?: string[]
+  /**
+   * La foto de la clienta es la captura anotada en un pago de un pedido de este chat (la misma
+   * huella de la imagen): debajo va su acción. `canConfirm` lo decide el servidor por el permiso.
+   */
+  payment?: {
+    orderId: string
+    orderNumber: string
+    paymentId: string
+    amountCents: number
+    status: "to_confirm" | "confirmed" | "mismatch"
+    confirmedBy?: string
+    confirmedAt?: string
+    canConfirm: boolean
+  }
   /** De qué dato de la ficha salió la respuesta («Qué usó Sofi»), con dónde se completa. */
   used?: { label: string; target: string }[]
   /** Lo que no supo y le preguntó a la tienda. */

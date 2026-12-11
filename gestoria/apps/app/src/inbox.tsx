@@ -617,6 +617,7 @@ function Inbox() {
         currency={store.currency}
         base={base}
         messages={thread.data?.messages}
+        orders={thread.data?.orders}
         pending={thread.isPending}
         error={thread.error}
         retry={() => void thread.refetch()}
