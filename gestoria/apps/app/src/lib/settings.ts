@@ -820,9 +820,9 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     terms: ["oferta", "descuento", "rebaja", "envío gratis", "regalo", "negociar"],
   },
   {
-    text: "Cuándo te pasa el chat y tu horario",
+    text: "Cuándo te deja un mensaje y tu horario",
     section: "sofi",
-    terms: ["horario", "persona", "pasa", "molesta", "fuera de horario", "domingo"],
+    terms: ["horario", "persona", "pasa", "pasar el chat", "molesta", "fuera de horario", "domingo"],
   },
   {
     text: "Lo que sabe Sofi",

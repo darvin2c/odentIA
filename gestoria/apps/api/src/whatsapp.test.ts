@@ -694,6 +694,11 @@ describe("lo que llega por WhatsApp", () => {
   it("responder un mensaje marcado sale citándolo, lo desmarca a él solo y Sofi sigue", async () => {
     const chat = await theConversation()
     expect(chat.handler).toBe("sofi")
+    const marksOf = async () =>
+      (await call("lucia", "GET", base + "/inbox")).json.chats.find(
+        (c: { id: string }) => c.id === chat.id,
+      ).marks as number
+    const earlier = await marksOf()
     // Dos mensajes de la clienta que Sofi dejó para una persona (ADR 0247), en el mismo chat.
     const said = async (externalId: string, text: string) =>
       (
@@ -728,10 +733,7 @@ describe("lo que llega por WhatsApp", () => {
     const second = await mark(question, "Pregunta si dan boleta")
     const path = base + "/inbox/" + chat.id
     // Las dos esperan a una persona: la lista lo cuenta.
-    const listed = (await call("lucia", "GET", base + "/inbox")).json.chats.find(
-      (c: { id: string }) => c.id === chat.id,
-    )
-    expect(listed.marks).toBe(2)
+    expect(await marksOf()).toBe(earlier + 2)
     // Un mensaje que no es de este chat no se cita.
     const stray = { action: "reply", text: "Hola", id: randomUUID(), replyTo: randomUUID() }
     expect((await call("lucia", "POST", path, stray)).status).toBe(404)
@@ -767,7 +769,9 @@ describe("lo que llega por WhatsApp", () => {
     expect((await theConversation()).handler).toBe("sofi")
     expect(replies).toHaveLength(0)
     const view = await call("lucia", "GET", `${base}/conversations/${chat.id}`)
-    expect(view.json.conversation.topics.map((t: { id: string }) => t.id)).toEqual([second.id])
+    expect(view.json.conversation.topics.map((t: { id: string }) => t.id)).toContain(second.id)
+    expect(view.json.conversation.topics.map((t: { id: string }) => t.id)).not.toContain(first.id)
+    expect(await marksOf()).toBe(earlier + 1)
     expect(
       view.json.conversation.messages.find((m: { id: string }) => m.id === reply.id).replyTo,
     ).toBe(complaint.id)

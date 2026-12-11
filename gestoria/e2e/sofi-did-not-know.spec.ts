@@ -7,7 +7,7 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./environment"
  * «Sofi no supo» (lienzo «La ficha del producto», tablero 12), contra su servidor y su base de
  * verdad: dos clientas preguntan en chats de verdad algo que la ficha no dice; Sofi (el modelo de
  * desarrollo, por su misma tubería) no lo inventa, lo deja a la tienda y sigue atendiendo. En la
- * Bandeja queda marcado dentro del chat de cada una, con su nombre («1 pregunta para ti»; lienzo
+ * Bandeja queda marcado en el mensaje de cada una, con su nombre («1 mensaje para ti»; lienzo
  * «La Bandeja con AI Elements», tablero 06). En Inicio, «Te toca» lo muestra en una sola línea con
  * los dos nombres, se responde una vez con «Responder», Sofi se lo dice a cada una y queda en la
  * ficha, en «Preguntas respondidas».
@@ -94,15 +94,16 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
     // La Bandeja: marcado en el chat de Carla, que sigue con Sofi, con quién más lo preguntó.
     await page.setViewportSize(DESKTOP)
     await page.goto(`${BASE}/inbox`)
-    await page.getByRole("tab", { name: /^Sofi atiende/ }).click()
-    await page.getByRole("button", { name: /Carla.*1 pregunta para ti/ }).click()
+    // Un mensaje para una persona pone el chat en «Te esperan», aunque Sofi siga atendiéndolo.
+    await page.getByRole("tab", { name: /^Te esperan/ }).click()
+    await page.getByRole("button", { name: /Carla.*1 mensaje para ti/ }).click()
     // La pregunta va en su mensaje, con «Responder» ahí mismo.
     const thread = page.getByRole("region", { name: "Mensajes" })
     await expect(thread).toContainText(
       "Sofi no tiene en la ficha de Sandalia de tiras «¿Destiñe al lavarla?» y lo dejó para ti.",
     )
-    const asked = page.getByRole("region", { name: "Preguntas para ti" })
-    await expect(asked).toContainText("también Valeria")
+    const asked = page.getByRole("button", { name: "1 mensaje espera tu respuesta Ir al primero" })
+    await expect(asked).toBeVisible()
     await thread.getByRole("button", { name: "Responder", exact: true }).click()
     const answer = page.getByRole("region", {
       name: "Respuesta para la ficha de Sandalia de tiras",

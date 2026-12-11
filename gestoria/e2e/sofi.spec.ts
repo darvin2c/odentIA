@@ -184,13 +184,10 @@ test("el horario de atención se pone en Datos de la tienda, y en el teléfono l
   await bar.getByRole("button", { name: "Guardar" }).click()
   await expect(bar).toBeHidden()
   await page.goto(`${BASE}/sofi`)
-  await page.getByRole("tab", { name: "Cuándo te pasa el chat" }).click()
+  await page.getByRole("tab", { name: "Cuándo te deja un mensaje" }).click()
   await expect(page.getByText("Lunes a sábado, de 9 a. m. a 7 p. m.")).toBeVisible()
-  await expect(
-    page.getByText(
-      /«Te paso con una persona del equipo: te escribe por aquí .*desde las 9 a\. m\.»/,
-    ),
-  ).toBeVisible()
+  // Sofi nunca se calla: te deja el mensaje marcado y sigue contestando lo demás.
+  await expect(page.getByText("Te deja el mensaje marcado cuando…")).toBeVisible()
   await shot(page, "sofi-cuando-te-pasa")
   await page.setViewportSize(PHONE)
   await page.reload()

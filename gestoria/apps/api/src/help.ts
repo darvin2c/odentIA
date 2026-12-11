@@ -384,7 +384,7 @@ export const HELP_SCREENS = {
     path: "/sofi",
     opens: "settings",
     purpose:
-      "En el menú, en Tus agentes. Cómo vende Sofi, la vendedora de la tienda: cómo habla, qué ofrece, cuándo te pasa el chat, todo lo que sabe de tu negocio y lo que aprendió, y «Probar a Sofi», que abre la prueba en un panel.",
+      "En el menú, en Tus agentes. Cómo vende Sofi, la vendedora de la tienda: cómo habla, qué ofrece, qué te deja a ti, todo lo que sabe de tu negocio y lo que aprendió, y «Probar a Sofi», que abre la prueba en un panel.",
     terms: ["Sofi", "vendedora", "asistente", "bot", "probar", "lo que sabe", "lo que aprendió"],
   },
   probar: {
@@ -862,7 +862,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo le enseño a Sofi lo que debe saber?",
         a: [
           "En el menú, en Tus agentes, en Sofi, «Lo que sabe» muestra todo lo que Sofi sabe de tu negocio para atender a una clienta, por de dónde sale: cómo entregas (de Entregas), cómo cobras y en qué orden (de Cobros), cambios, devoluciones y garantía (de Cambios y devoluciones), tu tienda y cómo te contactan, con tu horario de atención y si tienes local (de Datos de la tienda), tus productos (de Catálogo), las promociones vigentes, lo que mira de cada clienta (sin mostrar datos de nadie) y lo que tú le enseñaste. Aquí solo se ve: cada grupo tiene su enlace «Cambiar en …» a la página donde se cambia.",
-          "Lo que le falta para vender (sin formas de entrega, sin medios de pago, sin horario o sin haber tocado «Usar esta política» en Cambios y devoluciones) sale arriba y en naranja, con lo que pasa mientras falte: Sofi no inventa, te pasa el chat. No tener local no falta: Sofi dice que venden por internet y envían.",
+          "Lo que le falta para vender (sin formas de entrega, sin medios de pago, sin horario o sin haber tocado «Usar esta política» en Cambios y devoluciones) sale arriba y en naranja, con lo que pasa mientras falte: Sofi no inventa, te deja el mensaje marcado. No tener local no falta: Sofi dice que venden por internet y envían.",
           "Lo único que se escribe aquí es «Lo que tú le enseñaste»: con «Agregar una pregunta» escribes una pregunta como la haría una clienta y su respuesta. Sofi la lee cuando le preguntan eso y la cuenta así. En «Lo que aprendió» ves lo que clientas preguntaron en tus chats y Sofi no supo: con «Responder» lo guardas ahí. En el celular, si hay preguntas por responder, una línea debajo de las pestañas dice cuántas y te lleva ahí. Nada se agrega solo.",
         ],
         needs: "settings",
@@ -873,7 +873,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo elijo cómo habla Sofi y qué puede ofrecer?",
         a: [
           "En el menú, en Tus agentes, en Sofi, cada parte tiene su «Cambiar». En «Cómo habla» eliges su tono viendo un ejemplo de cada uno (cercana, amable y formal o directa), si trata de tú o de usted, los emojis y cómo se presenta. En «Qué ofrece» marcas lo que puede ofrecer para cerrar: envío gratis, un descuento, un regalo o una rebaja si lleva dos.",
-          "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, quién aprueba los cambios dentro de tu política (una persona o Sofi) y qué hace fuera de tu horario de atención: sigue vendiendo o espera a una persona. El horario se cambia en Configuración, en Datos de la tienda. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
+          "En «Cuándo te deja un mensaje» eliges si te deja el mensaje marcado cuando la clienta está molesta o cuando el pedido pasa de un monto (Sofi nunca se calla: sigue contestando lo demás), quién aprueba los cambios dentro de tu política (una persona o Sofi) y qué hace fuera de tu horario de atención: sigue vendiendo o espera a una persona. El horario se cambia en Configuración, en Datos de la tienda. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
           "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas (o en las horas de separado de tu tienda, si son menos), nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
         ],
         needs: "settings",
@@ -918,7 +918,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Dónde pongo el horario de atención?",
         a: [
           "En Configuración, en Datos de la tienda, en «Contacto»: enciende «Horario de atención» y elige los días y las horas. Sofi lo usa para decir cuándo responde una persona, y «Lo que sabe» lo muestra.",
-          "Qué hace Sofi fuera de ese horario (sigue vendiendo o espera a una persona) se elige en Tus agentes, en Sofi, «Cuándo te pasa el chat». No es el horario en que Sofi le escribe primero a una clienta: ese está en Argos, en «Reglas», «Horario para escribir primero».",
+          "Qué hace Sofi fuera de ese horario (sigue vendiendo o espera a una persona) se elige en Tus agentes, en Sofi, «Cuándo te deja un mensaje». No es el horario en que Sofi le escribe primero a una clienta: ese está en Argos, en «Reglas», «Horario para escribir primero».",
         ],
         needs: "settings",
         screen: "datos",
@@ -928,7 +928,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Sofi hace los cambios y devoluciones sola?",
         a: [
           "Sofi informa tu política y deja cada cambio o devolución armado según ella, como un tema para tu equipo, sin dejar de contestar lo demás. Un reclamo también te llega así.",
-          "En el menú, en Tus agentes, en Sofi, «Cuándo te pasa el chat», el bloque «Lo revisa una persona y Sofi sigue atendiendo» dice quién aprueba los cambios dentro de tu política. Viene «Una persona»: alguien del equipo aprueba cada cambio. Con «Cambiar» eliges «Sofi»: aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
+          "En el menú, en Tus agentes, en Sofi, «Cuándo te deja un mensaje», el bloque «Lo revisa una persona y Sofi sigue atendiendo» dice quién aprueba los cambios dentro de tu política. Viene «Una persona»: alguien del equipo aprueba cada cambio. Con «Cambiar» eliges «Sofi»: aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
         ],
         needs: "settings",
         screen: "sofi",
@@ -1710,10 +1710,20 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "producto",
       },
       {
+        id: "mensaje-marcado",
+        q: "¿Qué es un mensaje marcado en la Bandeja y cómo lo respondo?",
+        a: [
+          "Sofi nunca se calla. Lo que no puede responder ella (la clienta pide hablar con una persona, un reclamo, algo que no sabe o lo que elegiste en «Cuándo te deja un mensaje») queda marcado en ese mensaje de la clienta, y Sofi le dice que eso se lo responde una persona del equipo y sigue contestando lo demás. Un mismo chat puede tener varios mensajes marcados.",
+          "El chat pasa a «Te esperan» y en la lista dice «1 mensaje para ti». Al abrirlo, cada mensaje marcado trae su «Responder»: tócalo y escribe. Tu respuesta sale citando ese mensaje (en WhatsApp la clienta la ve como respuesta a lo que escribió; Instagram y Messenger no muestran la cita, así que dile a qué le respondes) y el mensaje se desmarca. Responder lo marcado no le quita el chat a Sofi; para atender tú todo el chat está «Atender yo».",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
         id: "sofi-no-supo",
         q: "Sofi no supo responder algo de un producto, ¿cómo se lo enseño?",
         a: [
-          "Cuando la ficha no dice algo, Sofi no lo inventa: le dice a la clienta que no lo tiene confirmado, que le pregunta a la tienda y le escribe, y sigue vendiendo. Te llega un aviso al celular (si los tienes encendidos) y la pregunta queda marcada en el chat de cada persona que la hizo, con su nombre: en la lista dice «1 pregunta para ti». También sale en Inicio, en «Te toca». Si varias personas preguntan lo mismo, es una sola pregunta y se nombra a todas.",
+          "Cuando la ficha no dice algo, Sofi no lo inventa: le dice a la clienta que no lo tiene confirmado, que le pregunta a la tienda y le escribe, y sigue vendiendo. Te llega un aviso al celular (si los tienes encendidos) y la pregunta queda marcada en el mensaje de cada persona que la hizo, con «Responder»: en la lista dice «1 mensaje para ti». También sale en Inicio, en «Te toca». Si varias personas preguntan lo mismo, es una sola pregunta y se nombra a todas.",
           "En la Bandeja, abre el chat y toca la pregunta, encima de la caja: la caja cambia a «Respuesta para la ficha» del producto. Con «Responder y guardar en la ficha», Sofi se lo dice a cada persona que preguntó, en su chat, y queda en la ficha del producto (no en la de la persona). Mientras tanto, Sofi sigue atendiendo el chat. Si pasan 2 horas sin respuesta, Sofi le escribe a la clienta, una vez, que aún no le confirman ese dato y que le avisa apenas lo tenga.",
           "Tócala con «Responder»: escribe la respuesta una vez. Con «Que Sofi se lo diga», Sofi se la escribe a cada clienta que preguntó; con «Guardarlo en la ficha», queda en «Preguntas respondidas» y Sofi la usa la próxima vez.",
           "Quien atiende y no cambia la ficha la propone para la ficha; quien cambia la ficha la guarda, también desde la ficha, en «Lo que Sofi no supo», con «Guardar en la ficha». Lo que preguntaste en una prueba queda solo en la ficha.",

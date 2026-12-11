@@ -2447,7 +2447,7 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
     steps.push(
       use("hand_off_to_person", (r) => {
         // Sabe cuándo vuelve el equipo: lo dice ella, no un aviso fijo.
-        expect(String(r.messages[0]!.content)).toContain("vuelve mañana desde las 9 a. m.")
+        expect(JSON.stringify(r.messages)).toContain("mañana desde las 9 a. m.")
         return { reason: "Pide hablar con la dueña" }
       }),
       say("Le dejo tu mensaje a la dueña: te escribe por aquí mañana desde las 9 a. m."),

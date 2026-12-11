@@ -206,6 +206,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   en Datos (`teamHours` del `PATCH`; se guarda en `store_agent.team_hours`, donde lo lee Sofi, sin
   tocar la versión de sus opciones). Sofi solo elige qué hace fuera de él.
 - El contacto sale al pie de la página de la vitrina y Sofi lo da si se lo piden (como datos).
+- Sofi nunca se calla (ADR 0247): lo que no puede responder queda marcado en el mensaje de la
+  clienta y ella sigue; la persona lo responde citándolo. No se vuelve a pasar el chat entero salvo
+  apagada, en pausa o fuera del horario si la tienda eligió que espere.
 
 ## La configuración de la tienda (B3)
 
