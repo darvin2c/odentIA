@@ -28,10 +28,13 @@ import { useStoreContext } from "./stores"
  */
 export function CustomerContext({
   customerId,
+  chatName,
   chatOrderIds,
   children,
 }: {
   customerId: string
+  /** El nombre con que llegó el chat: si su ficha dice otro, se muestra el de la ficha. */
+  chatName: string | null
   /** Los pedidos de este chat, que van aparte con sus pagos: no se repiten en «En curso». */
   chatOrderIds: string[]
   children?: ReactNode
@@ -67,7 +70,7 @@ export function CustomerContext({
       </>
     )
   return (
-    <CustomerFicha customer={detail.data} chatOrderIds={chatOrderIds}>
+    <CustomerFicha customer={detail.data} chatName={chatName} chatOrderIds={chatOrderIds}>
       {children}
     </CustomerFicha>
   )
@@ -75,10 +78,12 @@ export function CustomerContext({
 
 function CustomerFicha({
   customer: c,
+  chatName,
   chatOrderIds,
   children,
 }: {
   customer: CustomerDetail
+  chatName: string | null
   chatOrderIds: string[]
   children?: ReactNode
 }) {
@@ -111,6 +116,12 @@ function CustomerFicha({
             <span aria-hidden className="size-1.5 rounded-full bg-current" />
             {segment.label}
           </Badge>
+        ) : null}
+        {c.name !== chatName ? (
+          <p>
+            <span className="text-muted-foreground">En su ficha: </span>
+            <span className="font-medium">{c.name}</span>
+          </p>
         ) : null}
         {c.whoLine && c.purchases ? <p className="text-pretty">{c.whoLine}</p> : null}
         <p className="text-xs break-words text-muted-foreground">{contactOf(c)}</p>
@@ -168,7 +179,7 @@ function CustomerFicha({
             id={`${ids}-en-curso`}
             className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
           >
-            En curso, de otros chats
+            Otros pedidos en curso
           </h3>
           <OrderList orders={open} campaigns={c.campaigns} onOpenOrder={drawer.open} />
         </section>

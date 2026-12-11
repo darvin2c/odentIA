@@ -98,6 +98,7 @@ export function CustomerPanel({
           {/* La ficha entera, con los pedidos de este chat después de lo principal. */}
           <CustomerContext
             customerId={chat.customerId}
+            chatName={chat.name}
             chatOrderIds={orders.map((order) => order.id)}
           >
             {chatOrders}

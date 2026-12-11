@@ -165,7 +165,7 @@ function Figure({
     <div
       className={cn(
         "flex min-w-0 flex-col gap-1 rounded-lg bg-surface-muted p-3",
-        wide && "@md:col-span-2",
+        wide && "sm:col-span-2",
       )}
     >
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -178,8 +178,7 @@ function Figure({
 /**
  * «Lo que Argos calcula»: su grupo con su porqué, lo que gastó, cada cuánto compra, lo que compra,
  * cómo paga y lo que quiso y no compró. Son cuentas fijas sobre sus pedidos pagados, cada noche:
- * nadie la mueve de grupo a mano. Sin compras, solo su grupo y lo que quiso. Dos columnas cuando
- * su lugar es ancho (por el ancho de su tarjeta, no de la pantalla: al lado del chat, una).
+ * nadie la mueve de grupo a mano. Sin compras, solo su grupo y lo que quiso.
  */
 export function ArgosComputes({
   computed,
@@ -194,13 +193,14 @@ export function ArgosComputes({
   const price = priceText(computed)
   const badges = boughtBadges(computed)
   const wanted = computed.wanted ?? []
+  // Al lado del chat, una columna: la columna es angosta aunque la pantalla sea ancha.
+  const panel = useProfileLayout() === "panel"
   return (
     <ProfileCard
       title="Lo que Argos calcula"
       subtitle="Con sus pedidos pagados, cada noche. Nadie la mueve a mano."
-      className="@container"
     >
-      <dl className="grid gap-2.5 @md:grid-cols-2">
+      <dl className={cn("grid gap-2.5", !panel && "sm:grid-cols-2")}>
         <Figure label="Su grupo" hint={computed.why} wide>
           <SegBadge segment={computed.segment} />
         </Figure>
@@ -281,8 +281,12 @@ export function OrderRow({
   onOpen?: (orderId: string) => void
 }) {
   const { store } = useStoreContext()
-  const className =
-    "grid w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2.5 text-left text-sm transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset @md:grid-cols-[3rem_minmax(0,1fr)_5.5rem_auto] min-h-11"
+  // Al lado del chat la columna es angosta aunque la pantalla sea ancha: el total va debajo.
+  const panel = useProfileLayout() === "panel"
+  const className = cn(
+    "grid w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2.5 text-left text-sm transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset",
+    panel ? "min-h-11" : "sm:grid-cols-[3rem_minmax(0,1fr)_5.5rem_auto]",
+  )
   const content = (
     <>
       <span className="font-mono tabular-nums">{o.number}</span>
@@ -301,14 +305,17 @@ export function OrderRow({
             Venta de la campaña «{soldBy.title}» · porque {soldBy.reason}
           </span>
         ) : null}
-        {/* En angosto el total va debajo de lo que llevó. */}
-        <span className="block text-xs tabular-nums text-muted-foreground @md:hidden">
+        {panel ? (
+          <span className="block text-xs tabular-nums text-muted-foreground">
+            {money(o.totalCents, o.currency ?? store.currency)}
+          </span>
+        ) : null}
+      </span>
+      {panel ? null : (
+        <span className="hidden text-right tabular-nums sm:block">
           {money(o.totalCents, o.currency ?? store.currency)}
         </span>
-      </span>
-      <span className="hidden text-right tabular-nums @md:block">
-        {money(o.totalCents, o.currency ?? store.currency)}
-      </span>
+      )}
       <StepBadge step={o.step} />
     </>
   )
@@ -348,7 +355,7 @@ export function OrderList({
 }) {
   const soldBy = soldByOf(campaigns)
   return (
-    <ul className="@container -mx-2 flex flex-col divide-y">
+    <ul className="-mx-2 flex flex-col divide-y">
       {orders.map((o) => (
         <li key={o.id}>
           <OrderRow order={o} soldBy={soldBy.get(o.number)} onOpen={onOpenOrder} />

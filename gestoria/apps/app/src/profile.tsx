@@ -291,7 +291,12 @@ function FactRow({
             <Popover>
               <PopoverTrigger
                 render={
-                  <Button variant="ghost" size="icon-sm" aria-label={`Historial de ${lower}`} />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="max-md:size-11"
+                    aria-label={`Historial de ${lower}`}
+                  />
                 }
               >
                 <History aria-hidden />
@@ -319,6 +324,7 @@ function FactRow({
               ref={correctButton}
               variant="ghost"
               size="xs"
+              className="max-md:min-h-11"
               aria-label={`Corregir ${lower}`}
               onClick={() => setEditing(true)}
             >
@@ -353,6 +359,7 @@ function FactRow({
                       key={option.raw}
                       size="xs"
                       variant="outline"
+                      className="max-md:min-h-11"
                       pending={pick.isPending && pick.variables?.value === option.raw}
                       disabled={pick.isPending}
                       onClick={() =>
