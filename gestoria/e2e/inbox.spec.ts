@@ -36,7 +36,7 @@ test("Ventas abre el chat, revisa el pedido en el celular y devuelve la atenció
   await page.screenshot({ path: resolve(shots, "desktop-chat.png") })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole("button", { name: "Clienta y pedido" }).click()
-  await expect(surface(page, "Clienta y pedido")).toContainText("Elena de la Bandeja")
+  await expect(surface(page, "Clienta y pedido")).toContainText("La clienta")
   await page.screenshot({ path: resolve(shots, "mobile-customer.png") })
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Responder por Messenger" }).click()

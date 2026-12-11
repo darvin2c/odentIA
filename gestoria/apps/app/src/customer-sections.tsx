@@ -36,9 +36,9 @@ import {
   WANTED_KIND,
 } from "./lib/customers"
 import { HOME_KEY } from "./lib/home"
+import type { OrderChannel } from "./lib/orders"
 import { type CustomerCampaigns, respondsText, shortDate } from "./lib/profile"
 import { money } from "./lib/store"
-import type { OrderChannel } from "./lib/orders"
 import { NewOrderSheet, type OrderDraft } from "./orders"
 import { StepBadge } from "./parts"
 import { ProfileCard, useProfileLayout } from "./profile"
@@ -48,7 +48,7 @@ import { useStoreContext } from "./stores"
  * Los apartados de la ficha de la clienta, los mismos en su página (Clientes) y al lado del chat
  * (Bandeja): lo que Argos calcula, sus compras, lo que sabemos, su historia y las hojas para
  * editarla, unirla, separarla y anotarle un pedido. Cada apartado es una `ProfileCard`: en la página
- * es una tarjeta; al lado del chat, un apartado plegable (`ProfileLayoutProvider`). Lo que cambia
+ * es una tarjeta; al lado del chat, un apartado que se abre en el panel (`ProfileLayoutProvider`). Lo que cambia
  * entre las dos es adónde lleva un pedido: a su página o a su cajón, sin salir del chat.
  */
 
@@ -155,7 +155,7 @@ export function orderDraftOf(
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId()
   // Un nivel debajo del título de su tarjeta: h2 en la página, h3 al lado del chat.
-  const Heading = useProfileLayout() === "panel" ? "h4" : "h3"
+  const Heading = useProfileLayout() === "page" ? "h3" : "h4"
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2 border-t pt-4">
       <Heading
@@ -214,7 +214,7 @@ export function ArgosComputes({
   const badges = boughtBadges(computed)
   const wanted = computed.wanted ?? []
   // Al lado del chat, una columna: la columna es angosta aunque la pantalla sea ancha.
-  const panel = useProfileLayout() === "panel"
+  const panel = useProfileLayout() !== "page"
   return (
     <ProfileCard
       title="Lo que Argos calcula"
@@ -302,7 +302,7 @@ export function OrderRow({
 }) {
   const { store } = useStoreContext()
   // Al lado del chat la columna es angosta aunque la pantalla sea ancha: el total va debajo.
-  const panel = useProfileLayout() === "panel"
+  const panel = useProfileLayout() !== "page"
   const className = cn(
     "grid w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2.5 text-left text-sm transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset",
     panel ? "min-h-11" : "sm:grid-cols-[3rem_minmax(0,1fr)_5.5rem_auto]",
@@ -465,20 +465,11 @@ export function CustomerAddresses({ customer }: { customer: CustomerDetail }) {
 }
 
 /** «Lo que sabemos»: su contacto, la nota del equipo, sus direcciones y lo que debe. */
-export function WhatWeKnow({
-  customer,
-  onEdit,
-  defaultOpen,
-}: {
-  customer: CustomerDetail
-  onEdit: () => void
-  defaultOpen?: boolean
-}) {
+export function WhatWeKnow({ customer, onEdit }: { customer: CustomerDetail; onEdit: () => void }) {
   const { store } = useStoreContext()
   return (
     <ProfileCard
       title="Lo que sabemos"
-      defaultOpen={defaultOpen}
       action={
         <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={onEdit}>
           Editar

@@ -47,6 +47,12 @@ vi.mock("./deliveries", async (original) => ({
   useDeliveryAction: () => ({ mutate: mocks.courierMutate, isPending: false, isError: false }),
 }))
 
+vi.mock("./parts", async (original) => ({
+  ...(await original<typeof import("./parts")>()),
+  ReceiptImage: () => <img alt="Captura del pago" src="data:," />,
+  ReceiptCheckNote: () => null,
+}))
+
 afterEach(cleanup)
 beforeEach(() => {
   mocks.api.mockReset()
@@ -65,6 +71,9 @@ function orderOf(over: Partial<OrderDetail> = {}): OrderDetail {
     number: "0066",
     state: "to_pay",
     test: false,
+    currency: "PEN",
+    customerName: "Rocío Salas",
+    flashExpired: false,
     deliveryType: "DeliveryModeOwnFleet",
     exchangeOf: null,
     returnable: [],
@@ -187,16 +196,73 @@ describe("la tarjeta del pedido", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Este chat ya no está abierto")
   })
 
-  it("«Confirmar pago» abre en el cajón la captura que espera", async () => {
-    mocks.order = orderOf({
+  const withCapture = () =>
+    orderOf({
       state: "to_confirm",
+      balance: { dueCents: 0, pendingCents: 12000 } as OrderDetail["balance"],
       payments: [
-        { id: "p1", status: "to_confirm", createdAt: "2026-12-11T14:00:00Z" },
+        {
+          id: "p1",
+          status: "to_confirm",
+          createdAt: "2026-12-11T14:00:00Z",
+          amountCents: 12000,
+          methodName: "Yape",
+          operation: "00123456",
+          hasPhoto: true,
+          overIfConfirmedCents: 0,
+        },
       ] as OrderDetail["payments"],
     })
+
+  it("con una captura por confirmar sale el bloque con todo lo que hay que ver, y nunca «Pedirle el pago»", () => {
+    mocks.order = withCapture()
     renderCard()
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar pago" }))
+    const block = screen.getByRole("region", { name: "Pago por confirmar" })
+    const text = block.textContent?.replace(/\u00a0/g, " ") ?? ""
+    expect(text).toContain("Yape")
+    expect(text).toContain("S/ 120")
+    expect(text).toContain("00123456")
+    expect(text).toContain("Coincide con lo que debe (S/ 120)")
+    expect(text).toContain("Mira tu Yape y confirma solo si llegó.")
+    expect(screen.getByRole("img", { name: "Captura del pago" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Pedirle el pago" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Anotar un pago" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Confirmar pago" })).toBeNull()
+  })
+
+  it("«Sí, llegó» llama a la misma revisión del cajón", async () => {
+    mocks.order = withCapture()
+    renderCard()
+    await userEvent.click(screen.getByRole("button", { name: /Sí, llegó S\/\s120/ }))
+    expect(mocks.courierMutate).toHaveBeenCalledWith(
+      {
+        path: "payments/p1/review",
+        body: { decision: "confirm", notify: true },
+        done: "Pago confirmado.",
+      },
+      expect.any(Object),
+    )
+  })
+
+  it("«No coincide» sigue en el cajón, donde se escribe el motivo; una diferencia se dice", async () => {
+    const order = withCapture()
+    order.payments[0] = { ...order.payments[0], amountCents: 5000 } as OrderDetail["payments"][0]
+    mocks.order = order
+    renderCard()
+    expect(screen.getByRole("region", { name: "Pago por confirmar" }).textContent).toContain(
+      "Es una parte",
+    )
+    await userEvent.click(screen.getByRole("button", { name: "No coincide" }))
     expect(mocks.open).toHaveBeenCalledWith("o1", "confirm", { payment: "p1" })
+  })
+
+  it("por pagar y sin captura: «Pedirle el pago» y «Anotar un pago» abre el cajón", async () => {
+    mocks.order = orderOf()
+    renderCard()
+    expect(screen.getByRole("button", { name: "Pedirle el pago" })).toBeTruthy()
+    await userEvent.click(screen.getByRole("button", { name: "Anotar un pago" }))
+    expect(mocks.open).toHaveBeenCalledWith("o1", "proof")
+    expect(screen.queryByRole("region", { name: "Pago por confirmar" })).toBeNull()
   })
 
   it("«Elegir repartidor» muestra la lista con sus entregas del día y elige con la operación del cajón", async () => {

@@ -1,9 +1,6 @@
 import {
   Badge,
   Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   cn,
   FieldGroup,
   Popover,
@@ -22,15 +19,7 @@ import {
   useFormSubmitError,
 } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import {
-  ArrowRight,
-  ChevronDown,
-  History,
-  Lock,
-  Pencil,
-  UserRoundCheck,
-  UserRoundX,
-} from "lucide-react"
+import { ArrowRight, History, Lock, Pencil, UserRoundCheck, UserRoundX } from "lucide-react"
 import {
   createContext,
   type KeyboardEvent,
@@ -96,9 +85,10 @@ export function FromArgos({ children, className }: { children: ReactNode; classN
 
 /**
  * Dónde se dibuja la ficha: en su página, cada apartado es una tarjeta; al lado del chat (la
- * Bandeja), un apartado plegable sin marco, para que la ficha entera quepa en una columna angosta.
+ * Bandeja), cada apartado se abre en el mismo panel, sin marco: `open` (el título lo pone el
+ * encabezado del panel) o `stacked` (varios apartados juntos, cada uno con su título).
  */
-export type ProfileLayout = "page" | "panel"
+export type ProfileLayout = "page" | "open" | "stacked"
 const ProfileLayoutContext = createContext<ProfileLayout>("page")
 export const ProfileLayoutProvider = ProfileLayoutContext.Provider
 export function useProfileLayout(): ProfileLayout {
@@ -107,54 +97,49 @@ export function useProfileLayout(): ProfileLayout {
 
 /**
  * Una tarjeta de la ficha (la tarjeta de página común: `elevated rounded-xl border bg-card`), con su
- * título, la frase que la explica si hace falta y su acción. Al lado del chat es un apartado que se
- * abre con su título (`defaultOpen` lo deja abierto) y su acción va dentro, arriba.
+ * título, la frase que la explica si hace falta y su acción. Al lado del chat es un apartado sin
+ * marco, que ocupa el panel, con su acción arriba.
  */
 export function ProfileCard({
   title,
   subtitle,
   action,
   className,
-  defaultOpen = false,
   children,
 }: {
   title: string
   subtitle?: string
   action?: ReactNode
   className?: string
-  defaultOpen?: boolean
   children: ReactNode
 }) {
   const id = useId()
   const layout = useProfileLayout()
-  if (layout === "panel")
+  if (layout !== "page")
     return (
-      <Collapsible
-        defaultOpen={defaultOpen}
-        render={<section aria-labelledby={id} />}
-        className={cn("flex min-w-0 flex-col border-t", className)}
+      <section
+        aria-label={layout === "open" ? title : undefined}
+        aria-labelledby={layout === "open" ? undefined : id}
+        className={cn("flex min-w-0 flex-col gap-3 text-sm", className)}
       >
-        <h3 id={id} className="m-0">
-          <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-md text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 sm:min-h-9">
-            <span className="min-w-0 flex-1">{title}</span>
-            <ChevronDown
-              aria-hidden
-              className="size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-180"
-            />
-          </CollapsibleTrigger>
-        </h3>
-        <CollapsibleContent className="flex min-w-0 flex-col gap-3 pb-3 text-sm">
-          {subtitle || action ? (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              {subtitle ? (
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">{subtitle}</p>
-              ) : null}
-              {action}
-            </div>
-          ) : null}
-          {children}
-        </CollapsibleContent>
-      </Collapsible>
+        {layout === "open" ? null : (
+          <h4
+            id={id}
+            className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+          >
+            {title}
+          </h4>
+        )}
+        {subtitle || action ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {subtitle ? (
+              <p className="min-w-0 flex-1 text-xs text-muted-foreground">{subtitle}</p>
+            ) : null}
+            {action}
+          </div>
+        ) : null}
+        {children}
+      </section>
     )
   return (
     <section
