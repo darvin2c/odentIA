@@ -580,15 +580,18 @@ function Inbox() {
         </div>
         {desktop && sideFits ? (
           // Para escribir con todo el ancho; vuelve con «Ver ficha» y se recuerda.
+          // Con la ficha a la vista basta el ícono: el encabezado es del nombre de la clienta.
           <Button
-            className="min-h-11 sm:min-h-8"
+            className={cn("min-h-11 sm:min-h-8", sideShown && "min-w-11 sm:min-w-8")}
             variant="outline"
-            size="sm"
+            size={sideShown ? "icon" : "sm"}
+            aria-label={sideShown ? "Ocultar ficha" : undefined}
+            title={sideShown ? "Ocultar ficha" : undefined}
             aria-pressed={!sideShown}
             onClick={toggleSide}
           >
             <PanelRight className="size-4" aria-hidden />
-            {sideShown ? "Ocultar ficha" : "Ver ficha"}
+            {sideShown ? null : "Ver ficha"}
           </Button>
         ) : (
           <Button
@@ -979,7 +982,7 @@ function Inbox() {
             defaultLayout={layout.saved}
             onLayoutChanged={layout.save}
           >
-            <ResizablePanel id="chats" defaultSize="21rem" minSize="17rem" maxSize="32rem">
+            <ResizablePanel id="chats" defaultSize="20rem" minSize="17rem" maxSize="32rem">
               {chatsColumn}
             </ResizablePanel>
             <ResizableHandle withHandle className="w-3 bg-transparent" />
@@ -989,7 +992,7 @@ function Inbox() {
             {sideInline ? (
               <>
                 <ResizableHandle withHandle className="w-3 bg-transparent" />
-                <ResizablePanel id="ficha" defaultSize="23rem" minSize="18rem" maxSize="36rem">
+                <ResizablePanel id="ficha" defaultSize="22rem" minSize="18rem" maxSize="36rem">
                   {sideColumn}
                 </ResizablePanel>
               </>
@@ -1007,6 +1010,8 @@ function Inbox() {
           open
           title={sideTitle}
           closeLabel="Volver al chat"
+          // Encima del chat, no al costado: el espacio de la Bandeja es del chat (tablero 3).
+          dock={false}
           onClose={() => setSheet(false)}
         >
           {side}
