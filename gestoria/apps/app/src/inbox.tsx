@@ -17,7 +17,13 @@ import {
   TabsTrigger,
 } from "@shared/ui"
 import { Suggestion, Suggestions } from "@shared/ui/components/ai-elements/suggestion"
-import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@shared/ui-patterns"
+import {
+  ConfirmDialog,
+  DetailDrawer,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft, MapPin, MessageCircle, PanelRight, Search, Send, X } from "lucide-react"
@@ -66,6 +72,8 @@ function Inbox() {
   // La pregunta de Sofi que se está respondiendo, en el chat donde se tocó.
   const [answering, setAnswering] = useState<{ chatId: string; line: WaitingLine } | null>(null)
   // El mensaje de la clienta que se está respondiendo: la respuesta sale citándolo.
+  // «Ya está resuelto» desmarca sin escribirle: se confirma para que un clic sin querer no lo pierda.
+  const [resolving, setResolving] = useState<{ chatId: string; messageId: string } | null>(null)
   const [replying, setReplying] = useState<{
     chatId: string
     messageId: string
@@ -263,7 +271,7 @@ function Inbox() {
       ? {
           onResolve: () => {
             const source = messages.find((m) => m.id === topic.messageId)?.sourceChatId ?? chat.id
-            action.mutate({ chatId: source, action: "resolve", messageId: topic.messageId! })
+            setResolving({ chatId: source, messageId: topic.messageId! })
           },
         }
       : {}),
@@ -780,6 +788,21 @@ function Inbox() {
                 </>
               )}
             </div>
+            <ConfirmDialog
+              open={resolving !== null}
+              title="¿Ya está resuelto?"
+              description="El mensaje deja de estar marcado y no se le escribe nada a la clienta. Si quieres responderle, usa «Responder»."
+              confirmLabel="Sí, ya está resuelto"
+              pending={action.isPending}
+              onConfirm={() => {
+                if (!resolving) return
+                action.mutate(
+                  { ...resolving, action: "resolve" },
+                  { onSettled: () => setResolving(null) },
+                )
+              }}
+              onClose={() => setResolving(null)}
+            />
             {chat.channel === "whatsapp" && canWrite ? (
               <TemplatesDrawer
                 key={`templates-${chat.id}`}
