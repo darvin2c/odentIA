@@ -263,6 +263,8 @@ function Inbox() {
   const sendable = (thread.data?.orders ?? []).filter((o) => !o.test && o.state !== "cancelled")
   const orderToSend: string | boolean =
     sendable.length === 1 ? sendable[0]!.number : sendable.length > 1
+  // «¿Dan boleta?» ya cierra la frase: el punto va solo si le falta.
+  const sentence = (text: string) => (/[.?!…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`)
   const topicMarks: ThreadMark[] = (thread.data?.topics ?? []).map((topic) => ({
     id: topic.id,
     at: topic.createdAt,
@@ -281,7 +283,7 @@ function Inbox() {
       : {}),
     text: (
       <>
-        <b className="font-semibold">Para ti.</b> {topic.reason}.{" "}
+        <b className="font-semibold">Para ti.</b> {sentence(topic.reason)}{" "}
         {chat?.handler === "sofi" ? "Sofi sigue con lo demás." : "Este chat lo atiende el equipo."}
       </>
     ),
