@@ -7,6 +7,10 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  ScrollArea,
   Select,
   SelectContent,
   SelectItem,
@@ -23,11 +27,12 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  useIconSidebarWhileMounted,
 } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft, MapPin, MessageCircle, PanelRight, Search, Send, X } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import {
   ChannelIcon,
   type Chat,
@@ -211,6 +216,19 @@ function Inbox() {
       />
     ) : null
   const frame = useFillHeight()
+  // En la Bandeja el menú queda en íconos: el espacio es del chat. Al salir vuelve como estaba.
+  useIconSidebarWhileMounted()
+  const desktop = useMediaQuery("(min-width: 1024px)")
+  // Lista, chat (28 rem como mínimo) y ficha entran juntos desde ~1400 px; si no, la ficha se abre encima.
+  const sideFits = useMediaQuery("(min-width: 1400px)")
+  const [sideShown, setSideShown] = useState(() => readSideShown())
+  const sideInline = desktop && sideFits && sideShown
+  const layout = useSavedLayout(sideInline ? "gestoria:inbox:3" : "gestoria:inbox:2")
+  const toggleSide = () => {
+    const next = !sideShown
+    setSideShown(next)
+    writeSideShown(next)
+  }
   const taking = !chat?.assignedToMe || Boolean(chat?.closedAt)
   const canWrite = Boolean(chat?.canReply && !chat.closedAt)
   // Lo que Sofi no supo: marcado en el chat de cada persona que preguntó, y en su fila de la lista.
@@ -321,6 +339,503 @@ function Inbox() {
   const waitingMarks = marks
     .filter((m) => m.anchor)
     .sort((a, b) => (order.get(a.anchor!) ?? 0) - (order.get(b.anchor!) ?? 0))
+  const sideTitle =
+    desktop && chat?.name ? `Ficha de ${chat.name.split(" ")[0]}` : "Clienta y pedido"
+  const chatsColumn = (
+    <aside
+      aria-label="Chats"
+      className={cn("flex h-full min-h-0 min-w-0 flex-col", chat && "max-lg:hidden")}
+    >
+      <div className="flex flex-col gap-2 border-b p-2">
+        <Tabs value={group} onValueChange={(next) => setGroup(next as Group)}>
+          {/* Las tres caben siempre a lo ancho de la lista: no hay pestañas escondidas. */}
+          <TabsList aria-label="Chats" className="grid h-auto w-full grid-cols-3">
+            {groups.map((g) => {
+              const count = list.data ? rowsOf(g).length : null
+              return (
+                <TabsTrigger
+                  key={g}
+                  value={g}
+                  className="min-h-11 min-w-0 gap-1 px-1 text-[13px] sm:min-h-9"
+                >
+                  {g}
+                  {count ? <span className="tabular-nums opacity-80"> {count}</span> : null}
+                </TabsTrigger>
+              )
+            })}
+          </TabsList>
+        </Tabs>
+        <InputGroup>
+          <InputGroupAddon>
+            <Search aria-hidden />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            aria-label="Buscar chats"
+            placeholder="Buscar por nombre o mensaje"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </InputGroup>
+      </div>
+      {intro && (
+        <section
+          aria-labelledby="sofi-intro"
+          className="m-2 flex items-start gap-3 rounded-xl border border-agent-border bg-agent-soft p-3 text-sm"
+        >
+          <SofiOrb size={32} mood="happy" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h2 id="sofi-intro" className="font-semibold">
+              Te presentamos a Sofi
+            </h2>
+            <p className="text-muted-foreground">
+              Responde preguntas y anota pedidos. Tu equipo confirma los pagos.
+            </p>
+          </div>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Entendido"
+            title="Entendido"
+            className="max-sm:size-11"
+            onClick={() => {
+              showIntro(false)
+              try {
+                localStorage.setItem(introKey, "seen")
+              } catch {
+                // Sin almacenamiento vuelve a salir la próxima vez.
+              }
+            }}
+          >
+            <X className="size-4" aria-hidden />
+          </Button>
+        </section>
+      )}
+      <ScrollArea className="min-h-0 flex-1">
+        {list.isPending ? (
+          <LoadingState message="Cargando chats" />
+        ) : list.isError ? (
+          <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+        ) : attentions.length ? (
+          <ul className="flex flex-col p-1.5">
+            {attentions.map((row) => (
+              <li key={row.id}>
+                <ChatRow
+                  chat={row}
+                  current={row.id === selected}
+                  draft={drafts[row.id]?.text}
+                  waiting={row.marks ?? 0}
+                  onOpen={() => open(row.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">
+            <MessageCircle className="size-6" aria-hidden />
+            <p>
+              {needle
+                ? `Ningún chat coincide con «${query.trim()}».`
+                : list.data.chats.length || list.data.connected
+                  ? "No hay chats en esta lista."
+                  : "Todavía no hay un canal conectado."}
+            </p>
+            {!list.data.connected && store.permissions.includes("settings") && (
+              <Link
+                className="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
+                to="/s/$id/settings/integrations"
+                params={{ id: store.id }}
+              >
+                Ir a Integraciones
+              </Link>
+            )}
+          </div>
+        )}
+      </ScrollArea>
+    </aside>
+  )
+  const chatColumn = chat ? (
+    <section
+      aria-label={`Chat con ${chat.name ?? "la clienta"}`}
+      className="flex h-full min-h-0 min-w-0 flex-col"
+    >
+      <header className="flex flex-wrap items-center gap-2 border-b px-2 py-2 sm:flex-nowrap sm:px-3">
+        <Button
+          className="size-11 lg:hidden"
+          size="icon"
+          variant="ghost"
+          aria-label="Volver a la lista"
+          onClick={() => select(null)}
+        >
+          <ArrowLeft className="size-5" aria-hidden />
+        </Button>
+        <Avatar size="lg" className="max-sm:hidden">
+          <AvatarFallback className="bg-primary/10 font-semibold text-primary">
+            {initials(chat.name, chat.channel)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="mr-auto min-w-0 flex-1">
+          <h2 className="truncate font-semibold leading-tight">
+            {/* Su nombre lleva a su ficha, como en la Bandeja de las clínicas. */}
+            {chat.customerId ? (
+              <Link
+                to="/s/$id/customers/$customerId"
+                params={{ id: store.id, customerId: chat.customerId }}
+                className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {chat.name ?? "Clienta"}
+              </Link>
+            ) : (
+              (chat.name ?? "Clienta")
+            )}
+          </h2>
+          <p className="truncate text-xs text-muted-foreground">
+            <ChannelIcon channel={chat.channel} className="mr-1 inline size-3.5 align-[-3px]" />
+            {channels[chat.channel]} · {chat.assignedTo ?? groupOf(chat)}
+          </p>
+        </div>
+        {/* En el teléfono, las acciones van en su fila: el nombre y el estado se leen enteros. */}
+        <div className="flex gap-2 max-sm:order-last max-sm:w-full">
+          <Button
+            disabled={action.isPending}
+            size="sm"
+            variant={taking ? "default" : "outline"}
+            className="min-h-11 max-sm:flex-1 sm:min-h-8"
+            onClick={() => action.mutate({ chatId: chat.id, action: taking ? "take" : "return" })}
+          >
+            {taking ? "Atender yo" : "Devolver a Sofi"}
+          </Button>
+          {!chat.closedAt && (
+            <Button
+              disabled={action.isPending}
+              variant="ghost"
+              size="sm"
+              className="min-h-11 max-sm:flex-1 max-sm:border sm:min-h-8"
+              onClick={() => action.mutate({ chatId: chat.id, action: "close" })}
+            >
+              Cerrar chat
+            </Button>
+          )}
+        </div>
+        {desktop && sideFits ? (
+          // Para escribir con todo el ancho; vuelve con «Ver ficha» y se recuerda.
+          <Button
+            className="min-h-11 sm:min-h-8"
+            variant="outline"
+            size="sm"
+            aria-pressed={!sideShown}
+            onClick={toggleSide}
+          >
+            <PanelRight className="size-4" aria-hidden />
+            {sideShown ? "Ocultar ficha" : "Ver ficha"}
+          </Button>
+        ) : (
+          <Button
+            className="min-h-11 min-w-11 sm:min-h-8"
+            variant="outline"
+            size="sm"
+            onClick={() => setSheet(true)}
+          >
+            <PanelRight className="size-4" aria-hidden />
+            <span className="max-sm:sr-only">{sideTitle}</span>
+          </Button>
+        )}
+      </header>
+      {action.error && (
+        <p role="alert" className="border-b bg-destructive/5 px-4 py-2 text-sm text-destructive">
+          {action.error.message}
+        </p>
+      )}
+      <Thread
+        key={`thread-${chat.id}`}
+        chat={chat}
+        storeId={store.id}
+        currency={store.currency}
+        base={base}
+        messages={thread.data?.messages}
+        pending={thread.isPending}
+        error={thread.error}
+        retry={() => void thread.refetch()}
+        marks={marks}
+      />
+      <div className="flex flex-col gap-2 border-t bg-card p-2 sm:p-3">
+        {picked ? (
+          <AnswerQuestion
+            line={picked}
+            asked={(() => {
+              const anchor = marks.find((m) => m.id === picked.ids.join())?.anchor
+              const message = thread.data?.messages.find((m) => m.id === anchor)
+              return message
+                ? {
+                    who: chat.name ?? "La clienta",
+                    text: message.text,
+                    at: message.createdAt,
+                  }
+                : undefined
+            })()}
+            onClose={() => setAnswering(null)}
+          />
+        ) : (
+          <>
+            {replyingHere ? (
+              <div className="flex items-start gap-2 rounded-xl border-l-[3px] border-primary/60 bg-primary/5 px-3 py-2 text-sm">
+                <p className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-foreground/80">
+                    Respondes a {chat.name ?? "la clienta"}
+                  </span>
+                  <span className="line-clamp-2 text-muted-foreground">{replyingHere.text}</span>
+                  {chat.channel !== "whatsapp" ? (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {channels[chat.channel]} no muestra la cita: en tu respuesta dile a qué le
+                      respondes.
+                    </span>
+                  ) : null}
+                </p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="min-h-11 shrink-0 sm:min-h-8"
+                  onClick={() => setReplying(null)}
+                >
+                  Quitar
+                </Button>
+              </div>
+            ) : waitingMarks.length ? (
+              <button
+                type="button"
+                className="flex min-h-11 items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-left text-sm outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+                onClick={() => goTo(waitingMarks[0]?.anchor)}
+              >
+                <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
+                <span className="min-w-0 flex-1 font-medium">
+                  {waitingMarks.length === 1
+                    ? "1 mensaje espera tu respuesta"
+                    : `${waitingMarks.length} mensajes esperan tu respuesta`}
+                </span>
+                <span className="shrink-0 font-medium text-primary">Ir al primero</span>
+              </button>
+            ) : null}
+            {!chat.closedAt && !chat.canReply ? (
+              // Un solo aviso, con su porqué y su salida (como la Bandeja de las clínicas).
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
+                <p className="min-w-0 flex-1 text-pretty">
+                  {chat.channel === "web"
+                    ? "Escribió en el chat de tu tienda en línea: desde aquí no se le responde. La conversación sigue por tu WhatsApp."
+                    : chat.accountConnected
+                      ? `Este chat es solo historial: no trae con qué responderle por ${channels[chat.channel]}. Cuando vuelva a escribir, le respondes desde aquí.`
+                      : `La cuenta de ${channels[chat.channel]} por la que te escribió ya no está conectada a la tienda: lo que escribas no le llegaría.${store.permissions.includes("settings") ? " Vuelve a conectarla para responderle desde aquí." : " Avísale al dueño para que la vuelva a conectar."}`}
+                </p>
+                {chat.channel !== "web" &&
+                !chat.accountConnected &&
+                store.permissions.includes("settings") ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11 bg-background sm:min-h-8"
+                    render={<Link to="/s/$id/settings/integrations" params={{ id: store.id }} />}
+                  >
+                    Conectar {channels[chat.channel]}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            {chat.closedAt ? (
+              <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+                Chat cerrado. Con «Atender yo» lo vuelves a abrir.
+              </p>
+            ) : null}
+            {canWrite && outsideWindow ? (
+              <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                <p className="min-w-[min(100%,16rem)] flex-1 text-pretty">
+                  {chat.channel === "whatsapp"
+                    ? "Pasaron 24 horas desde su último mensaje. Elige un mensaje aprobado para escribirle."
+                    : "Pasaron 24 horas desde su último mensaje. Podrás responder cuando la clienta vuelva a escribir."}
+                </p>
+                {chat.channel === "whatsapp" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11 bg-background sm:min-h-8"
+                    onClick={() => setTemplates(true)}
+                  >
+                    Elegir mensaje aprobado
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            {canWrite && !outsideWindow && chat.channel === "whatsapp" ? (
+              <fieldset aria-label="Atajos de WhatsApp" className="m-0 min-w-0 border-0 p-0">
+                <Suggestions>
+                  {/* Le manda a la clienta el enlace de la página de su pedido: solo si este chat tiene uno. */}
+                  {orderToSend ? (
+                    <Suggestion
+                      suggestion="Enviarle el enlace de su pedido"
+                      disabled={shortcut.isPending}
+                      className="min-h-11 sm:min-h-8"
+                      onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
+                    >
+                      <Send className="size-3.5" aria-hidden />
+                      {orderToSend === true
+                        ? "Enviarle el enlace de su pedido"
+                        : `Enviarle el enlace de su pedido ${orderToSend}`}
+                    </Suggestion>
+                  ) : null}
+                  <Suggestion
+                    suggestion="Pedir ubicación"
+                    disabled={shortcut.isPending}
+                    className="min-h-11 sm:min-h-8"
+                    onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
+                  >
+                    <MapPin className="size-3.5" aria-hidden />
+                    Pedir ubicación
+                  </Suggestion>
+                </Suggestions>
+              </fieldset>
+            ) : null}
+            {shortcut.isError && shortcut.variables.chatId === chat.id && (
+              <p role="alert" className="px-1 text-sm text-destructive">
+                {shortcut.error.message}
+              </p>
+            )}
+            {canWrite ? (
+              <ReplyForm
+                key={`reply-${chat.id}`}
+                chat={chat}
+                draft={drafts[chat.id]}
+                needsTemplate={!!needsTemplate}
+                onDraft={(draft) => setDrafts((old) => ({ ...old, [chat.id]: draft }))}
+                send={(input) =>
+                  reply.mutateAsync({
+                    ...input,
+                    ...(replyingHere ? { replyTo: replyingHere.messageId } : {}),
+                  })
+                }
+                busy={reply.isPending || upload.isPending}
+                header={
+                  <>
+                    <span className="inline-flex items-center gap-1">
+                      Responder por
+                      {related.length > 1 ? (
+                        <Select
+                          items={Object.fromEntries(
+                            related.map((row) => [
+                              row.id,
+                              channels[row.channel] + (row.canReply ? "" : " · historial"),
+                            ]),
+                          )}
+                          value={chat.id}
+                          onValueChange={(next) => next && open(String(next))}
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            aria-label="Canal de respuesta"
+                            className="h-7 w-auto gap-1 border-none bg-transparent px-1.5 font-semibold text-foreground shadow-none hover:bg-muted"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {related.map((row) => (
+                              <SelectItem key={row.id} value={row.id} data-value={row.id}>
+                                {channels[row.channel]}
+                                {row.canReply ? "" : " · historial"}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <b className="font-semibold text-foreground">{channels[chat.channel]}</b>
+                      )}
+                    </span>
+                    {chat.lastCustomerAt && !outsideWindow ? (
+                      <span>· Puedes escribirle hasta {untilWords(chat.lastCustomerAt)}</span>
+                    ) : null}
+                    {drafts[chat.id]?.template ? (
+                      <span className="font-medium text-primary">· Mensaje aprobado</span>
+                    ) : null}
+                  </>
+                }
+                {...(!outsideWindow
+                  ? {
+                      file: attachment,
+                      onPickFile: (file: File) => {
+                        setFiles((previous) => ({
+                          ...previous,
+                          [chat.id]: { file, id: crypto.randomUUID() },
+                        }))
+                        upload.reset()
+                      },
+                      onRemoveFile: () =>
+                        setFiles((previous) => {
+                          const next = { ...previous }
+                          delete next[chat.id]
+                          return next
+                        }),
+                      uploadFile: () =>
+                        attachment
+                          ? upload.mutateAsync({ chatId: chat.id, ...attachment })
+                          : Promise.resolve(),
+                    }
+                  : {})}
+                {...(chat.channel === "whatsapp" ? { onTemplates: () => setTemplates(true) } : {})}
+              />
+            ) : null}
+          </>
+        )}
+      </div>
+      <ConfirmDialog
+        open={resolving !== null}
+        title="¿Ya está resuelto?"
+        description="El mensaje deja de estar marcado y no se le escribe nada a la clienta. Si quieres responderle, usa «Responder»."
+        confirmLabel="Sí, ya está resuelto"
+        pending={action.isPending}
+        onConfirm={() => {
+          if (!resolving) return
+          action.mutate(
+            { ...resolving, action: "resolve" },
+            { onSettled: () => setResolving(null) },
+          )
+        }}
+        onClose={() => setResolving(null)}
+      />
+      {chat.channel === "whatsapp" && canWrite ? (
+        <TemplatesDrawer
+          key={`templates-${chat.id}`}
+          path={`${base}/inbox/${chat.id}/templates`}
+          open={templates}
+          onClose={() => setTemplates(false)}
+          choose={(text, name, language) =>
+            setDrafts((old) => ({
+              ...old,
+              [chat.id]: { text, template: { name, language }, id: crypto.randomUUID() },
+            }))
+          }
+        />
+      ) : null}
+    </section>
+  ) : (
+    <div className="hidden h-full min-h-0 flex-col items-center justify-center gap-3 bg-canvas/60 p-8 text-center lg:flex">
+      <SofiOrb size={56} />
+      <p className="font-medium">Elige un chat para atenderlo.</p>
+      <p className="max-w-xs text-sm text-muted-foreground">
+        En «Te esperan» están los chats con un mensaje para ti; en «Sofi atiende», los que lleva
+        ella sola.
+      </p>
+    </div>
+  )
+  const sideColumn = (
+    <aside aria-label="Clienta y pedido" className="flex h-full min-h-0 flex-col bg-background/40">
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="p-4">
+          {side ?? (
+            <p className="pt-8 text-center text-sm text-muted-foreground">
+              Aquí verás a la clienta y sus pedidos.
+            </p>
+          )}
+        </div>
+      </ScrollArea>
+    </aside>
+  )
+
   return (
     <>
       <div className={cn(chat && "max-lg:hidden")}>
@@ -350,508 +865,53 @@ function Inbox() {
       <div
         ref={frame}
         className={cn(
-          "grid min-h-[30rem] overflow-hidden rounded-2xl border bg-card shadow-xs",
-          "lg:h-[calc(100dvh_-_var(--inbox-top,8.5rem)_-_1.5rem)] lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)_minmax(16rem,20rem)]",
+          "min-h-[30rem] overflow-hidden rounded-2xl border bg-card shadow-xs",
+          "lg:h-[calc(100dvh_-_var(--inbox-top,8.5rem)_-_1.5rem)]",
+          desktop ? "flex" : "grid",
           // En el teléfono el chat abierto ocupa la pantalla, con la caja de respuesta abajo.
           chat
             ? "max-lg:h-[calc(100dvh_-_var(--inbox-top,5rem)_-_0.75rem)]"
             : "max-lg:min-h-[60dvh]",
         )}
       >
-        <aside
-          aria-label="Chats"
-          className={cn("flex min-h-0 min-w-0 flex-col lg:border-r", chat && "max-lg:hidden")}
-        >
-          <div className="flex flex-col gap-2 border-b p-2">
-            <Tabs value={group} onValueChange={(next) => setGroup(next as Group)}>
-              {/* Las tres caben siempre a lo ancho de la lista: no hay pestañas escondidas. */}
-              <TabsList aria-label="Chats" className="grid h-auto w-full grid-cols-3">
-                {groups.map((g) => {
-                  const count = list.data ? rowsOf(g).length : null
-                  return (
-                    <TabsTrigger
-                      key={g}
-                      value={g}
-                      className="min-h-11 min-w-0 gap-1 px-1 text-[13px] sm:min-h-9"
-                    >
-                      {g}
-                      {count ? <span className="tabular-nums opacity-80"> {count}</span> : null}
-                    </TabsTrigger>
-                  )
-                })}
-              </TabsList>
-            </Tabs>
-            <InputGroup>
-              <InputGroupAddon>
-                <Search aria-hidden />
-              </InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                aria-label="Buscar chats"
-                placeholder="Buscar por nombre o mensaje"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </InputGroup>
-          </div>
-          {intro && (
-            <section
-              aria-labelledby="sofi-intro"
-              className="m-2 flex items-start gap-3 rounded-xl border border-agent-border bg-agent-soft p-3 text-sm"
-            >
-              <SofiOrb size={32} mood="happy" />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <h2 id="sofi-intro" className="font-semibold">
-                  Te presentamos a Sofi
-                </h2>
-                <p className="text-muted-foreground">
-                  Responde preguntas y anota pedidos. Tu equipo confirma los pagos.
-                </p>
-              </div>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Entendido"
-                title="Entendido"
-                className="max-sm:size-11"
-                onClick={() => {
-                  showIntro(false)
-                  try {
-                    localStorage.setItem(introKey, "seen")
-                  } catch {
-                    // Sin almacenamiento vuelve a salir la próxima vez.
-                  }
-                }}
-              >
-                <X className="size-4" aria-hidden />
-              </Button>
-            </section>
-          )}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {list.isPending ? (
-              <LoadingState message="Cargando chats" />
-            ) : list.isError ? (
-              <ErrorState error={list.error} onRetry={() => void list.refetch()} />
-            ) : attentions.length ? (
-              <ul className="flex flex-col p-1.5">
-                {attentions.map((row) => (
-                  <li key={row.id}>
-                    <ChatRow
-                      chat={row}
-                      current={row.id === selected}
-                      draft={drafts[row.id]?.text}
-                      waiting={row.marks ?? 0}
-                      onOpen={() => open(row.id)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">
-                <MessageCircle className="size-6" aria-hidden />
-                <p>
-                  {needle
-                    ? `Ningún chat coincide con «${query.trim()}».`
-                    : list.data.chats.length || list.data.connected
-                      ? "No hay chats en esta lista."
-                      : "Todavía no hay un canal conectado."}
-                </p>
-                {!list.data.connected && store.permissions.includes("settings") && (
-                  <Link
-                    className="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
-                    to="/s/$id/settings/integrations"
-                    params={{ id: store.id }}
-                  >
-                    Ir a Integraciones
-                  </Link>
-                )}
-              </div>
-            )}
-          </div>
-        </aside>
-        {chat ? (
-          <section
-            aria-label={`Chat con ${chat.name ?? "la clienta"}`}
-            className="flex min-h-0 min-w-0 flex-col"
+        {desktop ? (
+          // Tres paneles que se ensanchan arrastrando su borde (o con las flechas); el ancho se recuerda.
+          <ResizablePanelGroup
+            orientation="horizontal"
+            className="min-h-0 flex-1"
+            defaultLayout={layout.saved}
+            onLayoutChanged={layout.save}
           >
-            <header className="flex flex-wrap items-center gap-2 border-b px-2 py-2 sm:flex-nowrap sm:px-3">
-              <Button
-                className="size-11 lg:hidden"
-                size="icon"
-                variant="ghost"
-                aria-label="Volver a la lista"
-                onClick={() => select(null)}
-              >
-                <ArrowLeft className="size-5" aria-hidden />
-              </Button>
-              <Avatar size="lg" className="max-sm:hidden">
-                <AvatarFallback className="bg-primary/10 font-semibold text-primary">
-                  {initials(chat.name, chat.channel)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="mr-auto min-w-0 flex-1">
-                <h2 className="truncate font-semibold leading-tight">
-                  {/* Su nombre lleva a su ficha, como en la Bandeja de las clínicas. */}
-                  {chat.customerId ? (
-                    <Link
-                      to="/s/$id/customers/$customerId"
-                      params={{ id: store.id, customerId: chat.customerId }}
-                      className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {chat.name ?? "Clienta"}
-                    </Link>
-                  ) : (
-                    (chat.name ?? "Clienta")
-                  )}
-                </h2>
-                <p className="truncate text-xs text-muted-foreground">
-                  <ChannelIcon
-                    channel={chat.channel}
-                    className="mr-1 inline size-3.5 align-[-3px]"
-                  />
-                  {channels[chat.channel]} · {chat.assignedTo ?? groupOf(chat)}
-                </p>
-              </div>
-              {/* En el teléfono, las acciones van en su fila: el nombre y el estado se leen enteros. */}
-              <div className="flex gap-2 max-sm:order-last max-sm:w-full">
-                <Button
-                  disabled={action.isPending}
-                  size="sm"
-                  variant={taking ? "default" : "outline"}
-                  className="min-h-11 max-sm:flex-1 sm:min-h-8"
-                  onClick={() =>
-                    action.mutate({ chatId: chat.id, action: taking ? "take" : "return" })
-                  }
-                >
-                  {taking ? "Atender yo" : "Devolver a Sofi"}
-                </Button>
-                {!chat.closedAt && (
-                  <Button
-                    disabled={action.isPending}
-                    variant="ghost"
-                    size="sm"
-                    className="min-h-11 max-sm:flex-1 max-sm:border sm:min-h-8"
-                    onClick={() => action.mutate({ chatId: chat.id, action: "close" })}
-                  >
-                    Cerrar chat
-                  </Button>
-                )}
-              </div>
-              <Button
-                className="min-h-11 min-w-11 lg:hidden"
-                variant="outline"
-                size="sm"
-                onClick={() => setSheet(true)}
-              >
-                <PanelRight className="size-4" aria-hidden />
-                <span className="max-sm:sr-only">Clienta y pedido</span>
-              </Button>
-            </header>
-            {action.error && (
-              <p
-                role="alert"
-                className="border-b bg-destructive/5 px-4 py-2 text-sm text-destructive"
-              >
-                {action.error.message}
-              </p>
-            )}
-            <Thread
-              key={`thread-${chat.id}`}
-              chat={chat}
-              storeId={store.id}
-              currency={store.currency}
-              base={base}
-              messages={thread.data?.messages}
-              pending={thread.isPending}
-              error={thread.error}
-              retry={() => void thread.refetch()}
-              marks={marks}
-            />
-            <div className="flex flex-col gap-2 border-t bg-card p-2 sm:p-3">
-              {picked ? (
-                <AnswerQuestion
-                  line={picked}
-                  asked={(() => {
-                    const anchor = marks.find((m) => m.id === picked.ids.join())?.anchor
-                    const message = thread.data?.messages.find((m) => m.id === anchor)
-                    return message
-                      ? {
-                          who: chat.name ?? "La clienta",
-                          text: message.text,
-                          at: message.createdAt,
-                        }
-                      : undefined
-                  })()}
-                  onClose={() => setAnswering(null)}
-                />
-              ) : (
-                <>
-                  {replyingHere ? (
-                    <div className="flex items-start gap-2 rounded-xl border-l-[3px] border-primary/60 bg-primary/5 px-3 py-2 text-sm">
-                      <p className="min-w-0 flex-1">
-                        <span className="block text-xs font-semibold text-foreground/80">
-                          Respondes a {chat.name ?? "la clienta"}
-                        </span>
-                        <span className="line-clamp-2 text-muted-foreground">
-                          {replyingHere.text}
-                        </span>
-                        {chat.channel !== "whatsapp" ? (
-                          <span className="mt-0.5 block text-xs text-muted-foreground">
-                            {channels[chat.channel]} no muestra la cita: en tu respuesta dile a qué
-                            le respondes.
-                          </span>
-                        ) : null}
-                      </p>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="min-h-11 shrink-0 sm:min-h-8"
-                        onClick={() => setReplying(null)}
-                      >
-                        Quitar
-                      </Button>
-                    </div>
-                  ) : waitingMarks.length ? (
-                    <button
-                      type="button"
-                      className="flex min-h-11 items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-left text-sm outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
-                      onClick={() => goTo(waitingMarks[0]?.anchor)}
-                    >
-                      <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
-                      <span className="min-w-0 flex-1 font-medium">
-                        {waitingMarks.length === 1
-                          ? "1 mensaje espera tu respuesta"
-                          : `${waitingMarks.length} mensajes esperan tu respuesta`}
-                      </span>
-                      <span className="shrink-0 font-medium text-primary">Ir al primero</span>
-                    </button>
-                  ) : null}
-                  {!chat.closedAt && !chat.canReply ? (
-                    // Un solo aviso, con su porqué y su salida (como la Bandeja de las clínicas).
-                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
-                      <p className="min-w-0 flex-1 text-pretty">
-                        {chat.channel === "web"
-                          ? "Escribió en el chat de tu tienda en línea: desde aquí no se le responde. La conversación sigue por tu WhatsApp."
-                          : chat.accountConnected
-                            ? `Este chat es solo historial: no trae con qué responderle por ${channels[chat.channel]}. Cuando vuelva a escribir, le respondes desde aquí.`
-                            : `La cuenta de ${channels[chat.channel]} por la que te escribió ya no está conectada a la tienda: lo que escribas no le llegaría.${store.permissions.includes("settings") ? " Vuelve a conectarla para responderle desde aquí." : " Avísale al dueño para que la vuelva a conectar."}`}
-                      </p>
-                      {chat.channel !== "web" &&
-                      !chat.accountConnected &&
-                      store.permissions.includes("settings") ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="min-h-11 bg-background sm:min-h-8"
-                          render={
-                            <Link to="/s/$id/settings/integrations" params={{ id: store.id }} />
-                          }
-                        >
-                          Conectar {channels[chat.channel]}
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {chat.closedAt ? (
-                    <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-                      Chat cerrado. Con «Atender yo» lo vuelves a abrir.
-                    </p>
-                  ) : null}
-                  {canWrite && outsideWindow ? (
-                    <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-                      <p className="min-w-[min(100%,16rem)] flex-1 text-pretty">
-                        {chat.channel === "whatsapp"
-                          ? "Pasaron 24 horas desde su último mensaje. Elige un mensaje aprobado para escribirle."
-                          : "Pasaron 24 horas desde su último mensaje. Podrás responder cuando la clienta vuelva a escribir."}
-                      </p>
-                      {chat.channel === "whatsapp" ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="min-h-11 bg-background sm:min-h-8"
-                          onClick={() => setTemplates(true)}
-                        >
-                          Elegir mensaje aprobado
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {canWrite && !outsideWindow && chat.channel === "whatsapp" ? (
-                    <fieldset aria-label="Atajos de WhatsApp" className="m-0 min-w-0 border-0 p-0">
-                      <Suggestions>
-                        {/* Le manda a la clienta el enlace de la página de su pedido: solo si este chat tiene uno. */}
-                        {orderToSend ? (
-                          <Suggestion
-                            suggestion="Enviarle el enlace de su pedido"
-                            disabled={shortcut.isPending}
-                            className="min-h-11 sm:min-h-8"
-                            onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
-                          >
-                            <Send className="size-3.5" aria-hidden />
-                            {orderToSend === true
-                              ? "Enviarle el enlace de su pedido"
-                              : `Enviarle el enlace de su pedido ${orderToSend}`}
-                          </Suggestion>
-                        ) : null}
-                        <Suggestion
-                          suggestion="Pedir ubicación"
-                          disabled={shortcut.isPending}
-                          className="min-h-11 sm:min-h-8"
-                          onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
-                        >
-                          <MapPin className="size-3.5" aria-hidden />
-                          Pedir ubicación
-                        </Suggestion>
-                      </Suggestions>
-                    </fieldset>
-                  ) : null}
-                  {shortcut.isError && shortcut.variables.chatId === chat.id && (
-                    <p role="alert" className="px-1 text-sm text-destructive">
-                      {shortcut.error.message}
-                    </p>
-                  )}
-                  {canWrite ? (
-                    <ReplyForm
-                      key={`reply-${chat.id}`}
-                      chat={chat}
-                      draft={drafts[chat.id]}
-                      needsTemplate={!!needsTemplate}
-                      onDraft={(draft) => setDrafts((old) => ({ ...old, [chat.id]: draft }))}
-                      send={(input) =>
-                        reply.mutateAsync({
-                          ...input,
-                          ...(replyingHere ? { replyTo: replyingHere.messageId } : {}),
-                        })
-                      }
-                      busy={reply.isPending || upload.isPending}
-                      header={
-                        <>
-                          <span className="inline-flex items-center gap-1">
-                            Responder por
-                            {related.length > 1 ? (
-                              <Select
-                                items={Object.fromEntries(
-                                  related.map((row) => [
-                                    row.id,
-                                    channels[row.channel] + (row.canReply ? "" : " · historial"),
-                                  ]),
-                                )}
-                                value={chat.id}
-                                onValueChange={(next) => next && open(String(next))}
-                              >
-                                <SelectTrigger
-                                  size="sm"
-                                  aria-label="Canal de respuesta"
-                                  className="h-7 w-auto gap-1 border-none bg-transparent px-1.5 font-semibold text-foreground shadow-none hover:bg-muted"
-                                >
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {related.map((row) => (
-                                    <SelectItem key={row.id} value={row.id} data-value={row.id}>
-                                      {channels[row.channel]}
-                                      {row.canReply ? "" : " · historial"}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <b className="font-semibold text-foreground">
-                                {channels[chat.channel]}
-                              </b>
-                            )}
-                          </span>
-                          {chat.lastCustomerAt && !outsideWindow ? (
-                            <span>· Puedes escribirle hasta {untilWords(chat.lastCustomerAt)}</span>
-                          ) : null}
-                          {drafts[chat.id]?.template ? (
-                            <span className="font-medium text-primary">· Mensaje aprobado</span>
-                          ) : null}
-                        </>
-                      }
-                      {...(!outsideWindow
-                        ? {
-                            file: attachment,
-                            onPickFile: (file: File) => {
-                              setFiles((previous) => ({
-                                ...previous,
-                                [chat.id]: { file, id: crypto.randomUUID() },
-                              }))
-                              upload.reset()
-                            },
-                            onRemoveFile: () =>
-                              setFiles((previous) => {
-                                const next = { ...previous }
-                                delete next[chat.id]
-                                return next
-                              }),
-                            uploadFile: () =>
-                              attachment
-                                ? upload.mutateAsync({ chatId: chat.id, ...attachment })
-                                : Promise.resolve(),
-                          }
-                        : {})}
-                      {...(chat.channel === "whatsapp"
-                        ? { onTemplates: () => setTemplates(true) }
-                        : {})}
-                    />
-                  ) : null}
-                </>
-              )}
-            </div>
-            <ConfirmDialog
-              open={resolving !== null}
-              title="¿Ya está resuelto?"
-              description="El mensaje deja de estar marcado y no se le escribe nada a la clienta. Si quieres responderle, usa «Responder»."
-              confirmLabel="Sí, ya está resuelto"
-              pending={action.isPending}
-              onConfirm={() => {
-                if (!resolving) return
-                action.mutate(
-                  { ...resolving, action: "resolve" },
-                  { onSettled: () => setResolving(null) },
-                )
-              }}
-              onClose={() => setResolving(null)}
-            />
-            {chat.channel === "whatsapp" && canWrite ? (
-              <TemplatesDrawer
-                key={`templates-${chat.id}`}
-                path={`${base}/inbox/${chat.id}/templates`}
-                open={templates}
-                onClose={() => setTemplates(false)}
-                choose={(text, name, language) =>
-                  setDrafts((old) => ({
-                    ...old,
-                    [chat.id]: { text, template: { name, language }, id: crypto.randomUUID() },
-                  }))
-                }
-              />
+            <ResizablePanel id="chats" defaultSize="21rem" minSize="17rem" maxSize="32rem">
+              {chatsColumn}
+            </ResizablePanel>
+            <ResizableHandle withHandle className="w-3 bg-transparent" />
+            <ResizablePanel id="chat" minSize="28rem" className="flex min-h-0 min-w-0 flex-col">
+              {chatColumn}
+            </ResizablePanel>
+            {sideInline ? (
+              <>
+                <ResizableHandle withHandle className="w-3 bg-transparent" />
+                <ResizablePanel id="ficha" defaultSize="23rem" minSize="18rem" maxSize="36rem">
+                  {sideColumn}
+                </ResizablePanel>
+              </>
             ) : null}
-          </section>
+          </ResizablePanelGroup>
         ) : (
-          <div className="hidden min-h-0 flex-col items-center justify-center gap-3 bg-canvas/60 p-8 text-center lg:flex">
-            <SofiOrb size={56} />
-            <p className="font-medium">Elige un chat para atenderlo.</p>
-            <p className="max-w-xs text-sm text-muted-foreground">
-              En «Te esperan» están los chats con un mensaje para ti; en «Sofi atiende», los que
-              lleva ella sola.
-            </p>
-          </div>
+          <>
+            {chatsColumn}
+            {chatColumn}
+          </>
         )}
-        <aside
-          aria-label="Clienta y pedido"
-          className="hidden min-h-0 overflow-y-auto border-l bg-background/40 p-4 lg:block"
-        >
-          {side ?? (
-            <p className="pt-8 text-center text-sm text-muted-foreground">
-              Aquí verás a la clienta y sus pedidos.
-            </p>
-          )}
-        </aside>
       </div>
-      {sheet && (
-        <DetailDrawer open title="Clienta y pedido" onClose={() => setSheet(false)}>
+      {sheet && !sideInline && (
+        <DetailDrawer
+          open
+          title={sideTitle}
+          closeLabel="Volver al chat"
+          onClose={() => setSheet(false)}
+        >
           {side}
         </DetailDrawer>
       )}
@@ -931,6 +991,45 @@ function ChatRow({
  * La Bandeja ocupa lo que queda de la pantalla, debajo de lo que tenga arriba (el aviso de que
  * WhatsApp se cayó): así la conversación y la caja de respuesta siempre se ven enteras.
  */
+/** Si la ficha va al lado del chat (la persona puede ocultarla); se recuerda en esta computadora. */
+const SIDE_KEY = "gestoria:inbox:side"
+function readSideShown() {
+  if (typeof window === "undefined") return true
+  return window.localStorage.getItem(SIDE_KEY) !== "hidden"
+}
+function writeSideShown(shown: boolean) {
+  window.localStorage.setItem(SIDE_KEY, shown ? "shown" : "hidden")
+}
+
+/** El ancho que la persona dejó a cada panel, en esta computadora (con o sin la ficha al lado). */
+function useSavedLayout(key: string) {
+  const read = (): Record<string, number> | undefined => {
+    if (typeof window === "undefined") return undefined
+    try {
+      const raw = window.localStorage.getItem(key)
+      return raw ? (JSON.parse(raw) as Record<string, number>) : undefined
+    } catch {
+      return undefined
+    }
+  }
+  return {
+    saved: read(),
+    save: (next: Record<string, number>) => window.localStorage.setItem(key, JSON.stringify(next)),
+  }
+}
+
+function useMediaQuery(query: string) {
+  return useSyncExternalStore(
+    (onChange) => {
+      const list = window.matchMedia(query)
+      list.addEventListener("change", onChange)
+      return () => list.removeEventListener("change", onChange)
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  )
+}
+
 function useFillHeight() {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
