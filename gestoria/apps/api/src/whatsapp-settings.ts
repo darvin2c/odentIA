@@ -1,6 +1,7 @@
 import {
   conversation,
   conversationMessage,
+  customer,
   type Db,
   saleOrder,
   store,
@@ -13,6 +14,7 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { balanceIn } from "./balance.js"
 import { linkedChatsIn } from "./conversation-history.js"
+import { conversationRecordsIn } from "./customers.js"
 import { formatMoney } from "./money.js"
 import { sendSocial } from "./social-channels.js"
 import { storefrontOrderUrl } from "./storefront-payment.js"
@@ -136,6 +138,18 @@ const SHORTCUT_TEXT = {
 
 const DAY_MS = 86_400_000
 
+/** Si el pedido es de la clienta de este chat (su ficha, con las que se le unieron). */
+async function sameCustomerIn(tx: Db, storeId: string, chatId: string, customerId: string | null) {
+  if (!customerId) return false
+  const records = await conversationRecordsIn(tx, storeId, chatId)
+  if (!records) return false
+  const [owner] = await tx
+    .select({ id: customer.id, mergedInto: customer.mergedInto })
+    .from(customer)
+    .where(and(eq(customer.storeId, storeId), eq(customer.id, customerId)))
+  return Boolean(owner && (owner.mergedInto ?? owner.id) === records.root)
+}
+
 /**
  * Los atajos de la Bandeja, en WhatsApp, Instagram y Messenger: «Enviarle el enlace de su pedido»,
  * «Pedirle el pago» y, solo en WhatsApp, «Pedir ubicación» (decisión 12 y 8 del lienzo de la
@@ -198,6 +212,7 @@ export async function inboxShortcut(
           code: saleOrder.code,
           state: saleOrder.state,
           conversationId: saleOrder.conversationId,
+          customerId: saleOrder.customerId,
           test: saleOrder.test,
           paymentCollection: saleOrder.paymentCollection,
           advanceCents: saleOrder.advanceCents,
@@ -216,9 +231,18 @@ export async function inboxShortcut(
         )
         .orderBy(desc(saleOrder.createdAt))
         .limit(1)
-      // Un pedido de otro chat (o de prueba) no se manda desde este.
-      if (input.orderId && (!order || order.conversationId !== chatId || order.test))
-        throw new StoreError(404, "NOT_FOUND", "Ese pedido no es de este chat")
+      // El pedido es de este chat, de uno ligado a la misma clienta o de la misma ficha; uno de
+      // otra persona (o de prueba) no se manda desde aquí. El mensaje sale por este chat.
+      if (input.orderId) {
+        const mine =
+          order &&
+          !order.test &&
+          (order.conversationId === chatId ||
+            (order.conversationId !== null &&
+              (await linkedChatsIn(tx, storeId, chatId)).includes(order.conversationId)) ||
+            (await sameCustomerIn(tx, storeId, chatId, order.customerId)))
+        if (!mine) throw new StoreError(404, "NOT_FOUND", "Ese pedido no es de esta clienta")
+      }
       if (!order || order.state === "cancelled")
         throw new StoreError(409, "NO_ORDER", "Este chat todavía no tiene un pedido para enviar")
       if (!key) throw new StoreError(503, "UNAVAILABLE", "La página del pedido no está disponible")

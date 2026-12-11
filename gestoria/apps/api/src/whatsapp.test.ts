@@ -20,6 +20,8 @@ import {
   saleOrder,
   store,
   storeAgent,
+  storeAgentAnswer,
+  storeLink,
   storeMember,
   storeWhatsapp,
   whatsappSend,
@@ -847,6 +849,175 @@ describe("lo que llega por WhatsApp", () => {
       expect((await call("rosa", "DELETE", settings)).status).toBe(204)
     },
   )
+
+  it("los atajos de la Bandeja sirven por Instagram: enlace y pago salen por su canal, la ubicación no", async () => {
+    const pageId = "172001"
+    const igId = "172002"
+    meta.set("GET /v25.0/me", () => json({ id: pageId, instagram_business_account: { id: igId } }))
+    meta.set(`GET /v25.0/${igId}`, () => json({ id: igId, name: "Calzados", username: "calzados" }))
+    meta.set(`POST /v25.0/${pageId}/subscribed_apps`, () => json({ success: true }))
+    meta.set(`POST /v25.0/${pageId}/messages`, () =>
+      json({ recipient_id: "551133", message_id: "sent-atajo" }),
+    )
+    const settings = base + "/social-channels/instagram"
+    expect((await call("rosa", "POST", settings, { accessToken: TOKEN })).status).toBe(200)
+    const body = JSON.stringify({
+      object: "instagram",
+      entry: [
+        {
+          id: igId,
+          messaging: [
+            {
+              timestamp: Date.now(),
+              sender: { id: "551133" },
+              recipient: { id: igId },
+              message: { mid: "incoming-atajos", text: "Quiero pagar mi pedido" },
+            },
+          ],
+        },
+      ],
+    })
+    replies.push("Claro, te ayudo.")
+    await app.request(SERVER + "/webhooks/whatsapp", {
+      method: "POST",
+      body,
+      headers: {
+        "x-hub-signature-256":
+          "sha256=" + createHmac("sha256", APP_SECRET).update(body).digest("hex"),
+      },
+    })
+    await settle()
+    const [chat] = await db.ownerDb
+      .select()
+      .from(conversation)
+      .where(and(eq(conversation.storeId, storeId), eq(conversation.channel, "instagram")))
+    expect(chat).toBeTruthy()
+    await db.ownerDb
+      .insert(storeLink)
+      .values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
+      .onConflictDoNothing()
+    const [order] = await db.ownerDb
+      .insert(saleOrder)
+      .values({
+        storeId,
+        number: 982,
+        state: "to_pay",
+        channel: "instagram",
+        conversationId: chat!.id,
+        customerName: "Valeria",
+        deliveryName: "Recojo",
+        deliveryType: "OnSitePickup",
+        deliveryListCents: 0,
+        deliveryCents: 0,
+        paymentName: "Yape",
+        paymentCollection: "proof",
+        itemsAutoCents: 4500,
+        subtotalCents: 4500,
+        totalCents: 4500,
+        createdBy: people.rosa.id,
+      })
+      .returning()
+    const path = `${base}/inbox/${chat!.id}/shortcut`
+    const before = asked.length
+    const linkId = randomUUID()
+    const payId = randomUUID()
+    expect((await call("lucia", "POST", path, { id: linkId, kind: "order" })).status).toBe(200)
+    expect(
+      (await call("lucia", "POST", path, { id: payId, kind: "payment", orderId: order!.id }))
+        .status,
+    ).toBe(200)
+    // La ubicación es solo de WhatsApp.
+    expect((await call("lucia", "POST", path, { id: randomUUID(), kind: "location" })).status).toBe(
+      409,
+    )
+    await settle()
+    const [link, pay] = await Promise.all(
+      [linkId, payId].map(
+        async (id) =>
+          (
+            await db.ownerDb
+              .select()
+              .from(conversationMessage)
+              .where(eq(conversationMessage.id, id))
+          )[0],
+      ),
+    )
+    expect(link?.text).toContain("/order/")
+    expect(pay?.text).toContain("falta pagar")
+    const sent = asked.slice(before).filter((a) => a.url.pathname === `/v25.0/${pageId}/messages`)
+    expect(sent.length).toBeGreaterThanOrEqual(2)
+    expect(JSON.stringify(sent.map((a) => a.body))).toContain("falta pagar")
+    expect((await call("rosa", "DELETE", settings)).status).toBe(204)
+  })
+
+  it("«Que Sofi lo sepa para todas»: guarda la pregunta y la respuesta solo con permiso de Configuración y en lo que Sofi no supo", async () => {
+    const chat = await theConversation()
+    const said = async (externalId: string, text: string) =>
+      (
+        await db.ownerDb
+          .insert(conversationMessage)
+          .values({
+            storeId,
+            conversationId: chat.id,
+            author: "customer",
+            text,
+            externalId,
+            actorUserId: "canal",
+          })
+          .returning()
+      )[0]!
+    const mark = async (message: { id: string }, reason: string) =>
+      (
+        await db.ownerDb
+          .insert(conversationTopic)
+          .values({
+            storeId,
+            conversationId: chat.id,
+            reason,
+            askedMessageIds: [message.id],
+            createdBy: "agente:sofi",
+          })
+          .returning()
+      )[0]!
+    const path = base + "/inbox/" + chat.id
+    const unknown = await said("wamid.cuero", "¿La zapatilla blanca es de cuero?")
+    const complaint = await said("wamid.roto", "Me llegó roto")
+    await mark(unknown, "Sofi no lo sabe: ¿La zapatilla blanca es de cuero?")
+    await mark(complaint, "Un reclamo: llegó roto")
+    const answers = () =>
+      db.ownerDb.select().from(storeAgentAnswer).where(eq(storeAgentAnswer.storeId, storeId))
+    const before = (await answers()).length
+    const view = await call("lucia", "GET", `${base}/conversations/${chat.id}`)
+    const ownerView = await call("rosa", "GET", `${base}/conversations/${chat.id}`)
+    const teachable = (v: Json, id: string) =>
+      v.json.conversation.topics.find((t: Json) => t.messageId === id).teachable
+    expect(teachable(view, unknown.id)).toBe(false)
+    expect(teachable(ownerView, unknown.id)).toBe(true)
+    expect(teachable(ownerView, complaint.id)).toBe(false)
+    const reply = (id: string, replyTo: string) => ({
+      action: "reply",
+      id: randomUUID(),
+      text: "Sí, es de cuero legítimo.",
+      replyTo,
+      teachSofi: true,
+      ...(id ? {} : {}),
+    })
+    // Ventas no puede enseñarle a Sofi: no sale nada ni se guarda.
+    expect((await call("lucia", "POST", path, reply("", unknown.id))).status).toBe(403)
+    // Un reclamo no se enseña.
+    expect((await call("rosa", "POST", path, reply("", complaint.id))).status).toBe(409)
+    expect(await answers()).toHaveLength(before)
+    // El Dueño responde y queda en «Lo que sabe» con las palabras de la clienta.
+    expect((await call("rosa", "POST", path, reply("", unknown.id))).status).toBe(200)
+    const saved = await answers()
+    expect(saved).toHaveLength(before + 1)
+    expect(saved.at(-1)).toMatchObject({
+      question: "¿La zapatilla blanca es de cuero?",
+      answer: "Sí, es de cuero legítimo.",
+    })
+    // Lo que salió se envía ahora, para que otras pruebas no lo cuenten.
+    await sendWhatsApp(db.ownerDb, deps)
+  })
 
   it("Ventas adjunta un PDF al chat y el proveedor recibe un solo envío", async () => {
     const chat = await theConversation()

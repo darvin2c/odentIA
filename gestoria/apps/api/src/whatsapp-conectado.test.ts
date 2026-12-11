@@ -13,6 +13,7 @@ import {
   product,
   productPhoto,
   productVariant,
+  orderPayment,
   saleOrder,
   store,
   storeAgent,
@@ -800,6 +801,93 @@ describe("lo que sale por WhatsApp", () => {
     expect(out?.body?.interactive.type).toBe("location_request_message")
     const [after] = await db.ownerDb.select().from(conversation).where(eq(conversation.id, chat.id))
     expect(after?.handler).toBe("person")
+  })
+
+  it("«Pedirle el pago» escribe lo que falta con la página del pedido; sin saldo o con un pedido ajeno, no", async () => {
+    const chat = await ensureChat()
+    const [owing] = await db.ownerDb
+      .select()
+      .from(saleOrder)
+      .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.conversationId, chat.id)))
+    const path = `${base}/inbox/${chat.id}/shortcut`
+    const id = randomUUID()
+    asked.length = 0
+    const res = await call("lucia", "POST", path, { id, kind: "payment", orderId: owing!.id })
+    expect(res.status).toBe(200)
+    await settle()
+    const [saved] = await db.ownerDb
+      .select()
+      .from(conversationMessage)
+      .where(eq(conversationMessage.id, id))
+    expect(saved?.text).toMatch(
+      /^Para tu pedido .+ falta pagar S\/\s?197(?:[.,]00)?\. Elige cómo pagarlo aquí: https:\/\/calzadosrosa\.gestoria24\.com\/order\//,
+    )
+    expect(saved?.detail).toMatchObject({ shortcut: "payment", orderId: owing!.id })
+    const out = asked.find((a) => a.url.pathname.endsWith("/messages"))
+    expect(JSON.stringify(out?.body)).toContain("falta pagar")
+    // Sin orderId, el más reciente del chat que no se anuló: el mismo.
+    expect((await call("lucia", "POST", path, { id: randomUUID(), kind: "payment" })).status).toBe(
+      200,
+    )
+    // Un pedido de otro chat no se cobra desde este.
+    const [elsewhere] = await db.ownerDb
+      .insert(conversation)
+      .values({ storeId, channel: "instagram", createdBy: "canal:instagram" })
+      .returning()
+    const [foreign] = await db.ownerDb
+      .insert(saleOrder)
+      .values({
+        storeId,
+        number: 7001,
+        conversationId: elsewhere!.id,
+        state: "to_pay",
+        channel: "instagram",
+        customerName: "Otra",
+        deliveryName: "Recojo",
+        deliveryType: "OnSitePickup",
+        deliveryListCents: 0,
+        deliveryCents: 0,
+        paymentName: "Yape",
+        paymentCollection: "proof",
+        itemsAutoCents: 1000,
+        subtotalCents: 1000,
+        totalCents: 1000,
+        createdBy: "u-rosa",
+      })
+      .returning()
+    expect(
+      (
+        await call("lucia", "POST", path, {
+          id: randomUUID(),
+          kind: "payment",
+          orderId: foreign!.id,
+        })
+      ).status,
+    ).toBe(404)
+    // Un pedido ya pagado no debe nada: 409 con su motivo.
+    const [paid] = await db.ownerDb
+      .insert(orderPayment)
+      .values({
+        storeId,
+        orderId: owing!.id,
+        kind: "proof",
+        status: "confirmed",
+        amountCents: 19700,
+        methodName: "Transferencia",
+        methodType: "1",
+        createdBy: "u-rosa",
+        reviewedBy: "u-rosa",
+        reviewedAt: new Date(),
+      })
+      .returning()
+    const none = await call("lucia", "POST", path, {
+      id: randomUUID(),
+      kind: "payment",
+      orderId: owing!.id,
+    })
+    expect(none.status).toBe(409)
+    expect(JSON.stringify(none.json)).toContain("no debe nada")
+    await db.ownerDb.delete(orderPayment).where(eq(orderPayment.id, paid!.id))
   })
 })
 
