@@ -233,32 +233,38 @@ function QuestionMark({ mark }: { mark: ThreadMark }) {
   return (
     <div
       className={cn(
-        "flex w-full max-w-[min(100%,40rem)] items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] text-foreground",
+        "flex w-full max-w-[min(100%,40rem)] flex-col gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-[13px] text-foreground",
         mark.active && "border-warning ring-2 ring-warning/30",
       )}
     >
-      <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
-      <span className="min-w-0 flex-1 text-pretty">{mark.text}</span>
-      {mark.onResolve ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="min-h-11 shrink-0 sm:min-h-8"
-          onClick={mark.onResolve}
-        >
-          Ya está resuelto
-        </Button>
-      ) : null}
-      {mark.onAnswer ? (
-        <Button
-          size="sm"
-          variant={mark.active ? "secondary" : "default"}
-          className="min-h-11 shrink-0 sm:min-h-8"
-          aria-pressed={mark.active}
-          onClick={mark.onAnswer}
-        >
-          {mark.active ? "Respondiendo abajo" : "Responder"}
-        </Button>
+      <p className="flex items-start gap-2.5 text-pretty">
+        <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-[2px] bg-warning" />
+        <span className="min-w-0 flex-1">{mark.text}</span>
+      </p>
+      {mark.onAnswer || mark.onResolve ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {mark.onResolve ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="min-h-11 sm:min-h-8"
+              onClick={mark.onResolve}
+            >
+              Ya está resuelto
+            </Button>
+          ) : null}
+          {mark.onAnswer ? (
+            <Button
+              size="sm"
+              variant={mark.active ? "secondary" : "default"}
+              className="min-h-11 sm:min-h-8"
+              aria-pressed={mark.active}
+              onClick={mark.onAnswer}
+            >
+              {mark.active ? "Respondiendo abajo" : "Responder"}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   )

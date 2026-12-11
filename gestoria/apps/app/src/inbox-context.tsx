@@ -181,7 +181,9 @@ function CustomerFicha({
           >
             Otros pedidos en curso
           </h3>
-          <OrderList orders={open} campaigns={c.campaigns} onOpenOrder={drawer.open} />
+          <ProfileLayoutProvider value="panel">
+            <OrderList orders={open} campaigns={c.campaigns} onOpenOrder={drawer.open} />
+          </ProfileLayoutProvider>
         </section>
       ) : null}
 

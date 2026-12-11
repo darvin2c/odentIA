@@ -800,8 +800,8 @@ function Inbox() {
             <SofiOrb size={56} />
             <p className="font-medium">Elige un chat para atenderlo.</p>
             <p className="max-w-xs text-sm text-muted-foreground">
-              En «Te esperan» están los chats que Sofi te pasó; en «Sofi atiende», los que lleva
-              ella.
+              En «Te esperan» están los chats con un mensaje para ti; en «Sofi atiende», los que
+              lleva ella sola.
             </p>
           </div>
         )}
