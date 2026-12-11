@@ -56,6 +56,9 @@ function picksOf(recipe: DemoRecipe): Array<[string, Pick]> {
     ["sofi.negotiated", sofi.negotiated.pick],
     ["sofi.unpaid", sofi.unpaid.pick],
     ["sofi.soldOut", sofi.soldOut.pick],
+    ["sofi.complaint", sofi.complaint.pick],
+    // El pedido pagado del chat de Carmen, por salir sin repartidor, lleva lo mismo que «paidToo».
+    ["sofi.toShip", orders.paidToo],
   ]
 }
 

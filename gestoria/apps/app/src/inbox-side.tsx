@@ -10,8 +10,10 @@ import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { ChevronRight, Link2, Package } from "lucide-react"
 import { useId, useRef } from "react"
+import type { OrderChat } from "./customer-sections"
 import { ChannelIcon, type Chat, channels, initials } from "./inbox-chat"
 import { CustomerContext } from "./inbox-context"
+import { OrderQuickActions } from "./inbox-order-actions"
 import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
 import { type OrderDetail, stateName } from "./lib/orders"
@@ -41,6 +43,7 @@ export function CustomerPanel({
 }) {
   // El panel se arma dos veces en el celular (columna oculta y cajón): ids propios de cada copia.
   const ids = useId()
+  const orderChat = { id: chat.id, channel: chat.channel }
   const chatOrders = (
     <section aria-labelledby={`${ids}-pedidos`} className="flex flex-col gap-2.5">
       <h3
@@ -50,7 +53,7 @@ export function CustomerPanel({
         Pedidos de este chat
       </h3>
       {orders.length ? (
-        orders.map((order) => <OrderCard key={order.id} order={order} />)
+        orders.map((order) => <OrderCard key={order.id} order={order} chat={orderChat} />)
       ) : (
         <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
           Todavía no hay pedidos en este chat.
@@ -98,6 +101,7 @@ export function CustomerPanel({
           {/* La ficha entera, con los pedidos de este chat después de lo principal. */}
           <CustomerContext
             customerId={chat.customerId}
+            chat={orderChat}
             chatName={chat.name}
             chatOrderIds={orders.map((order) => order.id)}
           >
@@ -111,8 +115,17 @@ export function CustomerPanel({
   )
 }
 
-/** Un pedido del chat: su estado y total a la vista, lo que lleva y sus pagos debajo. */
-function OrderCard({ order: summary }: { order: ConversationView["orders"][number] }) {
+/**
+ * Un pedido del chat: su estado y total a la vista, lo que lleva, sus pagos y, debajo, lo que se le
+ * puede hacer ahí mismo (confirmar el pago, pedírselo, el repartidor, un cambio o devolución).
+ */
+function OrderCard({
+  order: summary,
+  chat,
+}: {
+  order: ConversationView["orders"][number]
+  chat: OrderChat
+}) {
   const { store } = useStoreContext()
   const drawer = useOrderDrawer()
   const detail = useQuery({
@@ -168,13 +181,14 @@ function OrderCard({ order: summary }: { order: ConversationView["orders"][numbe
               ))}
             </ul>
           ) : null}
+          <OrderQuickActions orderId={summary.id} chat={chat} />
         </>
       )}
     </article>
   )
 }
 
-/** Un pago del pedido: lo que es y, si espera a una persona, el cajón común para confirmarlo. */
+/** Un pago del pedido: lo que es y cómo está (confirmarlo es «Confirmar pago», debajo). */
 function PaymentRow({
   order,
   payment,
@@ -182,9 +196,6 @@ function PaymentRow({
   order: OrderDetail
   payment: OrderDetail["payments"][number]
 }) {
-  const drawer = useOrderDrawer()
-  const { store } = useStoreContext()
-  const canConfirm = store.permissions.includes("payments.confirm")
   const status = { to_confirm: "Por confirmar", confirmed: "Confirmado", mismatch: "No coincide" }[
     payment.status
   ]
@@ -207,15 +218,6 @@ function PaymentRow({
           {status}
         </span>
       </span>
-      {payment.status === "to_confirm" && canConfirm ? (
-        <Button
-          size="sm"
-          className="min-h-11 sm:min-h-8"
-          onClick={() => drawer.open(order.id, "confirm", { payment: payment.id })}
-        >
-          Ver y confirmar
-        </Button>
-      ) : null}
     </li>
   )
 }

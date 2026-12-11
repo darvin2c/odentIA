@@ -20,6 +20,7 @@ import {
   store,
   storeAgent,
   storeAgentAnswer,
+  storeCourier,
   storeDeliveryMethod,
   storeImage,
   storeLink,
@@ -813,11 +814,44 @@ export async function fillDemoStoreIn(
     ],
     { handler: "person", closedAt: new Date(Date.now() - 29 * HOUR) },
   )
-  // Sofi nunca se calla (ADR 0247): el reclamo queda marcado en su mensaje para una persona.
-  await markForPerson(
-    await talk("whatsapp", "Luis Paredes", 1, sofi.complaint.lines),
-    sofi.complaint.reason,
+  // Sofi nunca se calla (ADR 0247): el reclamo queda marcado en su mensaje para una persona. Su
+  // pedido del chat ya se entregó: en la Bandeja tiene «Cambio o devolución» a la vista.
+  const complaint = await talk("whatsapp", "Luis Paredes", 1, sofi.complaint.lines)
+  const complained = await sofiOrder(
+    complaint,
+    {
+      customerName: "Luis Paredes",
+      address: "Av. Benavides 1180, Surco",
+      lines: [{ variantId: variant(sofi.complaint.pick), quantity: 1 }],
+    },
+    72,
   )
+  await confirm(complained.id, complained.totalCents, "00981122")
+  await shipAndDeliver(complained.id)
+  await markForPerson(complaint, sofi.complaint.reason)
+  // Pagado por el chat y por salir hoy, sin repartidor: en la Bandeja, «Elegir repartidor» con
+  // los de la tienda y cuántas entregas lleva cada uno.
+  const toShip = await talk("whatsapp", "Carmen Díaz", 3, [
+    ["customer", "Listo, ya te pagué por Yape."],
+    ["sofi", "¡Gracias, Carmen! Ya está confirmado. Te aviso cuando salga tu pedido."],
+  ])
+  const toShipOrder = await sofiOrder(
+    toShip,
+    {
+      customerName: "Carmen Díaz",
+      address: "Jr. Huiracocha 1320, Jesús María",
+      lines: [{ variantId: variant(recipe.orders.paidToo), quantity: 1 }],
+      deliverOn: today,
+    },
+    3,
+  )
+  await confirm(toShipOrder.id, toShipOrder.totalCents, "00775544")
+  // Los repartidores de la tienda, sin cuenta en gestorIA Reparto: se eligen por su nombre.
+  await tx
+    .insert(storeCourier)
+    .values(
+      ["Kevin Ramos", "Luis Torres"].map((name) => ({ storeId, name, createdBy: owner.userId })),
+    )
   // «Lo que sabe» y «Lo que aprendió»: lo que preguntaron sin respuesta, cada una en su chat.
   await tx.insert(storeAgentAnswer).values(
     sofi.answers.map(([question, answer]) => ({

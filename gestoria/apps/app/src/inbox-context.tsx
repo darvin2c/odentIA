@@ -1,6 +1,6 @@
 import { Badge, Button, cn, Skeleton } from "@shared/ui"
 import { ErrorState, SkeletonRegion } from "@shared/ui-patterns"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Repeat } from "lucide-react"
 import { type ReactNode, useId } from "react"
 import {
@@ -8,10 +8,12 @@ import {
   CustomerHistory,
   CustomerOrders,
   contactOf,
+  type OrderChat,
   OrderList,
   useCustomerSheets,
   WhatWeKnow,
 } from "./customer-sections"
+import { OrderQuickActions } from "./inbox-order-actions"
 import { api } from "./lib/api"
 import { CUSTOMER_KEY, type CustomerDetail, plural, SEGMENTS } from "./lib/customers"
 import { money } from "./lib/store"
@@ -21,18 +23,22 @@ import { useStoreContext } from "./stores"
 
 /**
  * La ficha entera de la clienta al lado del chat: el chat es la venta y todo se hace desde aquí.
- * Arriba lo principal (su grupo, lo que debe, sus pedidos en curso y anotarle uno); después los
+ * Arriba lo principal (su grupo, lo que debe, anotarle o repetirle un pedido y sus pedidos en curso,
+ * cada uno con lo que se le puede hacer ahí mismo); después los
  * pedidos de este chat (`children`) y, plegados, los mismos apartados que su página de Clientes. Lee
  * la misma ficha (`customerDetail`): una sola verdad. Cada pedido abre su cajón y cada cambio su
  * hoja, sin salir de la Bandeja.
  */
 export function CustomerContext({
   customerId,
+  chat,
   chatName,
   chatOrderIds,
   children,
 }: {
   customerId: string
+  /** El chat abierto: el pedido que se anota aquí nace con su canal y queda ligado a él. */
+  chat: OrderChat
   /** El nombre con que llegó el chat: si su ficha dice otro, se muestra el de la ficha. */
   chatName: string | null
   /** Los pedidos de este chat, que van aparte con sus pagos: no se repiten en «En curso». */
@@ -70,7 +76,12 @@ export function CustomerContext({
       </>
     )
   return (
-    <CustomerFicha customer={detail.data} chatName={chatName} chatOrderIds={chatOrderIds}>
+    <CustomerFicha
+      customer={detail.data}
+      chat={chat}
+      chatName={chatName}
+      chatOrderIds={chatOrderIds}
+    >
       {children}
     </CustomerFicha>
   )
@@ -78,11 +89,13 @@ export function CustomerContext({
 
 function CustomerFicha({
   customer: c,
+  chat,
   chatName,
   chatOrderIds,
   children,
 }: {
   customer: CustomerDetail
+  chat: OrderChat
   chatName: string | null
   chatOrderIds: string[]
   children?: ReactNode
@@ -91,9 +104,18 @@ function CustomerFicha({
   const drawer = useOrderDrawer()
   // El panel se arma dos veces en el celular (columna oculta y cajón): ids propios de cada copia.
   const ids = useId()
-  // Al crear el pedido se abre su cajón, en la Bandeja; si se une con otra ficha, la consulta ya
-  // trae la que quedó (la API sigue la unión): el chat sigue en su lugar.
-  const sheets = useCustomerSheets(c, { onOrderCreated: (orderId) => drawer.open(orderId) })
+  const queryClient = useQueryClient()
+  // Al crear el pedido se abre su cajón, en la Bandeja, y el chat lo muestra en «Pedidos de este
+  // chat»; si se une con otra ficha, la consulta ya trae la que quedó (la API sigue la unión): el
+  // chat sigue en su lugar. Las hojas van encima: no aprietan el chat ni el panel.
+  const sheets = useCustomerSheets(c, {
+    chat,
+    overlay: true,
+    onOrderCreated: (orderId) => {
+      void queryClient.invalidateQueries({ queryKey: ["inbox-thread", store.id] })
+      drawer.open(orderId)
+    },
+  })
   const computed = c.computed ?? null
   const segment = computed ? SEGMENTS[computed.segment] : null
   const measure = computed?.measures[0]?.[0]
@@ -141,15 +163,28 @@ function CustomerFicha({
         {likes ? <Figure label="Compra">{likes}</Figure> : null}
       </dl>
 
-      <Button
-        variant="outline"
-        size="sm"
-        className="min-h-11 w-full sm:min-h-8"
-        onClick={sheets.order}
-      >
-        {c.repeat ? <Repeat aria-hidden /> : <Plus aria-hidden />}
-        {c.repeat ? "Repetir su último pedido" : "Anotarle un pedido"}
-      </Button>
+      {/* Anotarle uno siempre; repetir el último, al lado, si tiene uno que repetir. */}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          className="min-h-11 min-w-0 flex-1 basis-36 sm:min-h-8"
+          onClick={sheets.newOrder}
+        >
+          <Plus aria-hidden />
+          Anotarle un pedido
+        </Button>
+        {c.repeat ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-11 min-w-0 flex-1 basis-36 sm:min-h-8"
+            onClick={sheets.order}
+          >
+            <Repeat aria-hidden />
+            Repetir el último
+          </Button>
+        ) : null}
+      </div>
 
       {c.similar.map((other) => (
         <div
@@ -182,7 +217,12 @@ function CustomerFicha({
             Otros pedidos en curso
           </h3>
           <ProfileLayoutProvider value="panel">
-            <OrderList orders={open} campaigns={c.campaigns} onOpenOrder={drawer.open} />
+            <OrderList
+              orders={open}
+              campaigns={c.campaigns}
+              onOpenOrder={drawer.open}
+              actions={(order) => <OrderQuickActions orderId={order.id} chat={chat} />}
+            />
           </ProfileLayoutProvider>
         </section>
       ) : null}

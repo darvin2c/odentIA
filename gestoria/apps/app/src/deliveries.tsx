@@ -401,6 +401,14 @@ function pickOf(value: string, name: string): CourierPick {
   return { userId: value.slice(2) }
 }
 
+/**
+ * Lo que se le manda al servidor para darle la entrega a un repartidor de la lista (el del equipo,
+ * por su cuenta): lo que elige «Elegir repartidor» en el pedido del chat.
+ */
+export function courierPickOf(courier: Courier): CourierPick {
+  return pickOf(courier.team ? `u:${courier.userId}` : `c:${courier.id}`, "")
+}
+
 /** Quién lo lleva ahora, como opción de la lista. */
 function courierInitial(target: Pick<DeliveryTarget, "courierId">, couriers: Courier[]): string {
   const own = couriers.find((c) => c.id !== null && c.id === target.courierId)
