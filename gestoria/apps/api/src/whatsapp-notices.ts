@@ -129,6 +129,47 @@ export function templateBody(body: string): { text: string; fields: Field[] } {
   return { text, fields }
 }
 
+/** Cómo se llama cada dato en el cajón de mensajes aprobados de la Bandeja. */
+export type TemplateFieldKey = "name" | "order" | "store" | "amount"
+const FIELD_INFO: Record<Field, { key: TemplateFieldKey; label: string }> = {
+  nombre: { key: "name", label: "Nombre de la clienta" },
+  pedido: { key: "order", label: "Número de pedido" },
+  tienda: { key: "store", label: "Tu tienda" },
+  monto: { key: "amount", label: "Monto" },
+}
+
+/**
+ * Qué es cada {{n}} de un mensaje aprobado y cómo se llama en pantalla. Los avisos propios (el
+ * sugerido o el texto de la tienda con sufijo `_t<versión>`) se resuelven con el orden de sus datos;
+ * los ajenos quedan como «Dato n» sin clave: no se adivina qué son.
+ */
+export function describeTemplate(
+  row: { name: string; variables: number },
+  custom: { notice: WhatsappOrderNotice; version: number; customBody: string | null }[],
+): { title: string; fields: { key: TemplateFieldKey | null; label: string }[] } {
+  let order: Field[] | null = null
+  let title: string | null = null
+  for (const notice of WHATSAPP_ORDER_NOTICES) {
+    const spec = NOTICE_SPECS[notice]
+    if (row.name === spec.name) {
+      title = spec.label
+      order = templateBody(spec.body).fields
+    } else if (row.name.startsWith(`${spec.name}_t`)) {
+      const mine = custom.find((c) => c.notice === notice && customName(notice, c.version) === row.name)
+      if (!mine) continue
+      title = `${spec.label} (texto de la tienda)`
+      order = templateBody(mine.customBody ?? spec.body).fields
+    }
+  }
+  if (order && order.length !== row.variables) order = null
+  const fields = Array.from({ length: row.variables }, (_, i) => {
+    const field = order?.[i]
+    return field ? FIELD_INFO[field] : { key: null, label: `Dato ${i + 1}` }
+  })
+  const plain = row.name.replace(/_+/g, " ").trim()
+  return { title: title ?? plain.charAt(0).toUpperCase() + plain.slice(1), fields }
+}
+
 /** Lo que no deja pasar el texto de una tienda antes de mandarlo a revisión; nulo si está bien. */
 export function customBodyProblem(notice: WhatsappOrderNotice, body: string): string | null {
   const text = body.trim()
