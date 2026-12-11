@@ -1,10 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 import {
   conversation,
+  conversationCustomerLink,
   conversationMessage,
+  customer,
   type Db,
   MAX_PHOTO_BYTES,
   productPhoto,
+  saleOrder,
+  store,
   storeDemoBuild,
   storeEvent,
   storeLink,
@@ -39,19 +43,21 @@ import {
   whatsappCloudApiAdapter,
   whatsappFailureWords,
 } from "@shared/channels"
-import { and, asc, count, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import sharp from "sharp"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { adSourcesOf, noteAdSource } from "./ad-source.js"
+import { balanceIn } from "./balance.js"
 import { imageType } from "./catalog.js"
 import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
-import { customerForChatIn } from "./chat-customer.js"
+import { customerForChatIn, UNNAMED_PREFIX } from "./chat-customer.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
 import { whatsappPhotoUrl } from "./media.js"
 import { saveChannelMedia } from "./message-attachments.js"
+import { formatMoney } from "./money.js"
 import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
@@ -69,6 +75,7 @@ import {
   wantedOf,
 } from "./whatsapp-chat.js"
 import {
+  describeTemplate,
   ensureNoticeTemplates,
   noticeFor,
   noticeMessage,
@@ -1824,12 +1831,24 @@ export async function inboxTemplates(
   chatId: string,
   deps: WhatsAppDeps,
 ) {
-  const accountId = await inStore(appDb, person, storeId, "sales.handle", async (tx) => {
+  const ctx = await inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     if (!z.uuid().safeParse(chatId).success)
       throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
     const [chat] = await tx
-      .select({ id: conversation.channelAccountId })
+      .select({
+        id: conversation.channelAccountId,
+        name: conversation.customerName,
+        fichaName: customer.name,
+      })
       .from(conversation)
+      .leftJoin(
+        conversationCustomerLink,
+        and(
+          eq(conversationCustomerLink.conversationId, conversation.id),
+          eq(conversationCustomerLink.storeId, storeId),
+        ),
+      )
+      .leftJoin(customer, eq(customer.id, conversationCustomerLink.customerId))
       .where(
         and(
           eq(conversation.id, chatId),
@@ -1837,24 +1856,72 @@ export async function inboxTemplates(
           eq(conversation.channel, "whatsapp"),
         ),
       )
+      .limit(1)
     if (!chat) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
-    return chat.id
+    // Lo que ve la clienta: el último pedido de este chat y lo que le falta por pagar.
+    const [order] = await tx
+      .select({
+        id: saleOrder.id,
+        code: saleOrder.code,
+        totalCents: saleOrder.totalCents,
+        currency: store.currency,
+        storeName: store.name,
+      })
+      .from(saleOrder)
+      .innerJoin(store, eq(store.id, saleOrder.storeId))
+      .where(
+        and(
+          eq(saleOrder.storeId, storeId),
+          eq(saleOrder.conversationId, chatId),
+          eq(saleOrder.test, false),
+          sql`${saleOrder.state} <> 'cancelled'`,
+        ),
+      )
+      .orderBy(desc(saleOrder.createdAt))
+      .limit(1)
+    const [shop] = await tx.select({ name: store.name }).from(store).where(eq(store.id, storeId))
+    const due = order ? (await balanceIn(tx, order)).dueCents : 0
+    const full = [chat.fichaName, chat.name].find((n) => n?.trim() && !n.startsWith(UNNAMED_PREFIX))
+    const custom = await tx
+      .select({
+        notice: storeWhatsappNotice.notice,
+        version: storeWhatsappNotice.version,
+        customBody: storeWhatsappNotice.customBody,
+      })
+      .from(storeWhatsappNotice)
+      .where(eq(storeWhatsappNotice.storeId, storeId))
+    return {
+      accountId: chat.id,
+      custom,
+      values: {
+        name: full?.trim().split(/\s+/)[0] ?? "",
+        order: order?.code ?? "",
+        store: shop?.name ?? "",
+        amount: order && due > 0 ? formatMoney(due, order.currency) : "",
+      },
+    }
   })
+  const { accountId, custom, values } = ctx
   const line = await lineOf(owner, deps, storeId)
   if (!line || !accountId || accountId !== line.config.phoneNumberId) return []
   try {
     const rows = await whatsappCloudApiAdapter.listTemplates?.(line.config, { fetch: deps.fetch })
-    return (rows ?? [])
-      .filter(usableTemplate)
-      .map(({ name, language, body, variables, buttons, link }) => ({
+    return (rows ?? []).filter(usableTemplate).map((row) => {
+      const { name, language, body, variables, buttons, link } = row
+      const { title, fields } = describeTemplate(row, custom)
+      return {
         name,
         language,
+        title,
         body,
         variables,
         buttons,
+        fields,
+        values,
         // El botón abre la página del último pedido del chat: se ve antes de enviar.
         link: link ? link.title : null,
-      }))
+      }
+    })
   } catch {
     throw new StoreError(
       503,

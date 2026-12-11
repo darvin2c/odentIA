@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
@@ -10,7 +11,13 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-import { ReplyForm } from "./inbox-reply"
+import { ReplyForm, TemplatesDrawer } from "./inbox-reply"
+
+const apiMock = vi.hoisted(() => vi.fn())
+vi.mock("./lib/api", async (original) => ({
+  ...(await original<typeof import("./lib/api")>()),
+  api: apiMock,
+}))
 
 beforeAll(() => {
   if (!window.matchMedia)
@@ -197,5 +204,49 @@ describe("la caja de respuesta", () => {
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
     expect(send).not.toHaveBeenCalled()
     expect(screen.queryByText("Escribe la respuesta.")).toBeNull()
+  })
+})
+
+describe("mensajes aprobados", () => {
+  const payment = {
+    name: "gestoria_recordar_pago",
+    language: "es",
+    title: "Recordar pago",
+    body: "Hola, {{1}}. Tu pedido {{2}} en {{3}} está esperando tu pago de {{4}}.",
+    variables: 4,
+    fields: [
+      { key: "name", label: "Nombre de la clienta" },
+      { key: "order", label: "Número de pedido" },
+      { key: "store", label: "Tu tienda" },
+      { key: "amount", label: "Monto" },
+    ],
+    values: { name: "Carla", order: "CR-0143", store: "Tienda Sol", amount: "" },
+  }
+
+  it("llena los datos con su nombre, la vista previa no deja {{n}} y falta el monto", async () => {
+    apiMock.mockResolvedValue([payment])
+    const choose = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TemplatesDrawer path="/t" open onClose={() => {}} choose={choose} />
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("combobox", { name: "Mensaje" }))
+    await user.click(await screen.findByRole("option", { name: "Recordar pago" }))
+    expect((screen.getByLabelText("Nombre de la clienta") as HTMLInputElement).value).toBe("Carla")
+    expect(document.body.textContent).not.toMatch(/\{\{\d\}\}/)
+    expect(document.querySelector("mark")?.textContent).toBe("[Monto]")
+    const send = screen.getByRole("button", { name: "Usar en la respuesta" }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    expect(screen.getByText(/Falta: monto/)).toBeTruthy()
+    await user.type(screen.getByLabelText("Monto"), "S/ 50.00")
+    expect(send.disabled).toBe(false)
+    await user.click(send)
+    expect(choose).toHaveBeenCalledWith(
+      "Hola, Carla. Tu pedido CR-0143 en Tienda Sol está esperando tu pago de S/ 50.00.",
+      "gestoria_recordar_pago",
+      "es",
+    )
   })
 })

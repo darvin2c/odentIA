@@ -289,9 +289,27 @@ export function ReplyForm({
 type Template = {
   name: string
   language: string
+  /** El nombre que se lee en el selector («Pedido confirmado»). */
+  title?: string
   body: string
   variables: number
   link?: string | null
+  /** Qué es cada {{n}}, en orden; `key` nulo es un dato ajeno que gestorIA no conoce. */
+  fields?: { key: "name" | "order" | "store" | "amount" | null; label: string }[]
+  /** Lo que sugiere el chat para cada dato (vacío si no lo tiene). */
+  values?: Partial<Record<"name" | "order" | "store" | "amount", string>>
+}
+
+/** El nombre de cada dato, aunque la API no lo mande. */
+const fieldLabel = (row: Template, index: number) =>
+  row.fields?.[index]?.label ?? `Dato ${index + 1}`
+
+/** Los datos sugeridos del chat para una plantilla, en el orden de sus {{n}}. */
+function suggested(row: Template): string[] {
+  return Array.from({ length: row.variables }, (_, i) => {
+    const key = row.fields?.[i]?.key
+    return (key && row.values?.[key]) || ""
+  })
 }
 
 /**
@@ -324,7 +342,7 @@ export function TemplatesDrawer({
         if (!row) return { fields: { template: "Elige un mensaje." } }
         for (let i = 0; i < row.variables; i++)
           if (!value.values[i]?.trim())
-            return { fields: { [`values[${i}]`]: `Escribe el dato ${i + 1}.` } }
+            return { fields: { [`values[${i}]`]: `Escribe ${fieldLabel(row, i).toLowerCase()}.` } }
         return undefined
       },
     },
@@ -340,7 +358,9 @@ export function TemplatesDrawer({
   const selected = useStore(form.store, (state) => state.values.template)
   const values = useStore(form.store, (state) => state.values.values)
   const row = query.data?.find((t) => `${t.name}/${t.language}` === selected)
-  const preview = row ? fill(row.body, values) : undefined
+  const missing = row
+    ? Array.from({ length: row.variables }, (_, i) => i).filter((i) => !values[i]?.trim())
+    : []
   return (
     <DetailDrawer
       open={open}
@@ -360,7 +380,12 @@ export function TemplatesDrawer({
         <form noValidate onSubmit={submit} className="flex flex-col gap-4">
           <form.AppField
             name="template"
-            listeners={{ onChange: () => form.setFieldValue("values", []) }}
+            listeners={{
+              onChange: ({ value }) => {
+                const next = rows.current?.find((t) => `${t.name}/${t.language}` === value)
+                form.setFieldValue("values", next ? suggested(next) : [])
+              },
+            }}
           >
             {(field) => (
               <field.SelectField
@@ -370,7 +395,7 @@ export function TemplatesDrawer({
                   { value: "", label: "Elige un mensaje" },
                   ...query.data.map((t) => ({
                     value: `${t.name}/${t.language}`,
-                    label: `${t.name} · ${t.language}`,
+                    label: t.title ?? t.name.replace(/_+/g, " "),
                   })),
                 ]}
               />
@@ -380,7 +405,7 @@ export function TemplatesDrawer({
             <>
               {Array.from({ length: row.variables }, (_, i) => i).map((index) => (
                 <form.AppField key={index} name={`values[${index}]`}>
-                  {(field) => <field.TextField label={`Dato ${index + 1}`} maxLength={180} />}
+                  {(field) => <field.TextField label={fieldLabel(row, index)} maxLength={180} />}
                 </form.AppField>
               ))}
               <figure className="flex flex-col gap-1.5">
@@ -388,7 +413,7 @@ export function TemplatesDrawer({
                   Así le llega
                 </figcaption>
                 <p className="ml-auto max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-br-md border border-primary/20 bg-primary/10 px-3.5 py-2 text-sm">
-                  {preview}
+                  {filled(row, values)}
                 </p>
                 {row.link ? (
                   <p className="text-right text-xs font-medium text-primary">
@@ -396,9 +421,14 @@ export function TemplatesDrawer({
                   </p>
                 ) : null}
               </figure>
-              <Button type="submit" className="min-h-11 self-start">
+              <Button type="submit" className="min-h-11 self-start" disabled={missing.length > 0}>
                 Usar en la respuesta
               </Button>
+              {missing.length > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Falta: {missing.map((i) => fieldLabel(row, i).toLowerCase()).join(", ")}.
+                </p>
+              ) : null}
             </>
           )}
         </form>
@@ -413,4 +443,21 @@ function fill(body: string, values: readonly string[]): string {
     /\{\{(\d+)\}\}/g,
     (placeholder, n: string) => values[Number(n) - 1]?.trim() || placeholder,
   )
+}
+
+/** La vista previa: los datos puestos; lo que falta se ve como «[Nombre de la clienta]» resaltado. */
+function filled(row: Template, values: readonly string[]) {
+  return row.body.split(/(\{\{\d+\}\})/).map((part, i) => {
+    const n = /^\{\{(\d+)\}\}$/.exec(part)?.[1]
+    if (!n) return part
+    const value = values[Number(n) - 1]?.trim()
+    return value ? (
+      value
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: piezas fijas de un mismo texto
+      <mark key={i} className="rounded bg-warning/20 px-1">
+        [{fieldLabel(row, Number(n) - 1)}]
+      </mark>
+    )
+  })
 }
