@@ -20,7 +20,53 @@ import { logEvent } from "./orders.js"
 import { inStore, StoreError } from "./stores.js"
 
 const canReply = sql<boolean>`coalesce(public.inbox_destination(${conversation.channel},${conversation.channelAccountId}),false) and ${conversation.externalThreadId} is not null`
-export async function inbox(db: Db, person: Person, storeId: string) {
+const FROM = "áàäâãéèëêíìïîóòöôõúùüûñÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑ"
+const TO = "aaaaaeeeeiiiiooooouuuunAAAAAEEEEIIIIOOOOOUUUUN"
+/** Sin tildes ni mayúsculas, igual en la base (sin extensiones: `translate`) y en el servidor. */
+const folded = (value: ReturnType<typeof sql> | string) =>
+  sql`lower(translate(${value}, ${FROM}, ${TO}))`
+const foldText = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+const likeOf = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`
+
+/**
+ * Lo que busca la Bandeja (tablero 5, decisión 9): el nombre de la clienta, su teléfono (solo
+ * dígitos, con o sin 51), lo que escribió, los productos de sus pedidos y el número de pedido.
+ */
+export function inboxSearch(storeId: string, raw: string) {
+  const q = foldText(raw.trim().slice(0, 80))
+  if (!q) return null
+  const text = likeOf(q)
+  const digits = /^[\d\s+()-]+$/.test(q) ? q.replace(/\D/g, "") : ""
+  const phones =
+    digits.length >= 3 ? [digits, ...(/^51\d{6,}$/.test(digits) ? [digits.slice(2)] : [])] : []
+  const phoneLike = (column: ReturnType<typeof sql>) =>
+    phones.length
+      ? sql`(${sql.join(
+          phones.map(
+            (p) => sql`regexp_replace(coalesce(${column},''),'[^0-9]','','g') like ${likeOf(p)}`,
+          ),
+          sql` or `,
+        )})`
+      : sql`false`
+  return sql`(
+    ${folded(sql`coalesce(${conversation.customerName},'')`)} like ${text}
+    or ${folded(sql`coalesce(${customer.name},'')`)} like ${text}
+    or ${phoneLike(sql`${customer.phone}`)}
+    or (${conversation.channel}='whatsapp' and ${phoneLike(sql`${conversation.externalThreadId}`)})
+    or exists (select 1 from conversation_message m where m.store_id=${storeId} and m.conversation_id=${conversation.id}
+      and ${folded(sql`m.text`)} like ${text})
+    or exists (select 1 from sale_order o where o.store_id=${storeId} and o.conversation_id=${conversation.id} and o.test=false
+      and (${folded(sql`o.code`)} like ${text}
+        or ${phoneLike(sql`o.customer_phone`)}
+        or exists (select 1 from sale_order_line l where l.store_id=${storeId} and l.order_id=o.id
+          and ${folded(sql`l.product_name`)} like ${text})
+        or exists (select 1 from customer c where c.store_id=${storeId} and c.id=o.customer_id
+          and (${folded(sql`c.name`)} like ${text} or ${phoneLike(sql`c.phone_digits`)}))))
+  )`
+}
+
+export async function inbox(db: Db, person: Person, storeId: string, search = "") {
+  const match = inboxSearch(storeId, search)
   return inStore(db, person, storeId, "sales.handle", async (tx) => {
     const links = tx
       .select({
@@ -75,8 +121,18 @@ export async function inbox(db: Db, person: Person, storeId: string) {
       )
       .leftJoin(accountCopy, eq(accountCopy.userId, conversation.assignedUserId))
       .leftJoin(customer, eq(customer.id, conversationCustomerLink.customerId))
-      .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "test")))
+      .where(
+        and(
+          eq(conversation.storeId, storeId),
+          ne(conversation.channel, "test"),
+          match ?? undefined,
+        ),
+      )
       .orderBy(desc(conversation.updatedAt), desc(conversation.id))
+    // Con búsqueda, `chats` trae lo hallado en las tres pestañas y `found` cuántos hay en cada una.
+    const found = { waiting: 0, sofi: 0, closed: 0 }
+    for (const row of chats)
+      found[row.closedAt ? "closed" : row.handler === "sofi" ? "sofi" : "waiting"] += 1
     const [status] = await tx.execute<{ connected: boolean }>(
       sql`select public.inbox_has_connection() as connected`,
     )
@@ -87,6 +143,7 @@ export async function inbox(db: Db, person: Person, storeId: string) {
       .where(eq(storeWhatsapp.storeId, storeId))
     return {
       chats,
+      found: match ? found : null,
       connected: status?.connected === true,
       whatsappLostAt: line?.lostAt ? line.lostAt.toISOString() : null,
     }

@@ -32,7 +32,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft, MapPin, MessageCircle, PanelRight, Search, Send, X } from "lucide-react"
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import {
   ChannelIcon,
   type Chat,
@@ -140,14 +140,31 @@ function Inbox() {
       return true
     })
   }
-  // Buscar acota las tres pestañas a la vez, por el nombre o por lo último que se escribió.
-  const needle = query.trim().toLocaleLowerCase("es")
-  const matches = (row: Chat) =>
-    !needle ||
-    [row.name, row.preview].some((text) => text?.toLocaleLowerCase("es").includes(needle))
+  // Buscar acota las tres pestañas a la vez. Busca el servidor (sin tildes, por nombre, teléfono,
+  // lo escrito, el producto o el N.º de pedido); la lista de siempre sigue al día debajo.
+  const needle = useDebounced(query.trim(), 250)
+  const found = useQuery({
+    queryKey: ["inbox-search", store.id, meId, needle],
+    enabled: needle.length > 0,
+    placeholderData: (previous) => previous,
+    queryFn: async () =>
+      new Set(
+        (
+          await api<{ chats: { id: string }[] }>(`${base}/inbox?q=${encodeURIComponent(needle)}`)
+        ).chats.map((row) => row.id),
+      ),
+  })
+  const matches = (row: Chat) => !needle || Boolean(found.data?.has(row.id))
   const rowsOf = (g: Group) =>
     firstOfCustomer((list.data?.chats ?? []).filter((row) => groupOf(row) === g && matches(row)))
   const attentions = rowsOf(group)
+  // Con búsqueda, lo que coincide en las otras pestañas se avisa con un atajo a cada una.
+  const elsewhere = needle
+    ? groups
+        .filter((g) => g !== group)
+        .map((g) => ({ group: g, count: rowsOf(g).length }))
+        .filter((g) => g.count > 0)
+    : []
   const threadKey = ["inbox-thread", store.id, meId, selected]
   const thread = useQuery({
     queryKey: threadKey,
@@ -372,7 +389,7 @@ function Inbox() {
           <InputGroupInput
             type="search"
             aria-label="Buscar chats"
-            placeholder="Buscar por nombre o mensaje"
+            placeholder="Buscar nombre, teléfono, producto o pedido"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -429,13 +446,21 @@ function Inbox() {
                 />
               </li>
             ))}
+            {elsewhere.length ? (
+              <li>
+                <ElsewhereNote groups={elsewhere} onPick={setGroup} />
+              </li>
+            ) : null}
           </ul>
         ) : (
           <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">
             <MessageCircle className="size-6" aria-hidden />
+            {elsewhere.length ? <ElsewhereNote groups={elsewhere} onPick={setGroup} /> : null}
             <p>
               {needle
-                ? `Ningún chat coincide con «${query.trim()}».`
+                ? elsewhere.length
+                  ? `En «${group}» ningún chat coincide con «${needle}».`
+                  : `Ningún chat coincide con «${needle}».`
                 : list.data.chats.length || list.data.connected
                   ? "No hay chats en esta lista."
                   : "Todavía no hay un canal conectado."}
@@ -991,6 +1016,42 @@ function ChatRow({
  * La Bandeja ocupa lo que queda de la pantalla, debajo de lo que tenga arriba (el aviso de que
  * WhatsApp se cayó): así la conversación y la caja de respuesta siempre se ven enteras.
  */
+/** «Hay 1 más en Cerradas · Ver»: lo que la búsqueda halló en otra pestaña. */
+function ElsewhereNote({
+  groups: found,
+  onPick,
+}: {
+  groups: { group: Group; count: number }[]
+  onPick: (group: Group) => void
+}) {
+  return (
+    <p className="flex flex-wrap items-center justify-center gap-x-2 px-3 py-2 text-sm text-muted-foreground">
+      {found.map((g) => (
+        <span key={g.group}>
+          Hay {g.count} más en «{g.group}» ·{" "}
+          <Button
+            variant="link"
+            size="sm"
+            className="min-h-11 px-0 sm:min-h-8"
+            onClick={() => onPick(g.group)}
+          >
+            Ver
+          </Button>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+function useDebounced<T>(value: T, ms: number) {
+  const [current, setCurrent] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setCurrent(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return current
+}
+
 /** Si la ficha va al lado del chat (la persona puede ocultarla); se recuerda en esta computadora. */
 const SIDE_KEY = "gestoria:inbox:side"
 function readSideShown() {

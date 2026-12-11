@@ -3837,7 +3837,7 @@ export function createApp(deps: AppDeps) {
     c.json(await newTestConversation(deps.appDb, c.get("person"), c.req.param("id")), 201),
   )
   app.get("/api/stores/:id/inbox", async (c) =>
-    c.json(await inbox(deps.appDb, c.get("person"), c.req.param("id"))),
+    c.json(await inbox(deps.appDb, c.get("person"), c.req.param("id"), c.req.query("q") ?? "")),
   )
   app.get("/api/stores/:id/inbox/:chatId/templates", async (c) => {
     const { id, chatId } = c.req.param()
