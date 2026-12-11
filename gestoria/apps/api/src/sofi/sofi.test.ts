@@ -2361,7 +2361,9 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
       expect(view.json.conversation.handler).toBe("sofi")
       expect(view.json.conversation.topics).toEqual([
         expect.objectContaining({
-          reason: "No sé si es de cuero",
+          // Lo que no supo lleva su pregunta, y quien configura puede enseñársela a Sofi al responder.
+          reason: expect.stringMatching(/^Sofi no lo sabe: ¿la zapatilla blanca es de cuero/i),
+          teachable: true,
           messageId: view.json.conversation.messages.find((m: Json) => m.author === "customer").id,
         }),
       ])
