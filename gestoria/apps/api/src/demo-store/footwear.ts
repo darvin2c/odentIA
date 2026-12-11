@@ -195,6 +195,7 @@ export const FOOTWEAR: DemoRecipe = {
       ],
     },
     complaint: {
+      pick: ["Botín de cuero marrón", ["39"]],
       lines: [
         ["customer", "Buenas, el botín que me llegó tiene la suela despegada. Quiero cambiarlo."],
         [

@@ -172,6 +172,7 @@ export const CLOTHING: DemoRecipe = {
       ],
     },
     complaint: {
+      pick: ["Vestido largo floral", ["M"]],
       lines: [
         [
           "customer",

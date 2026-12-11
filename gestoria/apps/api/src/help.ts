@@ -801,6 +801,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         needs: "sales.handle",
         screen: "inbox",
       },
+      {
+        id: "sell-from-chat",
+        q: "¿Cómo le vendo sin salir del chat?",
+        a: [
+          "Al lado del chat (en el celular, en «Clienta y pedido») está «Anotarle un pedido» y, si ya compró, «Repetir el último» al lado. El pedido nace con el canal del chat ya marcado (WhatsApp, Instagram o Messenger) y queda en «Pedidos de este chat» al guardarlo.",
+          "Cada pedido tiene sus botones a la vista según cómo va: «Confirmar pago» cuando está por pagar o tiene una captura por confirmar (lo ve quien confirma pagos); «Pedirle el pago», que le escribe por el chat el monto y cómo pagar con las formas de cobro de tu tienda; «Elegir repartidor» o «Cambiar repartidor» cuando sale con tu reparto, con cuántas entregas lleva cada uno ese día (lo ve quien maneja las entregas), y «Cambio o devolución» cuando ya se entregó y se puede cambiar o devolver.",
+          "El pedido y lo que anotas se abren encima, sin achicar el chat ni la ficha: ahí confirmas lo que toca, como en Pedidos.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
     ],
   },
   {

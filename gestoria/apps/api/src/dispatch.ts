@@ -778,6 +778,8 @@ export const placeQuery = z.object({
 /**
  * Lo que «Pasar a…» dice antes de confirmar (decisión 21): si el día es feriado, quién no viene
  * ese día y cuánto lleva cada uno en esa franja frente a su cupo. Solo avisa: nada se prohíbe.
+ * `dayLoad` es lo que lleva cada uno en todo ese día, con o sin franja: lo que dice «Elegir
+ * repartidor» en el pedido del chat (Bandeja) junto a cada nombre.
  */
 export async function dispatchPlace(
   appDb: Db,
@@ -791,10 +793,19 @@ export async function dispatchPlace(
     const [start, end] = query.slot ? query.slot.split("-").map(Number) : []
     const slot: SlotRange | null = start !== undefined && end !== undefined ? { start, end } : null
     const holidays = await holidaysIn(tx, storeId, query.day, addDays(query.day, 31))
+    const places = await placesIn(tx, storeId, query.day, slot, today, { except: query.order })
+    // Lo de todo el día, con la misma definición que el cupo (`loadSql`), sin el que se mueve.
+    const days = (await tx.execute<{ courier_id: string; n: number }>(sql`
+      select o.courier_id, count(*)::int as n from sale_order o
+      where o.store_id = ${storeId} and o.test = false and o.courier_id is not null
+        and ${loadSql(sql`${query.day}::date`, today)}
+        ${query.order ? sql`and o.id <> ${query.order}` : sql``}
+      group by 1`)) as { courier_id: string; n: number }[]
+    const dayLoads = new Map(days.map((row) => [row.courier_id, Number(row.n)]))
     return {
       day: query.day,
       holiday: holidays.get(query.day) ?? null,
-      couriers: await placesIn(tx, storeId, query.day, slot, today, { except: query.order }),
+      couriers: places.map((c) => ({ ...c, dayLoad: dayLoads.get(c.id) ?? 0 })),
     }
   })
 }

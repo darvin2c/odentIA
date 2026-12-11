@@ -746,6 +746,8 @@ export interface OrderDraft {
   zone?: string | null
   address?: string
   paymentMethodId?: string | null
+  /** El chat de la Bandeja desde donde se anota: el pedido queda ligado a él. */
+  conversationId?: string
 }
 
 /** Lo que se llena al anotar o cambiar un pedido. */
@@ -840,12 +842,15 @@ export function NewOrderSheet({
   onCreated,
   draft,
   editing,
+  dock = true,
 }: {
   onClose: () => void
   onCreated: (id: string) => void
   /** Desde la ficha de la clienta: ella elegida y, al repetir, lo de su última compra. */
   draft?: OrderDraft
   editing?: OrderDetail
+  /** `false`: encima, sin ceder ancho (la Bandeja ya reparte el suyo). */
+  dock?: boolean
 }) {
   const { store } = useStoreContext()
   const cur = store.currency
@@ -1008,6 +1013,8 @@ export function NewOrderSheet({
         ? money_(v.paysWith)
         : null,
       deliverOn: v.deliverOn || null,
+      // Anotado desde un chat de la Bandeja: queda ligado a ese chat.
+      conversationId: draft?.conversationId ?? null,
     }
     // Lo que se manda al cambiar: lo que se puede cambiar, nada más.
     const changeBody = {
@@ -1100,6 +1107,7 @@ export function NewOrderSheet({
     <FormDrawer
       {...surface}
       open
+      dock={dock}
       className="data-[swipe-axis=x]:sm:[--drawer-content-width:min(42rem,calc(100vw-2rem))]"
       title={
         editing

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import {
   accountCopy,
   argosBrief,
+  conversation,
   conversationMessage,
   type Db,
   type DeliveryZone,
@@ -323,6 +324,16 @@ export const orderInput = z.object({
   paysWithCents: cents.min(1, "Escribe con cuánto paga").nullish(),
 })
 export type OrderInput = z.infer<typeof orderInput>
+
+/**
+ * «Anotar un pedido» del equipo: lo de siempre y, si se anota desde un chat de la Bandeja, ese chat
+ * (`conversationId`). El pedido queda ligado a él, como los que arma Sofi: sale en «Pedidos de este
+ * chat» y sus atajos lo encuentran.
+ */
+export const teamOrderInput = orderInput.extend({
+  conversationId: z.uuid("Ese chat ya no está").nullable().default(null),
+})
+export type TeamOrderInput = z.infer<typeof teamOrderInput>
 
 /** El resumen antes de guardar: el nombre de la clienta todavía puede faltar. */
 export const quoteInput = orderInput
@@ -1666,11 +1677,26 @@ export async function createOrder(
   appDb: Db,
   person: Person,
   storeId: string,
-  input: OrderInput,
+  { conversationId, ...input }: TeamOrderInput,
   now = new Date(),
 ) {
   return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
-    const created = await createOrderIn(tx, storeId, person.userId, input, { now })
+    // El chat de la Bandeja desde donde se anotó: de esta tienda y real (no la conversación de
+    // prueba, cuyos pedidos son de prueba).
+    if (conversationId) {
+      const [chat] = await tx
+        .select({ id: conversation.id })
+        .from(conversation)
+        .where(
+          and(
+            eq(conversation.storeId, storeId),
+            eq(conversation.id, conversationId),
+            ne(conversation.channel, "test"),
+          ),
+        )
+      if (!chat) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+    }
+    const created = await createOrderIn(tx, storeId, person.userId, input, { now, conversationId })
     // Al recibir fuera de la regla de la tienda: la regla, para avisarle a quien lo anotó.
     return {
       ...(await orderDetailIn(tx, storeId, created.id)),

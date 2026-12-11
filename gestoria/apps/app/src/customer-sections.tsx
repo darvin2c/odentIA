@@ -38,6 +38,7 @@ import {
 import { HOME_KEY } from "./lib/home"
 import { type CustomerCampaigns, respondsText, shortDate } from "./lib/profile"
 import { money } from "./lib/store"
+import type { OrderChannel } from "./lib/orders"
 import { NewOrderSheet, type OrderDraft } from "./orders"
 import { StepBadge } from "./parts"
 import { ProfileCard, useProfileLayout } from "./profile"
@@ -110,10 +111,28 @@ export function contactOf(customer: CustomerDetail): string {
     .join(" · ")
 }
 
-/** «Repetir pedido» trae lo de su última compra; sin compras, el pedido nuevo va a su ficha. */
-export function orderDraftOf(customer: CustomerDetail): OrderDraft {
+/** El chat de la Bandeja desde donde se anota el pedido: su canal y su id, para ligarlo a él. */
+export interface OrderChat {
+  id: string
+  channel: "whatsapp" | "instagram" | "messenger" | "web"
+}
+
+/** El canal del pedido que sale de un chat: la web no es un canal de pedido (como Sofi, «Otro»). */
+export function orderChannelOf(channel: OrderChat["channel"]): OrderChannel {
+  return channel === "web" ? "other" : channel
+}
+
+/**
+ * «Repetir pedido» trae lo de su última compra; sin compras (o con `fresh`), el pedido nuevo va a su
+ * ficha. Desde un chat, el pedido nace con el canal de ese chat y queda ligado a él.
+ */
+export function orderDraftOf(
+  customer: CustomerDetail,
+  { chat, fresh = false }: { chat?: OrderChat | null; fresh?: boolean } = {},
+): OrderDraft {
   const chosen = { id: customer.id, name: customer.name, phone: customer.phones[0] ?? null }
-  return customer.repeat
+  const fromChat = chat ? { channel: orderChannelOf(chat.channel), conversationId: chat.id } : {}
+  return customer.repeat && !fresh
     ? {
         customer: chosen,
         number: customer.repeat.number,
@@ -127,8 +146,9 @@ export function orderDraftOf(customer: CustomerDetail): OrderDraft {
         zone: customer.repeat.zone,
         address: customer.repeat.address,
         paymentMethodId: customer.repeat.paymentMethodId,
+        ...fromChat,
       }
-    : { customer: chosen }
+    : { customer: chosen, ...fromChat }
 }
 
 /** Un apartado dentro de una tarjeta de la ficha, con su título. */
@@ -348,17 +368,21 @@ export function OrderList({
   orders,
   campaigns,
   onOpenOrder,
+  actions,
 }: {
   orders: CustomerOrder[]
   campaigns?: CustomerCampaigns | null
   onOpenOrder?: (orderId: string) => void
+  /** Lo que se le puede hacer a cada pedido ahí mismo (al lado del chat), debajo de su fila. */
+  actions?: (order: CustomerOrder) => ReactNode
 }) {
   const soldBy = soldByOf(campaigns)
   return (
     <ul className="-mx-2 flex flex-col divide-y">
       {orders.map((o) => (
-        <li key={o.id}>
+        <li key={o.id} className={actions ? "flex flex-col gap-2 pb-2" : undefined}>
           <OrderRow order={o} soldBy={soldBy.get(o.number)} onOpen={onOpenOrder} />
+          {actions ? <div className="px-2">{actions(o)}</div> : null}
         </li>
       ))}
     </ul>
@@ -543,11 +567,24 @@ export function useCustomerSheets(
   {
     onOrderCreated,
     onMerged,
-  }: { onOrderCreated: (orderId: string) => void; onMerged?: (keptId: string) => void },
+    chat,
+    overlay = false,
+  }: {
+    onOrderCreated: (orderId: string) => void
+    onMerged?: (keptId: string) => void
+    /** Desde la Bandeja: el pedido nace con el canal del chat y queda ligado a él. */
+    chat?: OrderChat | null
+    /**
+     * Las hojas se abren encima, sin ceder ancho (la Bandeja ya reparte el suyo entre la lista, el
+     * chat y el panel: la columna lateral los apretaría).
+     */
+    overlay?: boolean
+  },
 ) {
   const { store } = useStoreContext()
   const [editing, setEditing] = useState(false)
-  const [repeating, setRepeating] = useState(false)
+  // «repeat»: lo de su última compra; «new»: uno en blanco con ella elegida.
+  const [ordering, setOrdering] = useState<"repeat" | "new" | null>(null)
   const [comparing, setComparing] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [separating, setSeparating] = useState<{ id: string; name: string } | null>(null)
@@ -577,13 +614,16 @@ export function useCustomerSheets(
           separate.reset()
         }}
       />
-      {editing ? <EditCustomerSheet customer={customer} onClose={() => setEditing(false)} /> : null}
-      {repeating ? (
+      {editing ? (
+        <EditCustomerSheet customer={customer} dock={!overlay} onClose={() => setEditing(false)} />
+      ) : null}
+      {ordering ? (
         <NewOrderSheet
-          draft={orderDraftOf(customer)}
-          onClose={() => setRepeating(false)}
+          draft={orderDraftOf(customer, { chat, fresh: ordering === "new" })}
+          dock={!overlay}
+          onClose={() => setOrdering(null)}
           onCreated={(orderId) => {
-            setRepeating(false)
+            setOrdering(null)
             onOrderCreated(orderId)
           }}
         />
@@ -603,7 +643,10 @@ export function useCustomerSheets(
   )
   return {
     edit: () => setEditing(true),
-    order: () => setRepeating(true),
+    /** «Repetir pedido» si tiene uno que repetir; si no, «Anotar un pedido». */
+    order: () => setOrdering("repeat"),
+    /** «Anotarle un pedido» en blanco, aunque tenga compras. */
+    newOrder: () => setOrdering("new"),
     compare: (otherId: string) => setComparing(otherId),
     pick: () => setPicking(true),
     separate: (target: { id: string; name: string }) => setSeparating(target),
@@ -877,9 +920,12 @@ function PickOtherSheet({
 
 function EditCustomerSheet({
   customer,
+  dock = true,
   onClose,
 }: {
   customer: CustomerDetail
+  /** `false`: encima, sin ceder ancho (la Bandeja). */
+  dock?: boolean
   onClose: () => void
 }) {
   const { store } = useStoreContext()
@@ -910,6 +956,7 @@ function EditCustomerSheet({
     <FormDrawer
       {...surface}
       open
+      dock={dock}
       title="Editar la ficha"
       description="Corregir su nombre o su teléfono no cambia los pedidos ya anotados."
       onClose={onClose}

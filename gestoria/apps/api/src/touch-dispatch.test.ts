@@ -316,6 +316,16 @@ describe("el cupo por franja avisa, no prohíbe", () => {
       `${base}/dispatch/availability?day=${today}&slot=600-780&order=${orders.e}`,
     )
     expect((without.json.couriers as Json[]).find((c) => c.id === ids.kevin)?.load).toBe(1)
+    // Lo de todo el día («Elegir repartidor» en la Bandeja): con o sin franja, sin el que se mueve.
+    const kevinDay = async (query = "") =>
+      (
+        (await call("lucia", "GET", `${base}/dispatch/availability?day=${today}${query}`)).json
+          .couriers as Json[]
+      ).find((c) => c.id === ids.kevin)!
+    const whole = await kevinDay()
+    expect(whole.dayLoad).toBeGreaterThanOrEqual(2)
+    expect((await kevinDay(`&order=${orders.e}`)).dayLoad).toBe(whole.dayLoad - 1)
+    expect((await kevinDay("&slot=600-780")).dayLoad).toBe(whole.dayLoad)
   })
 
   it("gestorIA no le asigna a quien ya tiene su cupo en esa franja", async () => {
