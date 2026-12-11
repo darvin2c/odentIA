@@ -775,7 +775,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué veo en un chat de WhatsApp?",
         a: [
           "Cada cosa se ve como lo que es: el carrusel que mandó Sofi con sus productos y precios, la lista para elegir talla o zona, el botón «Ver mi pedido», «Tocó» con lo que la clienta tocó, su ubicación con «Abrir en el mapa» y el carrito de WhatsApp con sus productos y lo que se agotó. La ubicación queda en su pedido con reparto que todavía no sale.",
-          "Abajo tienes dos atajos: «Enviar el pedido» manda el botón «Ver mi pedido» del último pedido del chat, y «Pedir ubicación» manda el botón para que la clienta la envíe con un toque. Al usarlos, el chat queda a tu cargo. Ahí mismo dice hasta cuándo puedes escribirle sin un mensaje aprobado.",
+          "Abajo tienes dos atajos: «Enviarle el enlace de su pedido» (si el chat tiene uno) manda el botón «Ver mi pedido» de su último pedido, y «Pedir ubicación» manda el botón para que la clienta la envíe con un toque. Al usarlos, el chat queda a tu cargo. Ahí mismo dice hasta cuándo puedes escribirle sin un mensaje aprobado.",
           "Pasadas 24 horas desde su último mensaje, WhatsApp solo deja escribirle con un mensaje aprobado: toca «Elegir mensaje aprobado», elige uno y llena sus datos viendo «Así le llega»; pasa a la caja para que lo revises y lo envíes. Si lleva el botón del pedido, abre la página del último pedido del chat. Si WhatsApp está desconectado, arriba de la Bandeja lo dice: quien conectó el número lo vuelve a conectar.",
         ],
         needs: "sales.handle",

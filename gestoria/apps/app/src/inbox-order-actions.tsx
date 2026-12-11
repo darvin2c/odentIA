@@ -32,14 +32,24 @@ export function quickActionsOf(
 ) {
   const corrections = correctionsOf(order, can)
   const has = (action: string) => corrections.find((c) => c.action === action)
-  const pending = order.payments.find((p) => p.status === "to_confirm")
+  // La captura que espera, la más vieja primero (como «Te toca»); al confirmarla sigue la otra.
+  const pending = order.payments
+    .filter((p) => p.status === "to_confirm")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
   const unpaid = order.state === "to_pay" || order.state === "to_confirm"
   return {
-    /** «Confirmar pago»: el que espera, o anotar la captura y confirmarla (`proof` sigue a `confirm`). */
-    confirm:
-      unpaid && can("payments.confirm") && (pending || has("proof"))
-        ? { paymentId: pending?.id ?? null }
-        : null,
+    /**
+     * «Confirmar pago»: la captura que espera, en cualquier paso (el resto que pagó por adelantado
+     * con el pedido ya por salir); sin captura y por pagar, anotarla y confirmarla (`proof` sigue a
+     * `confirm`).
+     */
+    confirm: !can("payments.confirm")
+      ? null
+      : pending
+        ? { paymentId: pending.id }
+        : unpaid && has("proof")
+          ? { paymentId: null }
+          : null,
     /** «Pedirle el pago»: el monto y cómo pagar, por este chat. */
     askPayment:
       order.state === "to_pay" &&

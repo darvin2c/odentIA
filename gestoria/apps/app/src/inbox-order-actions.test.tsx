@@ -97,11 +97,28 @@ describe("lo que se le hace a un pedido desde el panel del chat", () => {
   it("con una captura por confirmar, «Confirmar pago» abre esa", () => {
     const order = orderOf({
       state: "to_confirm",
-      payments: [{ id: "p1", status: "to_confirm" }] as OrderDetail["payments"],
+      payments: [
+        { id: "p1", status: "to_confirm", createdAt: "2026-12-11T14:00:00Z" },
+      ] as OrderDetail["payments"],
     })
     expect(quickActionsOf(order, all, instagram).confirm).toEqual({ paymentId: "p1" })
     // Ya mandó su captura: no se le vuelve a pedir el pago.
     expect(quickActionsOf(order, all, instagram).askPayment).toBe(false)
+  })
+
+  it("una captura por confirmar con el pedido ya por salir también se confirma; la más vieja primero", () => {
+    const order = orderOf({
+      state: "to_ship",
+      balance: { dueCents: 3700 } as OrderDetail["balance"],
+      payments: [
+        { id: "p2", status: "to_confirm", createdAt: "2026-12-11T15:00:00Z" },
+        { id: "p0", status: "confirmed", createdAt: "2026-12-10T15:00:00Z" },
+        { id: "p1", status: "to_confirm", createdAt: "2026-12-11T14:00:00Z" },
+      ] as OrderDetail["payments"],
+    })
+    expect(quickActionsOf(order, all, instagram).confirm).toEqual({ paymentId: "p1" })
+    // Por salir y sin captura: lo que falta se cobra en la puerta, no hay nada que confirmar.
+    expect(quickActionsOf({ ...order, payments: [] }, all, instagram).confirm).toBeNull()
   })
 
   it("cada botón sigue el permiso que usa el cajón", () => {
@@ -173,7 +190,9 @@ describe("la tarjeta del pedido", () => {
   it("«Confirmar pago» abre en el cajón la captura que espera", async () => {
     mocks.order = orderOf({
       state: "to_confirm",
-      payments: [{ id: "p1", status: "to_confirm" }] as OrderDetail["payments"],
+      payments: [
+        { id: "p1", status: "to_confirm", createdAt: "2026-12-11T14:00:00Z" },
+      ] as OrderDetail["payments"],
     })
     renderCard()
     await userEvent.click(screen.getByRole("button", { name: "Confirmar pago" }))
