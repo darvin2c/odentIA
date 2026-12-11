@@ -26,6 +26,8 @@ export type QuestionAsker = {
   /** Si lo atiende una persona del equipo, Sofi no le dice la respuesta: se la dices tú. */
   handler: "sofi" | "person"
   askedAt: string
+  /** El mensaje en que lo preguntó: ahí va la marca. Null en las de antes. */
+  messageId?: string | null
 }
 
 export type WaitingLine = {

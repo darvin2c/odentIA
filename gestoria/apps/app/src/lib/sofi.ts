@@ -141,6 +141,8 @@ export const DAYS = [
 ] as const
 
 export interface ConversationMessage {
+  /** El mensaje de la clienta que responde (de Sofi o del equipo): se dibuja citado. */
+  replyTo?: string
   attachment?: { type: string; name: string } | null
   sourceChatId?: string
   channel?: "whatsapp" | "instagram" | "messenger" | "test" | "web"
@@ -205,6 +207,14 @@ export interface ConversationView {
   /** Lo que costó el modelo: solo para quien ve Reportes. */
   costMicros?: number
   messages: ConversationMessage[]
+  /** Lo que espera a una persona, en el mensaje de la clienta: la Bandeja lo marca ahí. */
+  topics?: {
+    id: string
+    reason: string
+    said: string | null
+    messageId: string | null
+    createdAt: string
+  }[]
   /**
    * Lo que Sofi anotó en la ficha desde esta conversación (el permiso o la baja, ADR 0240), para
    * decirlo en el hilo en su momento. Opcional: lo suma el servidor.

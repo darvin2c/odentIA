@@ -24,7 +24,7 @@ import { DONE_WORDS, PERSON_WORDS, policyLines } from "../return-policy.js"
 import { ToolProblem } from "./tool-problem.js"
 // Solo el tipo: herramientas.ts importa este archivo, y un ciclo de módulos dejaría sus esquemas sin
 // cargar al arrancar.
-import type { SofiToolContext } from "./tools.js"
+import { messageOfQuote, type SofiToolContext } from "./tools.js"
 
 /**
  * Sofi y los cambios, las devoluciones y los reclamos (lienzo de Pedidos, decisiones 16, 17, 22 y
@@ -81,7 +81,9 @@ export const RETURN_SCHEMAS = {
     prefers: z
       .enum(["store_credit", "original_method"])
       .optional()
-      .describe("Solo si eligió: saldo a favor (store_credit) o la devolución de su dinero (original_method)"),
+      .describe(
+        "Solo si eligió: saldo a favor (store_credit) o la devolución de su dinero (original_method)",
+      ),
     not_exchangeable: z
       .enum(NOT_EXCHANGED)
       .optional()
@@ -292,7 +294,10 @@ export async function noteComplaint(
         orderId: order?.id ?? null,
         reason: args.reason.trim(),
         said: args.quote,
-        askedMessageIds: ctx.lastCustomerMessageId ? [ctx.lastCustomerMessageId] : [],
+        // En el mensaje de sus palabras: ahí va la marca y lo cita la respuesta.
+        askedMessageIds: [messageOfQuote(ctx, args.quote)?.id ?? ctx.lastCustomerMessageId].filter(
+          (id): id is string => Boolean(id),
+        ),
         createdBy: SOFI_ACTOR,
       })
       .returning({ id: conversationTopic.id })

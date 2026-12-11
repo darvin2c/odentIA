@@ -4,6 +4,7 @@ import {
   conversation,
   conversationMessage,
   conversationPhoto,
+  conversationTopic,
   customerConsent,
   type Db,
   MAX_PHOTO_BYTES,
@@ -21,7 +22,7 @@ import {
   storeWhatsapp,
   whatsappSend,
 } from "@gestoria/db"
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "../account.js"
 import { agentName, SOFI_ACTOR } from "../agent.js"
@@ -642,6 +643,24 @@ async function viewIn(
         ).map((r) => r.messageId)
       : [],
   )
+  // Lo que espera a una persona, en el mensaje de la clienta (ADR 0247): la Bandeja lo marca ahí.
+  const topics = await tx
+    .select({
+      id: conversationTopic.id,
+      reason: conversationTopic.reason,
+      said: conversationTopic.said,
+      messageId: sql<string | null>`${conversationTopic.askedMessageIds}[1]`,
+      createdAt: conversationTopic.createdAt,
+    })
+    .from(conversationTopic)
+    .where(
+      and(
+        eq(conversationTopic.storeId, storeId),
+        inArray(conversationTopic.conversationId, linked),
+        isNull(conversationTopic.closedAt),
+      ),
+    )
+    .orderBy(asc(conversationTopic.createdAt))
   const cost = messages.reduce(
     (sum, m) => sum + (typeof m.detail.costMicros === "number" ? m.detail.costMicros : 0),
     0,
@@ -680,6 +699,10 @@ async function viewIn(
             }
           : {}),
         ...(m.author === "customer" && Array.isArray(m.detail.cart) ? { fromCart: true } : {}),
+        // El mensaje de la clienta que responde: se dibuja citado.
+        ...(m.author !== "customer" && typeof m.detail.replyTo === "string"
+          ? { replyTo: m.detail.replyTo }
+          : {}),
         // Lo que solo existe en WhatsApp, dibujado como lo que es (lienzo de WhatsApp, tablero 05).
         ...(channelByChat.get(m.conversationId) === "whatsapp"
           ? { whatsapp: whatsappViewOf(m.author, m.text, m.detail) }
@@ -690,6 +713,7 @@ async function viewIn(
       ...o,
       balance: balances.get(o.id) ?? unpaidBalance(o.totalCents),
     })),
+    topics,
     consentNotes: consents.map((c) => ({
       id: c.id,
       state: c.state,
@@ -1187,14 +1211,15 @@ export async function payTestOrder(
 export async function tellAnswer(
   sofi: SofiDeps,
   storeId: string,
-  told: { conversationId: string; product: string }[],
+  told: { conversationId: string; messageId?: string | null; product: string }[],
   answerText: string,
 ): Promise<{ told: number }> {
   let count = 0
   // La pregunta la escribió la clienta: no va en el aviso (es de sistema). Va el producto, que es
   // de la tienda, y la respuesta, que es lo único cuyos importes se pueden repetir.
-  for (const { conversationId, product: name } of told) {
+  for (const { conversationId, messageId, product: name } of told) {
     const result = await answer(sofi, storeId, conversationId, {
+      replyTo: messageId ?? null,
       text: `La tienda respondió lo que preguntó la clienta de «${name}»: «${answerText}». Díselo con tus palabras, sin agregar nada que no diga la respuesta, y sigue con la venta.`,
     })
     if (result.status === "replied") count += 1

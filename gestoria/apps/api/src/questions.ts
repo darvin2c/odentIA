@@ -36,7 +36,7 @@ export async function addQuestionIn(
   tx: Db,
   storeId: string,
   actorUserId: string,
-  input: { productId: string; conversationId: string; question: string },
+  input: { productId: string; conversationId: string; messageId?: string | null; question: string },
 ) {
   await productRow(tx, storeId, input.productId)
   const [row] = await tx
@@ -45,6 +45,7 @@ export async function addQuestionIn(
       storeId,
       productId: input.productId,
       conversationId: input.conversationId,
+      messageId: input.messageId ?? null,
       question: questionText.parse(input.question),
       askedBy: actorUserId,
     })
@@ -177,9 +178,11 @@ export async function answerQuestions(
         ])
     }
     // Se le dice solo a quien esperaba: lo ya respondido no se vuelve a escribir.
-    const told = new Set<string>()
+    // Con el mensaje en que lo preguntó: la respuesta de Sofi lo cita (el primero, si fueron varios).
+    const told = new Map<string, string | null>()
     for (const row of rows)
-      if (row.conversationId && row.answer === null) told.add(row.conversationId)
+      if (row.conversationId && row.answer === null && !told.get(row.conversationId))
+        told.set(row.conversationId, row.messageId)
     const [named] = await tx
       .select({ name: product.name })
       .from(product)
@@ -187,7 +190,11 @@ export async function answerQuestions(
     return {
       product: forRole(await detailIn(tx, storeId, productId), role),
       tell: input.tell
-        ? [...told].map((conversationId) => ({ conversationId, product: named?.name ?? "" }))
+        ? [...told].map(([conversationId, messageId]) => ({
+            conversationId,
+            messageId,
+            product: named?.name ?? "",
+          }))
         : [],
     }
   })
@@ -247,8 +254,10 @@ export interface QuestionAsker {
   channel: string
   /** Quién atiende su chat: si es una persona del equipo, Sofi no le dice la respuesta. */
   handler: "sofi" | "person"
-  /** Cuándo preguntó por primera vez en ese chat: ahí va la marca en la conversación. */
+  /** Cuándo preguntó por primera vez en ese chat. */
   askedAt: Date
+  /** El mensaje en que lo preguntó: ahí va la marca. Null en las de antes. */
+  messageId: string | null
 }
 
 /**
@@ -274,6 +283,7 @@ export async function questionLinesIn(
       channel: conversation.channel,
       handler: conversation.handler,
       askedAt: productQuestion.askedAt,
+      messageId: productQuestion.messageId,
     })
     .from(productQuestion)
     .innerJoin(product, eq(product.id, productQuestion.productId))
@@ -321,6 +331,7 @@ export async function questionLinesIn(
         channel: row.channel,
         handler: row.handler === "person" ? "person" : "sofi",
         askedAt: row.askedAt,
+        messageId: row.messageId,
       })
     if (row.conversationId) line.conversations.add(row.conversationId)
     line.people = line.conversations.size

@@ -1,0 +1,1 @@
+ALTER TABLE "product_question" ADD COLUMN "message_id" uuid;

@@ -324,16 +324,22 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     .limit(2)
   const chat = chats[0]
   const askedAt = (i: number) => new Date(Date.now() - (i + 1) * 7 * 60_000)
+  // El mensaje en que lo preguntó cada una: la marca de la Bandeja va en él.
+  const asking = new Map<string, string>()
   for (const [i, c] of chats.entries()) {
     const at = askedAt(i)
-    await tx.insert(conversationMessage).values({
-      storeId,
-      conversationId: c.id,
-      author: "customer",
-      text: "¿La zapatilla urbana destiñe al lavarla?",
-      actorUserId: "canal",
-      createdAt: new Date(at.getTime() - 20_000),
-    })
+    const [asked] = await tx
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: c.id,
+        author: "customer",
+        text: "¿La zapatilla urbana destiñe al lavarla?",
+        actorUserId: "canal",
+        createdAt: new Date(at.getTime() - 20_000),
+      })
+      .returning({ id: conversationMessage.id })
+    if (asked) asking.set(c.id, asked.id)
     const [said] = await tx
       .insert(conversationMessage)
       .values({
@@ -361,6 +367,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
       storeId,
       productId: zapatilla,
       conversationId: c.id,
+      messageId: asking.get(c.id) ?? null,
       question: "¿Destiñe al lavarla?",
       askedBy: "agente:sofi",
       askedAt: askedAt(i),

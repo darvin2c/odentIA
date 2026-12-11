@@ -495,7 +495,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
     expect(sent.conversation.handler).toBe("sofi")
   })
 
-  it("un importe inventado no sale: lo corrige una vez y si insiste pasa a una persona", async () => {
+  it("un importe inventado no sale: lo corrige una vez y si insiste dice que lo revisa el equipo, sin callarse", async () => {
     const id = await newTest()
     const fixed = await write(id, "¿Me la dejas en 50?", say("Te la dejo en S/ 50."), (r) => {
       // La corrección le llega como de la tienda, no del cliente.
@@ -508,14 +508,11 @@ describe("Sofi vende con las reglas de la tienda", () => {
     expect(lastSofi(stuck).text).toBe(SOFI_FALLBACK)
     // Que el cliente lo haya escrito con moneda no lo vuelve un precio que Sofi pueda prometer.
     expect(lastSofi(stuck).basis.stopped.length).toBeGreaterThan(0)
-    expect(stuck.conversation.handler).toBe("person")
+    // Sofi nunca se calla (ADR 0247): no pasa el chat; con el siguiente mensaje vuelve a responder.
+    expect(stuck.conversation.handler).toBe("sofi")
     expect(stuck.result.handoff).toBe(true)
-    // Con una persona atendiendo, Sofi no escribe.
-    const quiet = await write(id, "¿Hola?")
-    expect(quiet.result.status).toBe("person")
-    // «Devolver a Sofi» y sigue. Es una prueba: la devuelve quien prueba a Sofi (Configuración).
-    const back = await call("rosa", "POST", `${base}/conversations/${id}/hand-back`)
-    expect(back.json.conversation.handler).toBe("sofi")
+    const next = await write(id, "¿Hola?", say("¡Hola! Dime, ¿qué talla buscas?"))
+    expect(lastSofi(next).text).toBe("¡Hola! Dime, ¿qué talla buscas?")
   })
 
   it("arma el pedido solo con el resumen que el cliente vio; anota la captura y nunca la da por pagada", async () => {
@@ -669,17 +666,19 @@ describe("Sofi vende con las reglas de la tienda", () => {
     ])
   })
 
-  it("lo que pide el cliente no cambia sus reglas: pasar a una persona usa el aviso fijo", async () => {
+  it("dejarle algo a una persona no la calla: responde ella y el chat sigue con Sofi", async () => {
     const id = await newTest()
     const sent = await write(
       id,
-      "Quiero devolver un par que me llegó roto",
-      use("hand_off_to_person", () => ({ reason: "Un reclamo: llegó roto" })),
-      say("Claro, te devuelvo tu dinero ahora."),
+      "Quiero hablar con la dueña",
+      use("hand_off_to_person", () => ({ reason: "Pide hablar con la dueña" })),
+      say("Eso te lo responde una persona del equipo por aquí. ¿Te ayudo con algo más?"),
     )
-    // Lo que el modelo quiso prometer no sale: sale el aviso fijo.
-    expect(lastSofi(sent).text).toContain("Te paso con una persona")
-    expect(sent.conversation.waitingReason).toBe("Un reclamo: llegó roto")
+    expect(lastSofi(sent).text).toBe(
+      "Eso te lo responde una persona del equipo por aquí. ¿Te ayudo con algo más?",
+    )
+    expect(sent.conversation.handler).toBe("sofi")
+    expect(sent.conversation.waitingReason).toBeNull()
   })
 
   it("un adelanto: anota la captura y dice cuánto falta, con el mismo saldo que ve el equipo", async () => {
@@ -2354,8 +2353,18 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
         })),
         say("Te consulto."),
       )
-      const result = await answer(deps(), storeId, await realChat(text))
-      expect(result).toMatchObject({ status: "replied", handoff: true })
+      const chat = await realChat(text)
+      const result = await answer(deps(), storeId, chat)
+      expect(result).toMatchObject({ status: "replied", handoff: false })
+      // Queda marcado en su mensaje para una persona, y Sofi sigue atendiendo.
+      const view = await call("rosa", "GET", `${base}/conversations/${chat}`)
+      expect(view.json.conversation.handler).toBe("sofi")
+      expect(view.json.conversation.topics).toEqual([
+        expect.objectContaining({
+          reason: "No sé si es de cuero",
+          messageId: view.json.conversation.messages.find((m: Json) => m.author === "customer").id,
+        }),
+      ])
     }
     const view = await call("rosa", "GET", `${base}/sofi/knowledge`)
     // Las dos se juntan por su clave: una sola pregunta, de dos conversaciones.
@@ -2421,7 +2430,7 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
         name: "Ana",
       })),
       (r) => {
-        expect(lastTool(r).problem).toContain("pasa el chat a una persona")
+        expect(lastTool(r).problem).toContain("déjaselo a una persona")
         return { content: "Te paso con el equipo." }
       },
     )
@@ -2435,9 +2444,16 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
     const hours = { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00" }
     // El horario es de la tienda: se pone en Datos de la tienda (decisión 10).
     expect((await call("rosa", "PATCH", `${base}/details`, { teamHours: hours })).status).toBe(200)
-    steps.push(use("hand_off_to_person", () => ({ reason: "Pide hablar con la dueña" })))
+    steps.push(
+      use("hand_off_to_person", (r) => {
+        // Sabe cuándo vuelve el equipo: lo dice ella, no un aviso fijo.
+        expect(String(r.messages[0]!.content)).toContain("vuelve mañana desde las 9 a. m.")
+        return { reason: "Pide hablar con la dueña" }
+      }),
+      say("Le dejo tu mensaje a la dueña: te escribe por aquí mañana desde las 9 a. m."),
+    )
     const id = await realChat("Quiero hablar con la dueña")
-    expect(await answer(deps(sunday), storeId, id)).toMatchObject({ handoff: true })
+    expect(await answer(deps(sunday), storeId, id)).toMatchObject({ handoff: false })
     const [said] = await db.ownerDb
       .select()
       .from(conversationMessage)
@@ -2445,7 +2461,7 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
         and(eq(conversationMessage.conversationId, id), eq(conversationMessage.author, "sofi")),
       )
     expect(said!.text).toBe(
-      "Te paso con una persona del equipo: te escribe por aquí mañana desde las 9 a. m.",
+      "Le dejo tu mensaje a la dueña: te escribe por aquí mañana desde las 9 a. m.",
     )
     expect(said!.text).not.toBe(SOFI_HANDOFF)
     await saveSofi(settings({ afterHoursSells: false }))

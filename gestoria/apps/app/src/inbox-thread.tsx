@@ -43,14 +43,14 @@ import { CustomerPhoto } from "./storefront/chat"
 import { SofiOrb } from "./storefront/sofi-orb"
 
 /**
- * Algo que pasó en el chat sin ser un mensaje: lo que Sofi no supo y dejó para el equipo. Va pegado
- * al mensaje de la clienta que lo preguntó (`anchor`), que queda resaltado, y se responde ahí mismo.
+ * Un mensaje de la clienta que espera a una persona: lo que Sofi le dejó al equipo o no supo del
+ * catálogo. Va pegado a ese mensaje (`anchor`), que queda resaltado, y se responde ahí mismo.
  */
 export type ThreadMark = {
   id: string
   at: string
   text: ReactNode
-  /** El mensaje de la clienta que lo preguntó: el último suyo antes de que Sofi lo marcara. */
+  /** El mensaje de la clienta del que se trata. */
   anchor?: string
   /** Se está respondiendo ahora: el mensaje y la marca se ven activos. */
   active?: boolean
@@ -133,6 +133,7 @@ export function Thread({
 }) {
   // Más de un canal en el historial: cada mensaje dice por cuál llegó.
   const multiChannel = new Set((messages ?? []).map((m) => m.channel ?? chat.channel)).size > 1
+  const byId = new Map((messages ?? []).map((m) => [m.id, m]))
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller className="min-h-0 flex-1">
@@ -167,6 +168,8 @@ export function Thread({
                   <MessageScrollerItem key={entry.message.id} messageId={entry.message.id}>
                     <InboxMessage
                       asked={marks.find((mark) => mark.anchor === entry.message.id)}
+                      quoted={entry.message.replyTo ? byId.get(entry.message.replyTo) : undefined}
+                      customer={chat.name ?? "la clienta"}
                       message={entry.message}
                       chat={chat}
                       storeId={storeId}
@@ -251,6 +254,8 @@ function QuestionMark({ mark }: { mark: ThreadMark }) {
 
 function InboxMessage({
   asked,
+  quoted,
+  customer,
   message: m,
   chat,
   storeId,
@@ -258,8 +263,11 @@ function InboxMessage({
   base,
   showChannel,
 }: {
-  /** La pregunta que Sofi no supo y salió de este mensaje: se resalta. */
+  /** Lo que espera a una persona y salió de este mensaje: se resalta. */
   asked?: ThreadMark
+  /** El mensaje de la clienta que responde: va citado arriba, como en WhatsApp. */
+  quoted?: ConversationMessage
+  customer: string
   message: ConversationMessage
   chat: Chat
   storeId: string
@@ -318,6 +326,21 @@ function InboxMessage({
             from={fromCustomer ? "la clienta" : "la tienda"}
           />
         )}
+        {quoted ? (
+          <button
+            type="button"
+            className="flex flex-col rounded-lg border-l-[3px] border-primary/60 bg-background/70 px-2.5 py-1.5 text-left text-xs outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`Responde a ${customer}: ${quoted.text}. Ir a su mensaje`}
+            onClick={() =>
+              document
+                .getElementById(messageDomId(quoted.id))
+                ?.scrollIntoView({ block: "center", behavior: "smooth" })
+            }
+          >
+            <span className="font-semibold text-foreground/80">Responde a {customer}</span>
+            <span className="line-clamp-2 text-muted-foreground">{quoted.text}</span>
+          </button>
+        ) : null}
         {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
         {m.whatsapp ? <WhatsAppPiece bit={m.whatsapp} currency={currency} /> : null}
         <div

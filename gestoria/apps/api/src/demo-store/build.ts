@@ -3,6 +3,7 @@ import {
   agentGap,
   conversation,
   conversationMessage,
+  conversationTopic,
   customer,
   type Db,
   type MessageAuthor,
@@ -31,7 +32,7 @@ import {
   storeSetup,
 } from "@gestoria/db"
 import { existsSync } from "node:fs"
-import { and, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "../account.js"
 import { ARGOS_ACTOR, SOFI_ACTOR } from "../agent.js"
@@ -155,14 +156,12 @@ export async function fillDemoStoreIn(
       contactWhatsapp: fictionPhone(810).replace(/\s/g, ""),
     })
     .where(eq(store.id, storeId))
-  await tx
-    .insert(storeLink)
-    .values({
-      name: demoLinkName(input.name, storeId),
-      storeId,
-      current: true,
-      createdBy: owner.userId,
-    })
+  await tx.insert(storeLink).values({
+    name: demoLinkName(input.name, storeId),
+    storeId,
+    current: true,
+    createdBy: owner.userId,
+  })
   await tx.insert(storeImage).values([
     {
       storeId,
@@ -635,6 +634,28 @@ export async function fillDemoStoreIn(
     teamHours: { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00" },
     updatedBy: owner.userId,
   })
+  /** Lo que Sofi dejó a una persona, marcado en el primer mensaje de la clienta de ese chat. */
+  const markForPerson = async (conversationId: string, reason: string) => {
+    const [first] = await tx
+      .select({ id: conversationMessage.id, text: conversationMessage.text })
+      .from(conversationMessage)
+      .where(
+        and(
+          eq(conversationMessage.conversationId, conversationId),
+          eq(conversationMessage.author, "customer"),
+        ),
+      )
+      .orderBy(asc(conversationMessage.seq))
+      .limit(1)
+    await tx.insert(conversationTopic).values({
+      storeId,
+      conversationId,
+      reason,
+      said: first?.text.slice(0, 500) ?? null,
+      askedMessageIds: first ? [first.id] : [],
+      createdBy: SOFI_ACTOR,
+    })
+  }
   const talk = async (
     channel: "whatsapp" | "instagram" | "messenger",
     customerName: string,
@@ -792,10 +813,11 @@ export async function fillDemoStoreIn(
     ],
     { handler: "person", closedAt: new Date(Date.now() - 29 * HOUR) },
   )
-  await talk("whatsapp", "Luis Paredes", 1, sofi.complaint.lines, {
-    handler: "person",
-    waitingReason: sofi.complaint.reason,
-  })
+  // Sofi nunca se calla (ADR 0247): el reclamo queda marcado en su mensaje para una persona.
+  await markForPerson(
+    await talk("whatsapp", "Luis Paredes", 1, sofi.complaint.lines),
+    sofi.complaint.reason,
+  )
   // «Lo que sabe» y «Lo que aprendió»: lo que preguntaron sin respuesta, cada una en su chat.
   await tx.insert(storeAgentAnswer).values(
     sofi.answers.map(([question, answer]) => ({
@@ -818,8 +840,6 @@ export async function fillDemoStoreIn(
         createdAt: new Date(at),
         updatedAt: new Date(at + 60_000),
         lastCustomerAt: new Date(at),
-        handler: "person",
-        waitingReason: "No sabe la respuesta",
       })
       .returning({ id: conversation.id })
     await tx.insert(conversationMessage).values([
@@ -835,10 +855,10 @@ export async function fillDemoStoreIn(
         storeId,
         conversationId: row!.id,
         author: "sofi",
-        text: "Déjame consultarlo con el equipo. Te paso con una persona del equipo, que te escribe por aquí en un momento.",
+        text: "No lo tengo confirmado: eso te lo responde una persona del equipo por aquí. ¿Te ayudo con algo más mientras?",
         delivery: "unsent",
         actorUserId: SOFI_ACTOR,
-        detail: { handoff: "No sabe la respuesta", question },
+        detail: { topic: "No sabe la respuesta", question },
         createdAt: new Date(at + 60_000),
       },
     ])
@@ -850,6 +870,7 @@ export async function fillDemoStoreIn(
       createdBy: SOFI_ACTOR,
       createdAt: new Date(at + 60_000),
     })
+    await markForPerson(row!.id, `Sofi no lo sabe: ${question}`)
   }
 
   /* ---------------------------------------------------------------- Argos */

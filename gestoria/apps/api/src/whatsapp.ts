@@ -1688,12 +1688,26 @@ export async function sendWhatsApp(
             button: { title: "Ver mi pedido", url: button.url },
           }
       }
+      // Lo que responde a un mensaje de la clienta sale citándolo, como en WhatsApp.
+      const quotedId = typeof message.detail.replyTo === "string" ? message.detail.replyTo : null
+      const [quoted] = quotedId
+        ? await ownerDb
+            .select({ externalId: conversationMessage.externalId })
+            .from(conversationMessage)
+            .where(
+              and(
+                eq(conversationMessage.storeId, message.storeId),
+                eq(conversationMessage.id, quotedId),
+              ),
+            )
+        : []
+      const cite = quoted?.externalId ? { replyToExternalId: quoted.externalId } : {}
       try {
         const plain = () =>
           sendContent(
             whatsappCloudApiAdapter,
             line.config,
-            { to: message.thread!, kind: { type: "text", text: message.text } },
+            { to: message.thread!, kind: { type: "text", text: message.text }, ...cite },
             null,
             deps.attachments,
             { fetch: deps.fetch },
@@ -1718,7 +1732,7 @@ export async function sendWhatsApp(
           : await sendContent(
               whatsappCloudApiAdapter,
               line.config,
-              { to: message.thread, kind },
+              { to: message.thread, kind, ...cite },
               current.file,
               deps.attachments,
               { fetch: deps.fetch },

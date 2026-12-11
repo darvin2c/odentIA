@@ -35,13 +35,7 @@ import {
   untilWords,
   whenShort,
 } from "./inbox-chat"
-import {
-  AnswerQuestion,
-  ChatQuestions,
-  linesOf,
-  useWaitingQuestions,
-  type WaitingLine,
-} from "./inbox-questions"
+import { AnswerQuestion, linesOf, useWaitingQuestions, type WaitingLine } from "./inbox-questions"
 import { ReplyForm, TemplatesDrawer } from "./inbox-reply"
 import { CustomerPanel } from "./inbox-side"
 import { messageDomId, Thread, type ThreadMark } from "./inbox-thread"
@@ -71,6 +65,12 @@ function Inbox() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   // La pregunta de Sofi que se está respondiendo, en el chat donde se tocó.
   const [answering, setAnswering] = useState<{ chatId: string; line: WaitingLine } | null>(null)
+  // El mensaje de la clienta que se está respondiendo: la respuesta sale citándolo.
+  const [replying, setReplying] = useState<{
+    chatId: string
+    messageId: string
+    text: string
+  } | null>(null)
   const introKey = `inbox-intro:${store.id}:${meId}`
   const [intro, showIntro] = useState(() => {
     try {
@@ -167,6 +167,7 @@ function Inbox() {
       chatId: string
       id: string
       text: string
+      replyTo?: string
       template?: { name: string; language: string }
     }) =>
       api(`${base}/inbox/${input.chatId}`, { method: "POST", body: { action: "reply", ...input } }),
@@ -178,6 +179,7 @@ function Inbox() {
         delete next[input.chatId]
         return next
       })
+      if (input.replyTo) setReplying((now) => (now?.messageId === input.replyTo ? null : now))
       await refresh(input.chatId)
     },
   })
@@ -211,9 +213,7 @@ function Inbox() {
       ? chatLines.find((line) => line.ids.join() === answering.line.ids.join())
       : undefined
   // La pregunta que se responde: la vista va a su mensaje, que queda resaltado.
-  const answer = (line: WaitingLine, anchor?: string) => {
-    if (!chat) return
-    setAnswering({ chatId: chat.id, line })
+  const goTo = (anchor?: string) => {
     if (anchor)
       requestAnimationFrame(() =>
         document
@@ -221,6 +221,24 @@ function Inbox() {
           ?.scrollIntoView({ block: "center", behavior: "smooth" }),
       )
   }
+  const answer = (line: WaitingLine, anchor?: string) => {
+    if (!chat) return
+    setReplying(null)
+    setAnswering({ chatId: chat.id, line })
+    goTo(anchor)
+  }
+  const messages = thread.data?.messages ?? []
+  // Responder lo que Sofi dejó: la respuesta sale por el chat de ese mensaje, citándolo.
+  const replyTo = (messageId: string) => {
+    const message = messages.find((m) => m.id === messageId)
+    if (!message || !chat) return
+    const source = message.sourceChatId ?? chat.id
+    if (source !== chat.id) open(source)
+    setAnswering(null)
+    setReplying({ chatId: source, messageId, text: message.text })
+    goTo(messageId)
+  }
+  const replyingHere = replying && chat && replying.chatId === chat.id ? replying : null
   const anchorOf = (askedAt: string) => {
     // El último mensaje de la clienta antes de que Sofi marcara la pregunta: el que la hizo.
     const at = new Date(askedAt).getTime()
@@ -228,31 +246,59 @@ function Inbox() {
       .filter((m) => m.author === "customer" && new Date(m.createdAt).getTime() <= at)
       .at(-1)?.id
   }
+  const canAnswer = (messageId: string) => {
+    const source = messages.find((m) => m.id === messageId)?.sourceChatId ?? chat?.id
+    const row = list.data?.chats.find((c) => c.id === source)
+    return Boolean(row?.canReply && !row.closedAt)
+  }
+  const topicMarks: ThreadMark[] = (thread.data?.topics ?? []).map((topic) => ({
+    id: topic.id,
+    at: topic.createdAt,
+    anchor: topic.messageId ?? undefined,
+    active: Boolean(topic.messageId && replying?.messageId === topic.messageId),
+    ...(topic.messageId && canAnswer(topic.messageId)
+      ? { onAnswer: () => replyTo(topic.messageId!) }
+      : {}),
+    text: (
+      <>
+        <b className="font-semibold">Para ti.</b> {topic.reason}.{" "}
+        {chat?.handler === "sofi" ? "Sofi sigue con lo demás." : "Este chat lo atiende el equipo."}
+      </>
+    ),
+  }))
   const marks: ThreadMark[] = chat
-    ? chatLines.flatMap((line) => {
-        const mine = line.askers.find((asker) => asker.conversationId === chat.id)
-        if (!mine) return []
-        // Lo que pasa después depende de quién atiende: Sofi sigue; si es el equipo, le toca a él.
-        const next =
-          mine.handler === "sofi" ? "Sofi sigue atendiendo." : "Este chat lo atiende el equipo."
-        const anchor = anchorOf(mine.askedAt)
-        return [
-          {
-            id: line.ids.join(),
-            at: mine.askedAt,
-            anchor,
-            active: picked?.ids.join() === line.ids.join(),
-            onAnswer: () => answer(line, anchor),
-            text: (
-              <>
-                <b className="font-semibold">Pregunta para ti.</b> Sofi no tiene en la ficha de{" "}
-                {line.product} «{line.question}» y lo dejó para ti. {next}
-              </>
-            ),
-          },
-        ]
-      })
+    ? [
+        ...topicMarks,
+        ...chatLines.flatMap((line) => {
+          const mine = line.askers.find((asker) => asker.conversationId === chat.id)
+          if (!mine) return []
+          // Lo que pasa después depende de quién atiende: Sofi sigue; si es el equipo, le toca a él.
+          const next =
+            mine.handler === "sofi" ? "Sofi sigue atendiendo." : "Este chat lo atiende el equipo."
+          const anchor = mine.messageId ?? anchorOf(mine.askedAt)
+          return [
+            {
+              id: line.ids.join(),
+              at: mine.askedAt,
+              anchor,
+              active: picked?.ids.join() === line.ids.join(),
+              onAnswer: () => answer(line, anchor),
+              text: (
+                <>
+                  <b className="font-semibold">Pregunta para ti.</b> Sofi no tiene en la ficha de{" "}
+                  {line.product} «{line.question}» y lo dejó para ti. {next}
+                </>
+              ),
+            },
+          ]
+        }),
+      ]
     : []
+  // Lo que espera respuesta, en el orden del chat: la barra de arriba de la caja lleva al primero.
+  const order = new Map(messages.map((m, i) => [m.id, i]))
+  const waitingMarks = marks
+    .filter((m) => m.anchor)
+    .sort((a, b) => (order.get(a.anchor!) ?? 0) - (order.get(b.anchor!) ?? 0))
   return (
     <>
       <div className={cn(chat && "max-lg:hidden")}>
@@ -372,7 +418,7 @@ function Inbox() {
                       chat={row}
                       current={row.id === selected}
                       draft={drafts[row.id]?.text}
-                      questions={linesOf(waiting, row.id).length}
+                      waiting={row.marks ?? 0}
                       onOpen={() => open(row.id)}
                     />
                   </li>
@@ -518,14 +564,45 @@ function Inbox() {
                 />
               ) : (
                 <>
-                  {chatLines.length ? (
-                    <ChatQuestions
-                      chatId={chat.id}
-                      lines={chatLines}
-                      onPick={(line) =>
-                        answer(line, marks.find((m) => m.id === line.ids.join())?.anchor)
-                      }
-                    />
+                  {replyingHere ? (
+                    <div className="flex items-start gap-2 rounded-xl border-l-[3px] border-primary/60 bg-primary/5 px-3 py-2 text-sm">
+                      <p className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-foreground/80">
+                          Respondes a {chat.name ?? "la clienta"}
+                        </span>
+                        <span className="line-clamp-2 text-muted-foreground">
+                          {replyingHere.text}
+                        </span>
+                        {chat.channel !== "whatsapp" ? (
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {channels[chat.channel]} no muestra la cita: en tu respuesta dile a qué
+                            le respondes.
+                          </span>
+                        ) : null}
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="min-h-11 shrink-0 sm:min-h-8"
+                        onClick={() => setReplying(null)}
+                      >
+                        Quitar
+                      </Button>
+                    </div>
+                  ) : waitingMarks.length ? (
+                    <button
+                      type="button"
+                      className="flex min-h-11 items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-left text-sm outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+                      onClick={() => goTo(waitingMarks[0]?.anchor)}
+                    >
+                      <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
+                      <span className="min-w-0 flex-1 font-medium">
+                        {waitingMarks.length === 1
+                          ? "1 mensaje espera tu respuesta"
+                          : `${waitingMarks.length} mensajes esperan tu respuesta`}
+                      </span>
+                      <span className="shrink-0 font-medium text-primary">Ir al primero</span>
+                    </button>
                   ) : null}
                   {!chat.closedAt && !chat.canReply ? (
                     // Un solo aviso, con su porqué y su salida (como la Bandeja de las clínicas).
@@ -613,7 +690,12 @@ function Inbox() {
                       draft={drafts[chat.id]}
                       needsTemplate={!!needsTemplate}
                       onDraft={(draft) => setDrafts((old) => ({ ...old, [chat.id]: draft }))}
-                      send={(input) => reply.mutateAsync(input)}
+                      send={(input) =>
+                        reply.mutateAsync({
+                          ...input,
+                          ...(replyingHere ? { replyTo: replyingHere.messageId } : {}),
+                        })
+                      }
                       busy={reply.isPending || upload.isPending}
                       header={
                         <>
@@ -740,14 +822,14 @@ function ChatRow({
   chat,
   current,
   draft,
-  questions,
+  waiting: marked,
   onOpen,
 }: {
   chat: Chat
   current: boolean
   draft: string | undefined
-  /** Lo que Sofi no supo en este chat y espera respuesta del equipo. */
-  questions: number
+  /** Los mensajes de la clienta que esperan a una persona. */
+  waiting: number
   onOpen: () => void
 }) {
   const waiting = groupOf(chat) === "Te esperan"
@@ -778,16 +860,16 @@ function ChatRow({
         <span
           className={cn(
             "line-clamp-2 text-xs",
-            questions || (waiting && chat.reason)
+            marked || (waiting && chat.reason)
               ? "font-medium text-warning"
               : "text-muted-foreground",
           )}
         >
           {channels[chat.channel]} ·{" "}
-          {questions
-            ? questions === 1
-              ? "1 pregunta para ti"
-              : `${questions} preguntas para ti`
+          {marked
+            ? marked === 1
+              ? "1 mensaje para ti"
+              : `${marked} mensajes para ti`
             : (chat.reason ?? chat.assignedTo ?? groupOf(chat))}
         </span>
         {draft ? (

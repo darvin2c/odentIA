@@ -11,6 +11,7 @@ import {
   conversation,
   conversationCustomerLink,
   conversationMessage,
+  conversationTopic,
   conversationPhoto,
   customer,
   messageAttachment,
@@ -688,6 +689,88 @@ describe("lo que llega por WhatsApp", () => {
     expect(outs[0]?.body).toMatchObject({ text: { body: reply.text } })
     expect((await call("lucia", "POST", path, { action: "return" })).status).toBe(200)
     expect((await theConversation()).handler).toBe("sofi")
+  })
+
+  it("responder un mensaje marcado sale citándolo, lo desmarca a él solo y Sofi sigue", async () => {
+    const chat = await theConversation()
+    expect(chat.handler).toBe("sofi")
+    // Dos mensajes de la clienta que Sofi dejó para una persona (ADR 0247), en el mismo chat.
+    const said = async (externalId: string, text: string) =>
+      (
+        await db.ownerDb
+          .insert(conversationMessage)
+          .values({
+            storeId,
+            conversationId: chat.id,
+            author: "customer",
+            text,
+            externalId,
+            actorUserId: "canal",
+          })
+          .returning()
+      )[0]!
+    const complaint = await said("wamid.reclamo", "La suela vino despegada")
+    const question = await said("wamid.boleta", "¿Me dan boleta?")
+    const mark = async (message: { id: string }, reason: string) =>
+      (
+        await db.ownerDb
+          .insert(conversationTopic)
+          .values({
+            storeId,
+            conversationId: chat.id,
+            reason,
+            askedMessageIds: [message.id],
+            createdBy: "agente:sofi",
+          })
+          .returning()
+      )[0]!
+    const first = await mark(complaint, "Un reclamo: la suela vino despegada")
+    const second = await mark(question, "Pregunta si dan boleta")
+    const path = base + "/inbox/" + chat.id
+    // Las dos esperan a una persona: la lista lo cuenta.
+    const listed = (await call("lucia", "GET", base + "/inbox")).json.chats.find(
+      (c: { id: string }) => c.id === chat.id,
+    )
+    expect(listed.marks).toBe(2)
+    // Un mensaje que no es de este chat no se cita.
+    const stray = { action: "reply", text: "Hola", id: randomUUID(), replyTo: randomUUID() }
+    expect((await call("lucia", "POST", path, stray)).status).toBe(404)
+    const before = asked.length
+    const reply = {
+      action: "reply",
+      text: "Te lo cambiamos sin costo, Valeria.",
+      id: randomUUID(),
+      replyTo: complaint.id,
+    }
+    expect((await call("lucia", "POST", path, reply)).status).toBe(200)
+    replies.push("Sí, te damos boleta.")
+    await notice({ id: "wamid.sigue", type: "text", text: { body: "Gracias" } })
+    await settle()
+    // Sale por WhatsApp como respuesta a su mensaje.
+    const outs = asked
+      .slice(before)
+      .filter(
+        (a) =>
+          a.url.pathname.endsWith("/messages") && (a.body as { status?: string }).status !== "read",
+      )
+    expect(outs[0]?.body).toMatchObject({
+      context: { message_id: "wamid.reclamo" },
+      text: { body: reply.text },
+    })
+    // Se desmarca ese mensaje y el otro sigue esperando; el chat sigue con Sofi, que responde.
+    const topics = await db.ownerDb
+      .select()
+      .from(conversationTopic)
+      .where(eq(conversationTopic.conversationId, chat.id))
+    expect(topics.find((t) => t.id === first.id)?.closedBy).toBe("u-lucia")
+    expect(topics.find((t) => t.id === second.id)?.closedAt).toBeNull()
+    expect((await theConversation()).handler).toBe("sofi")
+    expect(replies).toHaveLength(0)
+    const view = await call("lucia", "GET", `${base}/conversations/${chat.id}`)
+    expect(view.json.conversation.topics.map((t: { id: string }) => t.id)).toEqual([second.id])
+    expect(
+      view.json.conversation.messages.find((m: { id: string }) => m.id === reply.id).replyTo,
+    ).toBe(complaint.id)
   })
 
   it.each(["messenger", "instagram"] as const)(

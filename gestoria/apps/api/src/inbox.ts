@@ -3,6 +3,7 @@ import {
   conversation,
   conversationCustomerLink,
   conversationMessage,
+  conversationTopic,
   customer,
   type Db,
   messageAttachment,
@@ -59,6 +60,9 @@ export async function inbox(db: Db, person: Person, storeId: string) {
             else left(m.text,120) end
           from conversation_message m where m.store_id=${storeId} and m.conversation_id=${conversation.id} order by m.seq desc limit 1)`,
         reason: conversation.waitingReason,
+        // Los mensajes que esperan a una persona: lo que Sofi le dejó y lo que no supo del catálogo.
+        marks: sql<number>`((select count(*) from conversation_topic t where t.store_id=${storeId} and t.conversation_id=${conversation.id} and t.closed_at is null)
+          + (select count(*) from product_question q where q.store_id=${storeId} and q.conversation_id=${conversation.id} and q.answer is null))::int`,
         closedAt: conversation.closedAt,
         updatedAt: conversation.updatedAt,
       })
@@ -98,6 +102,8 @@ export const inboxAction = z.discriminatedUnion("action", [
     action: z.literal("reply"),
     id: z.uuid(),
     text: z.string().trim().min(1).max(4000),
+    /** El mensaje de la clienta que responde: sale citado y se desmarca (ADR 0247). */
+    replyTo: z.uuid().optional(),
     template: z
       .object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/), language: z.string().max(16) })
       .optional(),
@@ -226,6 +232,23 @@ export async function attend(
     const linked = await linkedChatsIn(tx, storeId, chatId)
     for (const id of linked)
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"sofi:" + id}))`)
+    const replyTo = action.action === "reply" ? action.replyTo : undefined
+    if (replyTo) {
+      // Se cita un mensaje de la clienta de este mismo chat: el canal lo muestra como respuesta.
+      const [quoted] = await tx
+        .select({ id: conversationMessage.id })
+        .from(conversationMessage)
+        .where(
+          and(
+            eq(conversationMessage.storeId, storeId),
+            eq(conversationMessage.conversationId, chatId),
+            eq(conversationMessage.id, replyTo),
+            eq(conversationMessage.author, "customer"),
+          ),
+        )
+      if (!quoted)
+        throw new StoreError(404, "NOT_FOUND", "Ese mensaje ya no está en este chat. Recarga.")
+    }
     if (action.action === "reply") {
       const [saved] = await tx
         .insert(conversationMessage)
@@ -236,11 +259,14 @@ export async function attend(
           author: "person",
           actorUserId: person.userId,
           text: action.text,
-          detail: action.template
-            ? { templateName: action.template.name, templateLanguage: action.template.language }
-            : file
-              ? { fileHash: file.hash }
-              : {},
+          detail: {
+            ...(action.template
+              ? { templateName: action.template.name, templateLanguage: action.template.language }
+              : file
+                ? { fileHash: file.hash }
+                : {}),
+            ...(replyTo ? { replyTo } : {}),
+          },
           delivery: "unsent",
         })
         .onConflictDoNothing()
@@ -270,6 +296,28 @@ export async function attend(
           objectKey: file.objectKey,
           contentType: file.contentType,
         })
+    }
+    if (replyTo) {
+      // Responder lo marcado es responder ese mensaje: se desmarca y Sofi sigue con lo demás.
+      // No toma el chat; para atenderlo todo está «Atender yo».
+      await tx
+        .update(conversationTopic)
+        .set({
+          closedBy: person.userId,
+          closedAt: sql`now()`,
+          resolution:
+            `Respondido en el chat: ${action.action === "reply" ? action.text : ""}`.slice(0, 300),
+        })
+        .where(
+          and(
+            eq(conversationTopic.storeId, storeId),
+            eq(conversationTopic.conversationId, chatId),
+            isNull(conversationTopic.closedAt),
+            sql`${conversationTopic.askedMessageIds}[1] = ${replyTo}::uuid`,
+          ),
+        )
+      await tx.update(conversation).set({ updatedAt: new Date() }).where(where)
+      return { ok: true }
     }
     const human = action.action === "reply" || action.action === "take"
     if (linked.length > 1 && action.action !== "close") {

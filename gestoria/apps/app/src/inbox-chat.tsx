@@ -18,6 +18,8 @@ export type Chat = {
   assignedToMe: boolean
   assignedTo: string | null
   reason: string | null
+  /** Los mensajes de la clienta que esperan a una persona (lo que Sofi le dejó o no supo). */
+  marks?: number
   closedAt: string | null
 }
 
@@ -33,8 +35,13 @@ export const channels = {
 export const groups = ["Te esperan", "Sofi atiende", "Cerradas"] as const
 export type Group = (typeof groups)[number]
 
+/** Te espera si lo atiende el equipo o si hay un mensaje marcado para una persona, aunque Sofi siga. */
 export const groupOf = (chat: Chat): Group =>
-  chat.closedAt ? "Cerradas" : chat.handler === "sofi" ? "Sofi atiende" : "Te esperan"
+  chat.closedAt
+    ? "Cerradas"
+    : chat.handler === "person" || (chat.marks ?? 0) > 0
+      ? "Te esperan"
+      : "Sofi atiende"
 
 /** Las 24 horas desde su último mensaje: fuera de ellas solo sale un mensaje aprobado. */
 export const outsideWindowOf = (chat: Chat) =>
