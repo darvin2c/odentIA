@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto"
 import {
   conversation,
   conversationMessage,
+  orderPayment,
   saleOrder,
   saleOrderLine,
   store,
@@ -30,6 +31,7 @@ let app: ReturnType<typeof createApp>
 // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
 type Json = Record<string, any>
 const chatIds: Record<string, string> = {}
+let carlaOrder = ""
 
 async function get(userId: string, path: string, body?: unknown) {
   const iat = Math.floor(Date.now() / 1000)
@@ -156,6 +158,7 @@ beforeAll(async () => {
       createdBy: "u-rosa",
     })
     .returning({ id: saleOrder.id })
+  carlaOrder = order!.id
   await db.ownerDb.insert(saleOrderLine).values({
     storeId,
     orderId: order!.id,
@@ -218,5 +221,35 @@ describe("búsqueda de la Bandeja", () => {
     const plain = await get("u-rosa", `${base}/inbox`)
     expect(plain.json.found).toBeNull()
     expect(plain.json.chats).toHaveLength(3)
+  })
+
+  it("la fila dice cuánto pagó la clienta y espera que alguien lo confirme", async () => {
+    const rows = async () =>
+      ((await get("u-rosa", `${base}/inbox`)).json.chats as Json[]).map((c) => [
+        c.name,
+        c.pendingPaymentCents,
+      ])
+    expect(await rows()).toContainEqual(["Carla Mendoza", 0])
+    const [payment] = await db.ownerDb
+      .insert(orderPayment)
+      .values({
+        storeId,
+        orderId: carlaOrder,
+        kind: "proof",
+        status: "to_confirm",
+        amountCents: 12900,
+        methodName: "Yape",
+        methodType: "68",
+        createdBy: "u-rosa",
+      })
+      .returning({ id: orderPayment.id })
+    expect(await rows()).toContainEqual(["Carla Mendoza", 12900])
+    expect(await rows()).toContainEqual(["Rocío Paredes", 0])
+    // Confirmado, ya no espera a nadie.
+    await db.ownerDb
+      .update(orderPayment)
+      .set({ status: "confirmed", reviewedAt: new Date(), reviewedBy: "u-rosa" })
+      .where(eq(orderPayment.id, payment!.id))
+    expect(await rows()).toContainEqual(["Carla Mendoza", 0])
   })
 })

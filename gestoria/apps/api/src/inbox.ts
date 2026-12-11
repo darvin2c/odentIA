@@ -119,6 +119,11 @@ export async function inbox(db: Db, person: Person, storeId: string, search = ""
         // Los mensajes que esperan a una persona: lo que Sofi le dejó y lo que no supo del catálogo.
         marks: sql<number>`((select count(*) from conversation_topic t where t.store_id=${storeId} and t.conversation_id=${conversation.id} and t.closed_at is null and cardinality(t.asked_message_ids)>0)
           + (select count(*) from product_question q where q.store_id=${storeId} and q.conversation_id=${conversation.id} and q.answer is null))::int`,
+        // Lo que la clienta ya pagó y espera que alguien lo confirme: la fila lo dice (lienzo de la
+        // Bandeja, «la fila dice lo que espera»).
+        pendingPaymentCents: sql<number>`(select coalesce(sum(p.amount_cents),0) from order_payment p
+          join sale_order o on o.store_id=p.store_id and o.id=p.order_id
+          where p.store_id=${storeId} and o.conversation_id=${conversation.id} and not o.test and p.status='to_confirm')::int`,
         closedAt: conversation.closedAt,
         updatedAt: conversation.updatedAt,
       })

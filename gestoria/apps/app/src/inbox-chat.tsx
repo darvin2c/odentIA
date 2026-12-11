@@ -20,6 +20,8 @@ export type Chat = {
   reason: string | null
   /** Los mensajes de la clienta que esperan a una persona (lo que Sofi le dejó o no supo). */
   marks?: number
+  /** Lo que la clienta pagó y espera que alguien lo confirme (céntimos); 0 si nada. */
+  pendingPaymentCents?: number
   closedAt: string | null
 }
 

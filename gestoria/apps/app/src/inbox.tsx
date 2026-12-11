@@ -62,6 +62,7 @@ import { CustomerPanel } from "./inbox-side"
 import { messageDomId, Thread, type ThreadMark } from "./inbox-thread"
 import { api } from "./lib/api"
 import type { ConversationView } from "./lib/sofi"
+import { money } from "./lib/store"
 import { SofiOrb } from "./storefront/sofi-orb"
 import { StoreHeader, useStoreContext } from "./stores"
 
@@ -397,9 +398,10 @@ function Inbox() {
   const chatsColumn = (
     <aside
       aria-label="Chats"
-      className={cn("flex h-full min-h-0 min-w-0 flex-col", chat && "max-lg:hidden")}
+      // Los chats van sobre el fondo del costado, sin tarjetas: la conversación es la zona blanca.
+      className={cn("flex h-full min-h-0 min-w-0 flex-col lg:bg-muted/45", chat && "max-lg:hidden")}
     >
-      <div className="flex flex-col gap-2 border-b p-2">
+      <div className="flex flex-col gap-2 p-2 pb-1">
         <Tabs value={group} onValueChange={(next) => setGroup(next as Group)}>
           {/* Las tres caben siempre a lo ancho de la lista: no hay pestañas escondidas. */}
           <TabsList aria-label="Chats" className="grid h-auto w-full grid-cols-3">
@@ -432,23 +434,20 @@ function Inbox() {
         </InputGroup>
       </div>
       {intro && (
+        // Una línea: quién es Sofi y qué hace el equipo, sin ocupar la lista.
         <section
           aria-labelledby="sofi-intro"
-          className="m-2 flex items-start gap-3 rounded-xl border border-agent-border bg-agent-soft p-3 text-sm"
+          className="mx-2 mb-1 flex items-center gap-2 rounded-lg bg-agent-soft px-2.5 py-1.5 text-xs"
         >
-          <SofiOrb size={32} mood="happy" />
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h2 id="sofi-intro" className="font-semibold">
-              Te presentamos a Sofi
-            </h2>
-            <p className="text-muted-foreground">
-              Responde preguntas y anota pedidos. Tu equipo confirma los pagos.
-            </p>
-          </div>
+          <SofiOrb size={20} mood="happy" />
+          <p id="sofi-intro" className="min-w-0 flex-1 text-muted-foreground">
+            <span className="font-semibold text-foreground">Sofi</span> responde y anota pedidos; tu
+            equipo confirma los pagos.
+          </p>
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Entendido"
+            aria-label="Entendido, ocultar"
             title="Entendido"
             className="max-sm:size-11"
             onClick={() => {
@@ -460,7 +459,7 @@ function Inbox() {
               }
             }}
           >
-            <X className="size-4" aria-hidden />
+            <X className="size-3.5" aria-hidden />
           </Button>
         </section>
       )}
@@ -478,6 +477,7 @@ function Inbox() {
                   current={row.id === selected}
                   draft={drafts[row.id]?.text}
                   waiting={row.marks ?? 0}
+                  currency={store.currency}
                   onOpen={() => open(row.id)}
                 />
               </li>
@@ -518,7 +518,7 @@ function Inbox() {
   const chatColumn = chat ? (
     <section
       aria-label={`Chat con ${chat.name ?? "la clienta"}`}
-      className="flex h-full min-h-0 min-w-0 flex-col"
+      className="flex h-full min-h-0 min-w-0 flex-col bg-card"
     >
       <header className="flex flex-wrap items-center gap-2 border-b px-2 py-2 sm:flex-nowrap sm:px-3">
         <Button
@@ -891,7 +891,7 @@ function Inbox() {
     </div>
   )
   const sideColumn = (
-    <aside aria-label="Clienta y pedido" className="flex h-full min-h-0 flex-col bg-background/40">
+    <aside aria-label="Clienta y pedido" className="flex h-full min-h-0 flex-col bg-muted/25">
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-4">
           {side ?? (
@@ -953,13 +953,13 @@ function Inbox() {
             <ResizablePanel id="chats" defaultSize="20rem" minSize="17rem" maxSize="32rem">
               {chatsColumn}
             </ResizablePanel>
-            <ResizableHandle withHandle className="w-3 bg-transparent" />
+            <ResizableHandle withHandle className="w-px bg-border" />
             <ResizablePanel id="chat" minSize="28rem" className="flex min-h-0 min-w-0 flex-col">
               {chatColumn}
             </ResizablePanel>
             {sideInline ? (
               <>
-                <ResizableHandle withHandle className="w-3 bg-transparent" />
+                <ResizableHandle withHandle className="w-px bg-border" />
                 <ResizablePanel id="ficha" defaultSize="22rem" minSize="18rem" maxSize="36rem">
                   {sideColumn}
                 </ResizablePanel>
@@ -995,6 +995,7 @@ function ChatRow({
   current,
   draft,
   waiting: marked,
+  currency,
   onOpen,
 }: {
   chat: Chat
@@ -1002,15 +1003,17 @@ function ChatRow({
   draft: string | undefined
   /** Los mensajes de la clienta que esperan a una persona. */
   waiting: number
+  currency: string
   onOpen: () => void
 }) {
+  const paid = chat.pendingPaymentCents ?? 0
   const waiting = groupOf(chat) === "Te esperan"
   return (
     <button
       type="button"
       aria-current={current}
       onClick={onOpen}
-      className="flex w-full items-start gap-3 rounded-xl p-2.5 text-left outline-none transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-primary/10"
+      className="flex w-full items-start gap-3 rounded-xl p-2.5 text-left outline-none transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-card aria-current:shadow-xs aria-current:ring-1 aria-current:ring-primary/25"
     >
       <Avatar size="lg" className="mt-0.5">
         <AvatarFallback className="bg-muted font-semibold">
@@ -1032,7 +1035,7 @@ function ChatRow({
         <span
           className={cn(
             "line-clamp-2 text-xs",
-            marked || (waiting && chat.reason)
+            marked || paid || (waiting && chat.reason)
               ? "font-medium text-warning"
               : "text-muted-foreground",
           )}
@@ -1042,7 +1045,9 @@ function ChatRow({
             ? marked === 1
               ? "1 mensaje para ti"
               : `${marked} mensajes para ti`
-            : (chat.reason ?? chat.assignedTo ?? groupOf(chat))}
+            : paid
+              ? `Pago por confirmar · ${money(paid, currency)}`
+              : (chat.reason ?? chat.assignedTo ?? groupOf(chat))}
         </span>
         {draft ? (
           <span className="truncate text-sm">
