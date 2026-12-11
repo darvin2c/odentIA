@@ -416,7 +416,7 @@ async function seedDemoPlan(tx: Db, storeId: string, guestId?: string): Promise<
               userId: guestId,
               replies: [
                 {
-                  body: "En Sofi, en «Cuándo te pasa el chat»: elige los días y las horas de tu equipo con «Cambiar». Sofi lo dice y, fuera de ese horario, dice cuándo le responden.",
+                  body: "En Sofi, en «Cuándo te deja un mensaje»: elige los días y las horas de tu equipo con «Cambiar». Sofi lo dice y, fuera de ese horario, dice cuándo le responden.",
                   at: at(-2),
                 },
               ],

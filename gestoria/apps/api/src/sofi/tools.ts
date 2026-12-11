@@ -2287,7 +2287,8 @@ export function messageOfQuote(ctx: SofiToolContext, quote: string | undefined) 
     words.trim().length > 0
       ? ctx.turnMessages?.findLast((m) => {
           const said = spaced(m.text)
-          return said.includes(words) || (said.trim().length > 0 && words.includes(said))
+          // Un mensaje corto («ok», «sí») no se toma por la cita de uno largo que lo contiene.
+          return said.includes(words) || (said.trim().length >= 8 && words.includes(said))
         })
       : undefined
   return found ?? ctx.turnMessages?.at(-1) ?? null
@@ -2304,7 +2305,14 @@ async function handOff(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.hand_o
   if (args.question) ctx.trace.gap = args.question.trim()
   const note =
     "Queda marcado en su mensaje para una persona del equipo, que le responde eso por aquí. Díselo con tus palabras, sin prometer una hora (si el equipo no está ahora, dile cuándo vuelve, como dice EL EQUIPO), y sigue contestando lo demás."
-  if (ctx.test) return { ok: true, note }
+  // En la prueba y en la web nadie del equipo responde por ahí: no queda una marca sin salida.
+  if (ctx.test || ctx.web) {
+    if (args.question && !ctx.test)
+      await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
+        noteGapIn(tx, ctx.storeId, ctx.conversationId, args.question!),
+      )
+    return { ok: true, note }
+  }
   const message = messageOfQuote(ctx, args.quote)
   await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     // Lo que no supo responder va a «Lo que aprendió»: solo lo propone, la tienda decide.

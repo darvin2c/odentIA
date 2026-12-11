@@ -157,7 +157,7 @@ function Inbox() {
     onSuccess: (_, input) => refresh(input.chatId),
   })
   const action = useMutation({
-    mutationFn: (input: { chatId: string; action: string }) =>
+    mutationFn: (input: { chatId: string; action: string; messageId?: string }) =>
       api(`${base}/inbox/${input.chatId}`, { method: "POST", body: input }),
     onSuccess: (_, input) => refresh(input.chatId),
   })
@@ -258,6 +258,14 @@ function Inbox() {
     active: Boolean(topic.messageId && replying?.messageId === topic.messageId),
     ...(topic.messageId && canAnswer(topic.messageId)
       ? { onAnswer: () => replyTo(topic.messageId!) }
+      : {}),
+    ...(topic.messageId && chat
+      ? {
+          onResolve: () => {
+            const source = messages.find((m) => m.id === topic.messageId)?.sourceChatId ?? chat.id
+            action.mutate({ chatId: source, action: "resolve", messageId: topic.messageId! })
+          },
+        }
       : {}),
     text: (
       <>

@@ -16,6 +16,7 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { linkedChatsIn } from "./conversation-history.js"
 import { conversationRecordsIn, mergeCustomersIn } from "./customers.js"
+import { logEvent } from "./orders.js"
 import { inStore, StoreError } from "./stores.js"
 
 const canReply = sql<boolean>`coalesce(public.inbox_destination(${conversation.channel},${conversation.channelAccountId}),false) and ${conversation.externalThreadId} is not null`
@@ -61,7 +62,7 @@ export async function inbox(db: Db, person: Person, storeId: string) {
           from conversation_message m where m.store_id=${storeId} and m.conversation_id=${conversation.id} order by m.seq desc limit 1)`,
         reason: conversation.waitingReason,
         // Los mensajes que esperan a una persona: lo que Sofi le dejó y lo que no supo del catálogo.
-        marks: sql<number>`((select count(*) from conversation_topic t where t.store_id=${storeId} and t.conversation_id=${conversation.id} and t.closed_at is null)
+        marks: sql<number>`((select count(*) from conversation_topic t where t.store_id=${storeId} and t.conversation_id=${conversation.id} and t.closed_at is null and cardinality(t.asked_message_ids)>0)
           + (select count(*) from product_question q where q.store_id=${storeId} and q.conversation_id=${conversation.id} and q.answer is null))::int`,
         closedAt: conversation.closedAt,
         updatedAt: conversation.updatedAt,
@@ -98,6 +99,8 @@ export const inboxAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("take") }),
   z.object({ action: z.literal("close") }),
   z.object({ action: z.literal("return") }),
+  /** «Ya está resuelto»: se desmarca sin escribirle (lo resolvieron por otro lado). */
+  z.object({ action: z.literal("resolve"), messageId: z.uuid() }),
   z.object({
     action: z.literal("reply"),
     id: z.uuid(),
@@ -109,6 +112,45 @@ export const inboxAction = z.discriminatedUnion("action", [
       .optional(),
   }),
 ])
+
+/**
+ * Desmarca lo que esperaba a una persona en un chat: lo anclado a un mensaje, o todo al cerrar el
+ * chat. Un reclamo de un pedido queda en la historia del pedido, como al cerrarlo desde su tema.
+ */
+async function closeMarksIn(
+  tx: Db,
+  storeId: string,
+  chatId: string,
+  actorUserId: string,
+  input: { messageId?: string; resolution: string },
+) {
+  const closed = await tx
+    .update(conversationTopic)
+    .set({
+      closedBy: actorUserId,
+      closedAt: sql`now()`,
+      resolution: input.resolution.slice(0, 300),
+    })
+    .where(
+      and(
+        eq(conversationTopic.storeId, storeId),
+        eq(conversationTopic.conversationId, chatId),
+        isNull(conversationTopic.closedAt),
+        input.messageId
+          ? sql`${conversationTopic.askedMessageIds}[1] = ${input.messageId}::uuid`
+          : undefined,
+      ),
+    )
+    .returning({ reason: conversationTopic.reason, orderId: conversationTopic.orderId })
+  for (const topic of closed)
+    if (topic.orderId)
+      await logEvent(tx, storeId, topic.orderId, actorUserId, "return_case", {
+        step: "topic_closed",
+        topic: topic.reason,
+        resolution: input.resolution.slice(0, 300),
+      })
+  return closed.length
+}
 
 export async function attend(
   db: Db,
@@ -232,6 +274,15 @@ export async function attend(
     const linked = await linkedChatsIn(tx, storeId, chatId)
     for (const id of linked)
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"sofi:" + id}))`)
+    if (action.action === "resolve") {
+      const closed = await closeMarksIn(tx, storeId, chatId, person.userId, {
+        messageId: action.messageId,
+        resolution: "Lo resolvió una persona del equipo sin responder en el chat",
+      })
+      if (!closed)
+        throw new StoreError(409, "TOPIC_CLOSED", "Ese mensaje ya no está marcado. Recarga.")
+      return { ok: true }
+    }
     const replyTo = action.action === "reply" ? action.replyTo : undefined
     if (replyTo) {
       // Se cita un mensaje de la clienta de este mismo chat: el canal lo muestra como respuesta.
@@ -248,6 +299,24 @@ export async function attend(
         )
       if (!quoted)
         throw new StoreError(404, "NOT_FOUND", "Ese mensaje ya no está en este chat. Recarga.")
+      // Con el candado del chat: si otra persona ya lo respondió, no sale una segunda respuesta.
+      const [open] = await tx
+        .select({ id: conversationTopic.id })
+        .from(conversationTopic)
+        .where(
+          and(
+            eq(conversationTopic.storeId, storeId),
+            eq(conversationTopic.conversationId, chatId),
+            isNull(conversationTopic.closedAt),
+            sql`${conversationTopic.askedMessageIds}[1] = ${replyTo}::uuid`,
+          ),
+        )
+      if (!open)
+        throw new StoreError(
+          409,
+          "TOPIC_CLOSED",
+          "Ese mensaje ya lo respondió alguien del equipo. Recarga para verlo.",
+        )
     }
     if (action.action === "reply") {
       const [saved] = await tx
@@ -300,25 +369,16 @@ export async function attend(
     if (replyTo) {
       // Responder lo marcado es responder ese mensaje: se desmarca y Sofi sigue con lo demás.
       // No toma el chat; para atenderlo todo está «Atender yo».
-      await tx
-        .update(conversationTopic)
-        .set({
-          closedBy: person.userId,
-          closedAt: sql`now()`,
-          resolution:
-            `Respondido en el chat: ${action.action === "reply" ? action.text : ""}`.slice(0, 300),
-        })
-        .where(
-          and(
-            eq(conversationTopic.storeId, storeId),
-            eq(conversationTopic.conversationId, chatId),
-            isNull(conversationTopic.closedAt),
-            sql`${conversationTopic.askedMessageIds}[1] = ${replyTo}::uuid`,
-          ),
-        )
+      await closeMarksIn(tx, storeId, chatId, person.userId, {
+        messageId: replyTo,
+        resolution: `Respondido en el chat: ${action.action === "reply" ? action.text : ""}`,
+      })
       await tx.update(conversation).set({ updatedAt: new Date() }).where(where)
       return { ok: true }
     }
+    // Cerrar el chat cierra lo que esperaba en él: un chat cerrado no queda con mensajes marcados.
+    if (action.action === "close")
+      await closeMarksIn(tx, storeId, chatId, person.userId, { resolution: "Se cerró el chat" })
     const human = action.action === "reply" || action.action === "take"
     if (linked.length > 1 && action.action !== "close") {
       await tx

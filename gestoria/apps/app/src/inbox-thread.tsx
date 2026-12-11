@@ -55,6 +55,8 @@ export type ThreadMark = {
   /** Se está respondiendo ahora: el mensaje y la marca se ven activos. */
   active?: boolean
   onAnswer?: () => void
+  /** «Ya está resuelto»: se desmarca sin escribirle (lo resolvieron por otro lado). */
+  onResolve?: () => void
 }
 
 /** El id del mensaje en la página, para llevar la vista a la pregunta que se responde. */
@@ -237,6 +239,16 @@ function QuestionMark({ mark }: { mark: ThreadMark }) {
     >
       <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-warning" />
       <span className="min-w-0 flex-1 text-pretty">{mark.text}</span>
+      {mark.onResolve ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="min-h-11 shrink-0 sm:min-h-8"
+          onClick={mark.onResolve}
+        >
+          Ya está resuelto
+        </Button>
+      ) : null}
       {mark.onAnswer ? (
         <Button
           size="sm"

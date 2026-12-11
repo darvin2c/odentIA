@@ -198,7 +198,7 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   question: "Sofi no supo",
   restock: "Reponer",
   return_case: "Cambio",
-  topic: "Reclamo",
+  topic: "Para ti",
 }
 
 function ToDo({

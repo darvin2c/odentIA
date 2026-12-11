@@ -745,6 +745,9 @@ describe("lo que llega por WhatsApp", () => {
       replyTo: complaint.id,
     }
     expect((await call("lucia", "POST", path, reply)).status).toBe(200)
+    // Otra persona que lo responde después no manda una segunda respuesta.
+    const late = { ...reply, id: randomUUID(), text: "Te lo cambiamos." }
+    expect((await call("rosa", "POST", path, late)).status).toBe(409)
     replies.push("Sí, te damos boleta.")
     await notice({ id: "wamid.sigue", type: "text", text: { body: "Gracias" } })
     await settle()
@@ -772,6 +775,11 @@ describe("lo que llega por WhatsApp", () => {
     expect(view.json.conversation.topics.map((t: { id: string }) => t.id)).toContain(second.id)
     expect(view.json.conversation.topics.map((t: { id: string }) => t.id)).not.toContain(first.id)
     expect(await marksOf()).toBe(earlier + 1)
+    // «Ya está resuelto» desmarca sin escribirle; una segunda vez ya no hay nada que desmarcar.
+    const resolve = { action: "resolve", messageId: question.id }
+    expect((await call("lucia", "POST", path, resolve)).status).toBe(200)
+    expect((await call("lucia", "POST", path, resolve)).status).toBe(409)
+    expect(await marksOf()).toBe(earlier)
     expect(
       view.json.conversation.messages.find((m: { id: string }) => m.id === reply.id).replyTo,
     ).toBe(complaint.id)

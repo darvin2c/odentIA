@@ -999,7 +999,7 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
           {(field) => (
             <FormFieldGroup
               legend="Los cambios dentro de tu política los aprueba"
-              description="Si los aprueba Sofi, solo los que cuestan lo mismo y tienen stock; lo demás te lo pasa. Revisar lo que volvió y devolver dinero siempre lo hace una persona."
+              description="Si los aprueba Sofi, solo los que cuestan lo mismo y tienen stock; lo demás te lo deja a ti. Revisar lo que volvió y devolver dinero siempre lo hace una persona."
             >
               {(control) => (
                 <RadioChips
@@ -1622,7 +1622,7 @@ function AnswerForm({ target, onClose }: { target: AnswerTarget; onClose: () => 
         <ConfirmDialog
           open={asking}
           title={`¿Quitar «${existing.question}»?`}
-          description="Sofi deja de saberlo. Si una clienta lo pregunta, te pasará el chat."
+          description="Sofi deja de saberlo. Si una clienta lo pregunta, te dejará ese mensaje marcado."
           confirmLabel="Quitar"
           pending={remove.isPending}
           error={remove.isError ? submitErrorMessage(remove.error) : null}

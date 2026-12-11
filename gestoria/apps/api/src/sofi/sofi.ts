@@ -14,7 +14,7 @@ import {
   storePaymentMethod,
   withSessionLock,
 } from "@gestoria/db"
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm"
 import { SOFI_ACTOR, WEB_CHANNEL_ACTOR, withAgent } from "../agent.js"
 import { balancesIn } from "../balance.js"
 import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
@@ -1262,7 +1262,20 @@ async function turn(
     // Si no pudo responder, su mensaje queda marcado para una persona y Sofi no se calla: con el
     // siguiente mensaje vuelve a intentarlo (ADR 0247, «Sofi nunca se calla»).
     const waiting = unanswered.findLast((m) => m.author === "customer")
-    if (handoff && waiting && !test && !web)
+    const [marked] =
+      handoff && waiting && !test && !web
+        ? await tx
+            .select({ id: conversationTopic.id })
+            .from(conversationTopic)
+            .where(
+              and(
+                eq(conversationTopic.conversationId, conv.id),
+                isNull(conversationTopic.closedAt),
+                sql`${conversationTopic.askedMessageIds}[1] = ${waiting.id}::uuid`,
+              ),
+            )
+        : []
+    if (handoff && waiting && !test && !web && !marked)
       await tx.insert(conversationTopic).values({
         storeId,
         conversationId: conv.id,
