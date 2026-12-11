@@ -8,8 +8,7 @@ import {
 } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
-import { ChevronRight, Link2, Package, UserRound } from "lucide-react"
+import { ChevronRight, Link2, Package } from "lucide-react"
 import { useId, useRef } from "react"
 import { ChannelIcon, type Chat, channels, initials } from "./inbox-chat"
 import { CustomerContext } from "./inbox-context"
@@ -22,8 +21,8 @@ import { useOrderDrawer } from "./order/drawer"
 import { useStoreContext } from "./stores"
 
 /**
- * «Clienta y pedido»: con quién se habla y lo que compró en este chat, al lado de la conversación
- * en la computadora y en su cajón en el teléfono. Es lo mismo en los dos.
+ * «Clienta y pedido»: con quién se habla, su ficha entera y lo que compró en este chat, al lado de
+ * la conversación en la computadora y en su cajón en el teléfono. Es lo mismo en los dos.
  */
 export function CustomerPanel({
   chat,
@@ -40,9 +39,25 @@ export function CustomerPanel({
   onUnlink: () => void
   linked: () => void
 }) {
-  const { store } = useStoreContext()
   // El panel se arma dos veces en el celular (columna oculta y cajón): ids propios de cada copia.
   const ids = useId()
+  const chatOrders = (
+    <section aria-labelledby={`${ids}-pedidos`} className="flex flex-col gap-2.5">
+      <h3
+        id={`${ids}-pedidos`}
+        className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+      >
+        Pedidos de este chat
+      </h3>
+      {orders.length ? (
+        orders.map((order) => <OrderCard key={order.id} order={order} />)
+      ) : (
+        <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+          Todavía no hay pedidos en este chat.
+        </p>
+      )}
+    </section>
+  )
   return (
     <div className="flex flex-col gap-5">
       <section
@@ -80,24 +95,17 @@ export function CustomerPanel({
       </section>
       {chat.customerId ? (
         <section aria-labelledby={`${ids}-clienta`} className="flex flex-col">
-          <CustomerContext customerId={chat.customerId} ids={`${ids}-clienta`} />
+          {/* La ficha entera, con los pedidos de este chat después de lo principal. */}
+          <CustomerContext
+            customerId={chat.customerId}
+            chatOrderIds={orders.map((order) => order.id)}
+          >
+            {chatOrders}
+          </CustomerContext>
         </section>
-      ) : null}
-      <section aria-labelledby={`${ids}-pedidos`} className="flex flex-col gap-2.5">
-        <h3
-          id={`${ids}-pedidos`}
-          className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-        >
-          Pedidos de este chat
-        </h3>
-        {orders.length ? (
-          orders.map((order) => <OrderCard key={order.id} order={order} />)
-        ) : (
-          <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
-            Todavía no hay pedidos en este chat.
-          </p>
-        )}
-      </section>
+      ) : (
+        chatOrders
+      )}
     </div>
   )
 }
