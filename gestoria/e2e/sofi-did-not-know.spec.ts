@@ -181,6 +181,8 @@ test("una respuesta a medias en la ficha no se pierde al salir sin avisar", asyn
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
   const box = page.getByRole("textbox", { name: "Tu respuesta a «¿Viene en caja?»" })
+  // Es el editor con formato: baja aparte, así que se espera a que esté para escribir en él.
+  await expect(box).toHaveAttribute("contenteditable", "true")
   await box.fill("Sí, viene en")
   // Salir por el menú pregunta, como en «Te toca», y dice qué se pierde.
   await page
@@ -194,7 +196,7 @@ test("una respuesta a medias en la ficha no se pierde al salir sin avisar", asyn
   ).toBeVisible()
   await shot(page, "sofi-no-supo-a-medias-1440")
   await ask.getByRole("button", { name: "Seguir aquí" }).click()
-  await expect(box).toHaveValue("Sí, viene en")
+  await expect(box).toHaveText("Sí, viene en")
   // Ya enviada, salir no pregunta.
   await box.fill("Sí, viene en su caja.")
   await page.getByRole("button", { name: "Guardar en la ficha" }).click()
