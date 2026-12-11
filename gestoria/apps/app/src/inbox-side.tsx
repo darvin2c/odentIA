@@ -1,32 +1,51 @@
-import { Avatar, AvatarFallback, Badge, Button, cn } from "@shared/ui"
-import {
-  ErrorState,
-  LoadingState,
-  useAppForm,
-  useFormSubmit,
-  useFormSubmitError,
-} from "@shared/ui-patterns"
+import { Button } from "@shared/ui"
+import { ErrorState, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { ChevronRight, Link2, Package } from "lucide-react"
-import { useId, useRef } from "react"
-import type { OrderChat } from "./customer-sections"
-import { ChannelIcon, type Chat, channels, initials } from "./inbox-chat"
+import { Link2, Package } from "lucide-react"
+import { useRef } from "react"
+import type { Chat } from "./inbox-chat"
 import { CustomerContext } from "./inbox-context"
-import { OrderQuickActions } from "./inbox-order-actions"
+import { NowSection, OrdersView, PanelDetail, PanelItem, usePanelView } from "./inbox-panel"
 import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
-import { type OrderDetail, stateName } from "./lib/orders"
+import { dayName, storeToday } from "./lib/orders"
 import type { ConversationView } from "./lib/sofi"
-import { money } from "./lib/store"
-import { useOrderDrawer } from "./order/drawer"
 import { useStoreContext } from "./stores"
 
 /**
- * «Clienta y pedido»: con quién se habla, su ficha entera y lo que compró en este chat, al lado de
- * la conversación en la computadora y en su cajón en el teléfono. Es lo mismo en los dos.
+ * «Clienta y pedido»: con quién se habla y lo que compró, al lado de la conversación en la
+ * computadora y en su cajón en el teléfono. Es lo mismo en los dos. Arriba lo que espera una
+ * persona («Ahora»), y debajo una lista de ítems: cada uno se abre en este mismo panel, con
+ * «Volver». Al cambiar de chat vuelve a la lista.
  */
-export function CustomerPanel({
+export function CustomerPanel(props: {
+  chat: Chat
+  orders: ConversationView["orders"]
+  base: string
+  busy: boolean
+  onUnlink: () => void
+  linked: () => void
+}) {
+  return <PanelBody key={props.chat.id} {...props} />
+}
+
+/** Hasta cuándo se le puede escribir por WhatsApp, que solo deja 24 horas desde su último mensaje. */
+function windowTextOf(chat: Chat, timeZone: string): string | null {
+  if (chat.channel !== "whatsapp" || !chat.lastCustomerAt) return null
+  const end = new Date(new Date(chat.lastCustomerAt).getTime() + 24 * 3_600_000)
+  if (end.getTime() <= Date.now()) return "Pasaron 24 h: solo con un mensaje aprobado"
+  const day = dayName(storeToday(timeZone, end), storeToday(timeZone))
+  const time = new Intl.DateTimeFormat("es", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(end)
+  return `Puedes escribirle hasta ${day} ${time}`
+}
+
+function PanelBody({
   chat,
   orders,
   base,
@@ -41,184 +60,72 @@ export function CustomerPanel({
   onUnlink: () => void
   linked: () => void
 }) {
-  // El panel se arma dos veces en el celular (columna oculta y cajón): ids propios de cada copia.
-  const ids = useId()
+  const { store } = useStoreContext()
+  const panel = usePanelView()
   const orderChat = { id: chat.id, channel: chat.channel }
-  const chatOrders = (
-    <section aria-labelledby={`${ids}-pedidos`} className="flex flex-col gap-2.5">
-      <h3
-        id={`${ids}-pedidos`}
-        className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-      >
-        Pedidos de este chat
-      </h3>
-      {orders.length ? (
-        orders.map((order) => <OrderCard key={order.id} order={order} chat={orderChat} />)
-      ) : (
-        <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
-          Todavía no hay pedidos en este chat.
-        </p>
+  // Lo que se hace con el vínculo: quitar el manual o, sin ficha, vincularla.
+  const top = (
+    <>
+      {chat.customerId && chat.explicitlyLinked ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ml-2 min-h-11 self-start sm:min-h-8"
+          disabled={busy}
+          onClick={onUnlink}
+        >
+          Quitar vínculo manual
+        </Button>
+      ) : null}
+      {chat.customerId ? null : (
+        <LinkCustomer key={chat.id} base={base} chatId={chat.id} linked={linked} />
       )}
-    </section>
+    </>
   )
-  return (
-    <div className="flex flex-col gap-5">
-      <section
-        aria-labelledby={`${ids}-clienta`}
-        className="flex flex-col items-center gap-2 text-center"
-      >
-        <Avatar className="size-14 text-lg">
-          <AvatarFallback className="bg-primary/10 font-semibold text-primary">
-            {initials(chat.name, chat.channel)}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex flex-col items-center gap-0.5">
-          <h3 id={`${ids}-clienta`} className="font-semibold">
-            {chat.name ?? "Clienta"}
-          </h3>
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <ChannelIcon channel={chat.channel} className="size-3.5" />
-            {channels[chat.channel]}
-          </span>
-        </div>
-        {chat.customerId && chat.explicitlyLinked ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="min-h-11 sm:min-h-8"
-            disabled={busy}
-            onClick={onUnlink}
-          >
-            Quitar vínculo manual
-          </Button>
-        ) : null}
+  // El chat solo, sin ficha (o mientras llega): sus pedidos y nada más.
+  const chatOnly = panel.view ? (
+    <PanelDetail panel={panel} title="Pedidos">
+      <OrdersView panel={panel} chat={orderChat} chatOrders={orders} others={[]} />
+    </PanelDetail>
+  ) : (
+    <div className="flex flex-col gap-4 text-sm">
+      <div className="flex flex-col gap-1.5">
+        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          La clienta
+        </p>
         {chat.customerId ? null : (
-          <LinkCustomer key={chat.id} base={base} chatId={chat.id} linked={linked} />
+          <p className="text-muted-foreground">Sin ficha vinculada todavía</p>
         )}
-      </section>
-      {chat.customerId ? (
-        <section aria-labelledby={`${ids}-clienta`} className="flex flex-col">
-          {/* La ficha entera, con los pedidos de este chat después de lo principal. */}
-          <CustomerContext
-            customerId={chat.customerId}
-            chat={orderChat}
-            chatName={chat.name}
-            chatOrderIds={orders.map((order) => order.id)}
-          >
-            {chatOrders}
-          </CustomerContext>
-        </section>
-      ) : (
-        chatOrders
-      )}
+        {top}
+      </div>
+      <NowSection orders={orders} chat={orderChat} panel={panel} />
+      <ul className="flex flex-col gap-2">
+        <PanelItem
+          panel={panel}
+          view="orders"
+          icon={Package}
+          title="Pedidos"
+          summary={
+            orders.length
+              ? `${orders.filter((o) => o.state !== "delivered" && o.state !== "cancelled").length} en curso`
+              : "Todavía no hay pedidos en este chat"
+          }
+        />
+      </ul>
     </div>
   )
-}
-
-/**
- * Un pedido del chat: su estado y total a la vista, lo que lleva, sus pagos y, debajo, lo que se le
- * puede hacer ahí mismo (confirmar el pago, pedírselo, el repartidor, un cambio o devolución).
- */
-function OrderCard({
-  order: summary,
-  chat,
-}: {
-  order: ConversationView["orders"][number]
-  chat: OrderChat
-}) {
-  const { store } = useStoreContext()
-  const drawer = useOrderDrawer()
-  const detail = useQuery({
-    queryKey: ["pedido", store.id, summary.id],
-    queryFn: async () =>
-      (await api<{ order: OrderDetail }>(`/api/stores/${store.id}/orders/${summary.id}`)).order,
-  })
-  const state = stateName(summary)
-  const settled = summary.state === "delivered" && summary.balance.dueCents === 0
+  if (!chat.customerId) return chatOnly
   return (
-    <article className="flex flex-col gap-2 rounded-xl border bg-card p-3 shadow-xs">
-      <header className="flex items-start justify-between gap-2">
-        <button
-          type="button"
-          className="group flex min-h-11 items-center gap-1.5 rounded-md text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
-          onClick={() => drawer.open(summary.id)}
-        >
-          <Package className="size-4 text-muted-foreground" aria-hidden />
-          Pedido {summary.number}
-          <ChevronRight
-            className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-            aria-hidden
-          />
-        </button>
-        <span className="text-sm font-semibold tabular-nums">
-          {money(summary.totalCents, summary.currency ?? store.currency)}
-        </span>
-      </header>
-      <Badge
-        variant={settled ? "secondary" : "outline"}
-        className={cn("w-fit", summary.state === "to_confirm" && "border-warning text-warning")}
-      >
-        {state}
-      </Badge>
-      {detail.isPending ? (
-        <LoadingState message="Cargando pedido" />
-      ) : detail.isError ? (
-        <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
-      ) : (
-        <>
-          <ul className="flex flex-col gap-0.5 text-sm">
-            {detail.data.lines.map((line) => (
-              <li key={line.id} className="flex gap-1.5">
-                <span className="tabular-nums text-muted-foreground">{line.quantity} ×</span>
-                {line.productName}
-              </li>
-            ))}
-          </ul>
-          {detail.data.payments.length ? (
-            <ul className="flex flex-col gap-1.5 border-t pt-2">
-              {detail.data.payments.map((payment) => (
-                <PaymentRow key={payment.id} order={detail.data} payment={payment} />
-              ))}
-            </ul>
-          ) : null}
-          <OrderQuickActions orderId={summary.id} chat={chat} />
-        </>
-      )}
-    </article>
-  )
-}
-
-/** Un pago del pedido: lo que es y cómo está (confirmarlo es «Confirmar pago», debajo). */
-function PaymentRow({
-  order,
-  payment,
-}: {
-  order: OrderDetail
-  payment: OrderDetail["payments"][number]
-}) {
-  const status = { to_confirm: "Por confirmar", confirmed: "Confirmado", mismatch: "No coincide" }[
-    payment.status
-  ]
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2 text-sm">
-      <span className="flex min-w-0 flex-col">
-        <span>
-          {payment.methodName} · {money(payment.amountCents, order.currency)}
-        </span>
-        <span
-          className={cn(
-            "text-xs",
-            payment.status === "confirmed"
-              ? "text-muted-foreground"
-              : payment.status === "mismatch"
-                ? "text-destructive"
-                : "text-warning",
-          )}
-        >
-          {status}
-        </span>
-      </span>
-    </li>
+    <CustomerContext
+      customerId={chat.customerId}
+      chat={orderChat}
+      chatName={chat.name}
+      chatOrders={orders}
+      panel={panel}
+      top={top}
+      windowText={windowTextOf(chat, store.timeZone)}
+      fallback={chatOnly}
+    />
   )
 }
 

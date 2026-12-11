@@ -1,19 +1,23 @@
 import { Button, cn, toast } from "@shared/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { CircleAlert } from "lucide-react"
 import { useId, useState } from "react"
 import type { OrderChat } from "./customer-sections"
 import { courierPickOf, useDeliveryAction, useDeliveryOptions } from "./deliveries"
-import { api } from "./lib/api"
+import { ApiError, api } from "./lib/api"
 import { plural } from "./lib/customers"
 import { dayName, type OrderDetail, storeToday } from "./lib/orders"
+import { money } from "./lib/store"
 import { correctionsOf, useOrder, useOrderDrawer } from "./order/drawer"
+import { ReceiptCheckNote, ReceiptImage } from "./parts"
 import { useStoreContext } from "./stores"
 
 /**
- * Lo que se le puede hacer a un pedido desde el panel de la Bandeja, a la vista (lienzo de la
- * Bandeja, tablero 4): confirmar el pago, pedírselo por el chat, elegir quién lo lleva y pedir un
- * cambio o una devolución. Las reglas son las del cajón del pedido (`correctionsOf`) y cada botón
- * abre su acción en el cajón o llama a la misma operación: aquí no se decide nada nuevo.
+ * Lo que se le puede hacer a un pedido desde el panel de la Bandeja, a la vista, según cómo va:
+ * con una captura por confirmar, el bloque «Pago por confirmar» (se confirma ahí mismo); por pagar
+ * y sin captura, «Pedirle el pago» y «Anotar un pago»; por salir con reparto propio, el repartidor;
+ * entregado, un cambio o una devolución. Las reglas son las del cajón del pedido (`correctionsOf`)
+ * y cada botón abre su acción en el cajón o llama a la misma operación: aquí no se decide nada nuevo.
  */
 export function OrderQuickActions({ orderId, chat }: { orderId: string; chat: OrderChat }) {
   const order = useOrder(orderId).data
@@ -63,53 +67,62 @@ export function quickActionsOf(
   }
 }
 
-function QuickActions({ order, chat }: { order: OrderDetail; chat: OrderChat }) {
+/**
+ * «Pedirle el pago»: una respuesta del equipo por el mismo camino que los atajos del chat (el
+ * servidor arma el texto con el monto y las formas de cobro de la tienda).
+ */
+export function useAskPayment(orderId: string, chatId: string) {
   const { store } = useStoreContext()
-  const can = (permission: string) => store.permissions.includes(permission)
-  const drawer = useOrderDrawer()
   const queryClient = useQueryClient()
-  const [picking, setPicking] = useState(false)
-  const listId = useId()
-  const actions = quickActionsOf(order, can, chat)
-  // Una respuesta del equipo por el mismo camino que los atajos del chat (el servidor arma el texto
-  // con el monto y las formas de cobro de la tienda).
-  const ask = useMutation({
+  return useMutation({
     mutationFn: () =>
-      api(`/api/stores/${store.id}/inbox/${chat.id}/shortcut`, {
+      api(`/api/stores/${store.id}/inbox/${chatId}/shortcut`, {
         method: "POST",
-        body: { id: crypto.randomUUID(), kind: "payment", orderId: order.id },
+        body: { id: crypto.randomUUID(), kind: "payment", orderId },
       }),
     onSuccess: async () => {
       toast.success("Listo: le escribiste el monto y cómo pagar")
       await queryClient.invalidateQueries({ queryKey: ["inbox-thread", store.id] })
     },
   })
-  if (!actions.confirm && !actions.askPayment && !actions.courier && !actions.returns) return null
+}
+
+function QuickActions({ order, chat }: { order: OrderDetail; chat: OrderChat }) {
+  const { store } = useStoreContext()
+  const can = (permission: string) => store.permissions.includes(permission)
+  const drawer = useOrderDrawer()
+  const [picking, setPicking] = useState(false)
+  const listId = useId()
+  const actions = quickActionsOf(order, can, chat)
+  const ask = useAskPayment(order.id, chat.id)
+  // Con una captura por confirmar, el bloque lo dice todo: no se le vuelve a pedir el pago.
+  const pending = actions.confirm?.paymentId
+    ? order.payments.find((p) => p.id === actions.confirm?.paymentId)
+    : undefined
+  const note = actions.confirm && !actions.confirm.paymentId
+  if (!pending && !note && !actions.askPayment && !actions.courier && !actions.returns) return null
   return (
     <div className="flex flex-col gap-2">
+      {pending ? <PaymentToConfirm order={order} payment={pending} /> : null}
       <div className="flex flex-wrap gap-2">
-        {actions.confirm ? (
-          <Button
-            size="sm"
-            className="min-h-11 sm:min-h-8"
-            onClick={() =>
-              actions.confirm?.paymentId
-                ? drawer.open(order.id, "confirm", { payment: actions.confirm.paymentId })
-                : drawer.open(order.id, "proof")
-            }
-          >
-            Confirmar pago
-          </Button>
-        ) : null}
         {actions.askPayment ? (
           <Button
             size="sm"
-            variant="outline"
             className="min-h-11 sm:min-h-8"
             disabled={ask.isPending}
             onClick={() => ask.mutate()}
           >
             {ask.isPending ? "Enviando…" : "Pedirle el pago"}
+          </Button>
+        ) : null}
+        {note ? (
+          <Button
+            size="sm"
+            variant={actions.askPayment ? "outline" : "default"}
+            className="min-h-11 sm:min-h-8"
+            onClick={() => drawer.open(order.id, "proof")}
+          >
+            Anotar un pago
           </Button>
         ) : null}
         {actions.courier ? (
@@ -144,6 +157,150 @@ function QuickActions({ order, chat }: { order: OrderDetail; chat: OrderChat }) 
         <CourierPicker id={listId} order={order} onDone={() => setPicking(false)} />
       ) : null}
     </div>
+  )
+}
+
+/** Lo que dice el monto de la captura frente a lo que el pedido espera (el saldo del servidor). */
+export function matchOf(order: OrderDetail, payment: OrderDetail["payments"][number]) {
+  const m = (cents: number) => money(cents, order.currency)
+  // Lo que espera el pedido: lo que falta cobrar más lo que está por confirmar (todas las capturas).
+  const owed = order.balance.dueCents + order.balance.pendingCents
+  if (payment.amountCents === owed)
+    return { ok: true, text: `Coincide con lo que debe (${m(owed)})` }
+  if (payment.amountCents < owed)
+    return {
+      ok: false,
+      text: `Es una parte: el pedido espera ${m(owed)} y esta captura dice ${m(payment.amountCents)}`,
+    }
+  return {
+    ok: false,
+    text: `Es más de lo que debe: el pedido espera ${m(owed)} y esta captura dice ${m(payment.amountCents)}`,
+  }
+}
+
+/**
+ * «Pago por confirmar», con todo lo que hay que ver para decidir: la captura (se abre grande con un
+ * toque), el medio, el monto, la operación, cuándo llegó y si coincide con lo que debe. «Sí, llegó»
+ * es la misma revisión del cajón (`payments/:id/review`); «No coincide» pide su motivo escrito en el
+ * cajón, igual que allí. Un pedido vencido de relámpago se decide en el cajón.
+ */
+function PaymentToConfirm({
+  order,
+  payment,
+}: {
+  order: OrderDetail
+  payment: OrderDetail["payments"][number]
+}) {
+  const { store } = useStoreContext()
+  const drawer = useOrderDrawer()
+  const checkId = useId()
+  const action = useDeliveryAction(order.id)
+  // La captura ya se usó en otro pedido: el servidor lo dice y pide un segundo sí (`confirmRepeated`).
+  const [repeated, setRepeated] = useState<string | null>(null)
+  const m = (cents: number) => money(cents, order.currency)
+  const match = matchOf(order, payment)
+  const when = new Intl.DateTimeFormat("es", {
+    timeZone: store.timeZone,
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(payment.createdAt))
+  const toDrawer = () => drawer.open(order.id, "confirm", { payment: payment.id })
+  const confirm = () =>
+    action.mutate(
+      {
+        path: `payments/${payment.id}/review`,
+        body: { decision: "confirm", notify: true, ...(repeated ? { confirmRepeated: true } : {}) },
+        done: "Pago confirmado.",
+      },
+      {
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === "REPEATED_RECEIPT")
+            setRepeated(error.message)
+        },
+      },
+    )
+  return (
+    <section
+      aria-label="Pago por confirmar"
+      className="flex flex-col gap-2.5 rounded-lg border border-warning/40 bg-warning-soft p-3"
+    >
+      <h4 className="text-xs font-semibold tracking-wide text-warning uppercase">
+        Pago por confirmar
+      </h4>
+      <div className="flex gap-3">
+        {payment.hasPhoto ? (
+          <div className="shrink-0">
+            <ReceiptImage
+              storeId={store.id}
+              orderId={order.id}
+              paymentId={payment.id}
+              size="thumb"
+            />
+          </div>
+        ) : null}
+        <dl className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+          <div className="flex flex-col">
+            <dt className="sr-only">Medio y monto</dt>
+            <dd className="font-semibold">
+              {payment.methodName} · <span className="tabular-nums">{m(payment.amountCents)}</span>
+            </dd>
+          </div>
+          {payment.operation ? (
+            <div className="flex flex-col">
+              <dt className="text-xs text-muted-foreground">Operación</dt>
+              <dd className="break-words tabular-nums">{payment.operation}</dd>
+            </div>
+          ) : null}
+          <div className="flex flex-col">
+            <dt className="text-xs text-muted-foreground">Llegó</dt>
+            <dd>{when}</dd>
+          </div>
+          <div className={cn("text-xs", match.ok ? "text-success" : "text-warning")}>
+            {match.text}
+          </div>
+        </dl>
+      </div>
+      <ReceiptCheckNote id={checkId} payment={payment} currency={order.currency} />
+      {payment.overIfConfirmedCents > 0 ? (
+        <p className="flex items-start gap-1.5 text-sm text-warning">
+          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          Con este pago se cobra {m(payment.overIfConfirmedCents)} más que el total: si lo
+          confirmas, queda como pago doble para revisar.
+        </p>
+      ) : null}
+      <p className="text-sm">Mira tu {payment.methodName} y confirma solo si llegó.</p>
+      {repeated ? (
+        <p role="alert" className="text-sm text-warning">
+          {repeated}
+        </p>
+      ) : null}
+      {action.isError && !repeated ? (
+        <p role="alert" className="text-sm text-destructive">
+          {action.error.message}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {order.flashExpired ? (
+          <Button size="sm" className="min-h-11 sm:min-h-8" onClick={toDrawer}>
+            Revisar el pago
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            className="min-h-11 sm:min-h-8"
+            disabled={action.isPending}
+            onClick={confirm}
+          >
+            {repeated ? "Sí llegó, confirmar de nuevo" : `Sí, llegó ${m(payment.amountCents)}`}
+          </Button>
+        )}
+        <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={toDrawer}>
+          No coincide
+        </Button>
+      </div>
+    </section>
   )
 }
 

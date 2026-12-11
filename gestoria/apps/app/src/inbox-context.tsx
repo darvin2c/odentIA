@@ -1,49 +1,74 @@
 import { Badge, Button, cn, Skeleton } from "@shared/ui"
 import { ErrorState, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Plus, Repeat } from "lucide-react"
-import { type ReactNode, useId } from "react"
+import {
+  BookOpen,
+  Megaphone,
+  MessageSquareText,
+  NotebookText,
+  Package,
+  Plus,
+  Repeat,
+  ShoppingBag,
+  Sparkles,
+} from "lucide-react"
+import type { ReactNode } from "react"
 import {
   ArgosComputes,
   CustomerHistory,
   CustomerOrders,
-  contactOf,
   type OrderChat,
-  OrderList,
   useCustomerSheets,
   WhatWeKnow,
 } from "./customer-sections"
-import { OrderQuickActions } from "./inbox-order-actions"
+import {
+  NowSection,
+  type OrderSummary,
+  OrdersView,
+  type Panel,
+  PanelDetail,
+  PanelItem,
+  type PanelView,
+} from "./inbox-panel"
 import { api } from "./lib/api"
-import { CUSTOMER_KEY, type CustomerDetail, plural, SEGMENTS } from "./lib/customers"
+import { CUSTOMER_KEY, type CustomerDetail, dayOf, plural, SEGMENTS } from "./lib/customers"
+import { consentBadge } from "./lib/profile"
 import { money } from "./lib/store"
 import { useOrderDrawer } from "./order/drawer"
 import { ArgosKnows, CustomerCampaignsCard, ProfileLayoutProvider, WhenToWrite } from "./profile"
 import { useStoreContext } from "./stores"
 
 /**
- * La ficha entera de la clienta al lado del chat: el chat es la venta y todo se hace desde aquí.
- * Arriba lo principal (su grupo, lo que debe, anotarle o repetirle un pedido y sus pedidos en curso,
- * cada uno con lo que se le puede hacer ahí mismo); después los
- * pedidos de este chat (`children`) y, plegados, los mismos apartados que su página de Clientes. Lee
- * la misma ficha (`customerDetail`): una sola verdad. Cada pedido abre su cajón y cada cambio su
- * hoja, sin salir de la Bandeja.
+ * La ficha de la clienta al lado del chat: el chat es la venta y todo se hace desde aquí. Arriba, lo
+ * que es (su grupo, desde cuándo, su zona) y lo que debe; «Ahora», con lo que sus pedidos esperan de
+ * la persona; y una lista de ítems con lo principal de cada uno. Tocar un ítem lo abre en el mismo
+ * panel, con «Volver» (`panel`). Lee la misma ficha (`customerDetail`): una sola verdad. Cada pedido
+ * abre su cajón y cada cambio su hoja, sin salir de la Bandeja.
  */
 export function CustomerContext({
   customerId,
   chat,
   chatName,
-  chatOrderIds,
-  children,
+  chatOrders,
+  panel,
+  top,
+  windowText,
+  fallback,
 }: {
   customerId: string
   /** El chat abierto: el pedido que se anota aquí nace con su canal y queda ligado a él. */
   chat: OrderChat
   /** El nombre con que llegó el chat: si su ficha dice otro, se muestra el de la ficha. */
   chatName: string | null
-  /** Los pedidos de este chat, que van aparte con sus pagos: no se repiten en «En curso». */
-  chatOrderIds: string[]
-  children?: ReactNode
+  /** Los pedidos de este chat: van primero en «Pedidos» y en «Ahora». */
+  chatOrders: OrderSummary[]
+  panel: Panel
+  /** Lo que va arriba de la lista (el vínculo manual). */
+  top?: ReactNode
+  /** Hasta cuándo se le puede escribir por este chat, si el canal lo limita. */
+  windowText: string | null
+  /** Lo que se ve mientras llega la ficha o si no llegó: el chat sin ficha. */
+  fallback: ReactNode
 }) {
   const { store } = useStoreContext()
   const detail = useQuery({
@@ -61,18 +86,17 @@ export function CustomerContext({
             <Skeleton className="h-14" />
             <Skeleton className="h-14" />
           </div>
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
         </SkeletonRegion>
-        {children}
+        {fallback}
       </>
     )
   if (detail.isError)
     return (
       <>
         <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
-        {children}
+        {fallback}
       </>
     )
   return (
@@ -80,34 +104,38 @@ export function CustomerContext({
       customer={detail.data}
       chat={chat}
       chatName={chatName}
-      chatOrderIds={chatOrderIds}
-    >
-      {children}
-    </CustomerFicha>
+      chatOrders={chatOrders}
+      panel={panel}
+      top={top}
+      windowText={windowText}
+    />
   )
 }
 
+/** Lo que se ve mientras no se abre nada, y lo que sirve de resumen de cada ítem. */
 function CustomerFicha({
   customer: c,
   chat,
   chatName,
-  chatOrderIds,
-  children,
+  chatOrders,
+  panel,
+  top,
+  windowText,
 }: {
   customer: CustomerDetail
   chat: OrderChat
   chatName: string | null
-  chatOrderIds: string[]
-  children?: ReactNode
+  chatOrders: OrderSummary[]
+  panel: Panel
+  top?: ReactNode
+  windowText: string | null
 }) {
   const { store } = useStoreContext()
   const drawer = useOrderDrawer()
-  // El panel se arma dos veces en el celular (columna oculta y cajón): ids propios de cada copia.
-  const ids = useId()
   const queryClient = useQueryClient()
-  // Al crear el pedido se abre su cajón, en la Bandeja, y el chat lo muestra en «Pedidos de este
-  // chat»; si se une con otra ficha, la consulta ya trae la que quedó (la API sigue la unión): el
-  // chat sigue en su lugar. Las hojas van encima: no aprietan el chat ni el panel.
+  // Al crear el pedido se abre su cajón, en la Bandeja, y el chat lo muestra en «Pedidos»; si se une
+  // con otra ficha, la consulta ya trae la que quedó (la API sigue la unión): el chat sigue en su
+  // lugar. Las hojas van encima: no aprietan el chat ni el panel.
   const sheets = useCustomerSheets(c, {
     chat,
     overlay: true,
@@ -117,36 +145,118 @@ function CustomerFicha({
     },
   })
   const computed = c.computed ?? null
-  const segment = computed ? SEGMENTS[computed.segment] : null
-  const measure = computed?.measures[0]?.[0]
-  const likes = computed?.categories
-    .slice(0, 2)
-    .map(([name]) => name)
-    .join(" y ")
-  const open = c.orders.filter(
-    (o) => o.state !== "delivered" && o.state !== "cancelled" && !chatOrderIds.includes(o.id),
+  const segment = computed
+    ? SEGMENTS[computed.segment]
+    : c.purchases === 0
+      ? SEGMENTS.no_purchases
+      : null
+  const chatIds = new Set(chatOrders.map((order) => order.id))
+  // Los demás pedidos de la clienta, el más nuevo primero.
+  const others = c.orders
+    .filter((order) => !chatIds.has(order.id))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const inCourse = [...chatOrders, ...others].filter(
+    (o) => o.state !== "delivered" && o.state !== "cancelled",
   )
+  const waiting: OrderSummary[] = [
+    ...chatOrders,
+    ...others.filter((o) => o.state !== "delivered" && o.state !== "cancelled"),
+  ]
+  const profile = c.profile ?? null
+  const zone = c.addresses[0]?.zone ?? profile?.facts.district?.value ?? null
+
+  const titles: Record<PanelView, string> = {
+    orders: "Pedidos",
+    known: "Lo que sabemos",
+    argos: "Lo que Argos sabe y calcula",
+    purchases: "Todas sus compras",
+    write: "Cuándo se le puede escribir",
+    campaigns: "Sus campañas",
+    history: "Historia",
+  }
+
+  if (panel.view) {
+    const view = panel.view
+    return (
+      <>
+        <PanelDetail panel={panel} title={titles[view]}>
+          {view === "orders" ? (
+            <OrdersView panel={panel} chat={chat} chatOrders={chatOrders} others={others} />
+          ) : (
+            <ProfileLayoutProvider value={view === "argos" ? "stacked" : "open"}>
+              {view === "known" ? <WhatWeKnow customer={c} onEdit={sheets.edit} /> : null}
+              {view === "argos" ? (
+                <>
+                  {profile ? <ArgosKnows customer={c} profile={profile} /> : null}
+                  {computed ? (
+                    <ArgosComputes computed={computed} campaigns={c.campaigns ?? null} />
+                  ) : null}
+                </>
+              ) : null}
+              {view === "purchases" ? (
+                c.orders.length ? (
+                  <CustomerOrders
+                    customer={c}
+                    title="Todas sus compras"
+                    onOpenOrder={drawer.open}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">Todavía no compró.</p>
+                )
+              ) : null}
+              {view === "write" && profile ? (
+                <WhenToWrite profile={profile} campaigns={c.campaigns} />
+              ) : null}
+              {view === "campaigns" && c.campaigns ? (
+                <CustomerCampaignsCard customerName={c.name} campaigns={c.campaigns} />
+              ) : null}
+              {view === "history" ? (
+                <CustomerHistory customer={c} onPick={sheets.pick} onSeparate={sheets.separate} />
+              ) : null}
+            </ProfileLayoutProvider>
+          )}
+        </PanelDetail>
+        {sheets.sheets}
+      </>
+    )
+  }
+
+  const measure = profile?.facts.measure
+    ? `${profile.measureLabel} ${profile.facts.measure.value}`
+    : (computed?.measures[0]?.[0] ?? null)
+  const known = [measure, computed?.categories[0]?.[0] ?? null, c.addresses[0]?.address ?? null]
+    .filter(Boolean)
+    .join(" · ")
+  const consent = profile ? `Promociones: ${consentBadge(profile.consent.state).label}` : null
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-1.5">
-        {segment ? (
-          <Badge
-            variant="outline"
-            className={cn("w-fit gap-1.5 border-transparent", segment.className)}
-            title={computed?.why}
-          >
-            <span aria-hidden className="size-1.5 rounded-full bg-current" />
-            {segment.label}
-          </Badge>
-        ) : null}
+        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          La clienta
+        </p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {segment ? (
+            <Badge
+              variant="outline"
+              className={cn("w-fit gap-1.5 border-transparent", segment.className)}
+              title={computed?.why}
+            >
+              <span aria-hidden className="size-1.5 rounded-full bg-current" />
+              {segment.label}
+            </Badge>
+          ) : null}
+          <span className="text-muted-foreground">
+            clienta desde {dayOf(c.since, store.timeZone)}
+            {zone ? ` · ${zone}` : ""}
+          </span>
+        </p>
         {c.name !== chatName ? (
           <p>
             <span className="text-muted-foreground">En su ficha: </span>
             <span className="font-medium">{c.name}</span>
           </p>
         ) : null}
-        {c.whoLine && c.purchases ? <p className="text-pretty">{c.whoLine}</p> : null}
-        <p className="text-xs break-words text-muted-foreground">{contactOf(c)}</p>
+        {top}
       </div>
 
       <dl className="grid grid-cols-2 gap-2">
@@ -159,32 +269,7 @@ function CustomerFicha({
             ? `${money(c.dueCents, store.currency)}${c.dueOnDelivery ? " al entregar" : ""}`
             : "Nada"}
         </Figure>
-        {measure ? <Figure label="Su medida">{measure}</Figure> : null}
-        {likes ? <Figure label="Compra">{likes}</Figure> : null}
       </dl>
-
-      {/* Anotarle uno siempre; repetir el último, al lado, si tiene uno que repetir. */}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          className="min-h-11 min-w-0 flex-1 basis-36 sm:min-h-8"
-          onClick={sheets.newOrder}
-        >
-          <Plus aria-hidden />
-          Anotarle un pedido
-        </Button>
-        {c.repeat ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-h-11 min-w-0 flex-1 basis-36 sm:min-h-8"
-            onClick={sheets.order}
-          >
-            <Repeat aria-hidden />
-            Repetir el último
-          </Button>
-        ) : null}
-      </div>
 
       {c.similar.map((other) => (
         <div
@@ -208,41 +293,106 @@ function CustomerFicha({
         </div>
       ))}
 
-      {open.length ? (
-        <section aria-labelledby={`${ids}-en-curso`} className="flex flex-col gap-1">
-          <h3
-            id={`${ids}-en-curso`}
-            className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+      <NowSection orders={waiting} chat={chat} panel={panel} />
+
+      <ul className="flex flex-col gap-2">
+        <PanelItem
+          panel={panel}
+          view="orders"
+          icon={Package}
+          title="Pedidos"
+          summary={`${inCourse.length ? `${inCourse.length} en curso` : "Ninguno en curso"} · ${
+            c.dueCents > 0 ? `debe ${money(c.dueCents, store.currency)}` : "no debe nada"
+          }`}
+        />
+        <PanelItem
+          panel={panel}
+          view="known"
+          icon={NotebookText}
+          title="Lo que sabemos"
+          summary={known || (c.note ? c.note : "Solo su contacto")}
+        />
+        {profile || computed ? (
+          <PanelItem
+            panel={panel}
+            view="argos"
+            icon={Sparkles}
+            title="Lo que Argos sabe y calcula"
+            summary={
+              computed
+                ? `${SEGMENTS[computed.segment].label}${computed.why ? ` · ${computed.why}` : ""}`
+                : "Argos todavía no la conoce"
+            }
+          />
+        ) : null}
+        <PanelItem
+          panel={panel}
+          view="purchases"
+          icon={ShoppingBag}
+          title="Todas sus compras"
+          summary={
+            c.orders.length === 0
+              ? "Todavía ninguna"
+              : computed && computed.ordersCount > 0
+                ? `${plural(computed.ordersCount, "compra", "compras")} · ${money(computed.totalCents, store.currency)}`
+                : plural(c.orders.length, "pedido", "pedidos")
+          }
+        />
+        {profile ? (
+          <PanelItem
+            panel={panel}
+            view="write"
+            icon={MessageSquareText}
+            title="Cuándo se le puede escribir"
+            summary={[windowText, consent].filter(Boolean).join(" · ")}
+          />
+        ) : null}
+        {c.campaigns ? (
+          <PanelItem
+            panel={panel}
+            view="campaigns"
+            icon={Megaphone}
+            title="Sus campañas"
+            summary={
+              c.campaigns.items.length
+                ? plural(c.campaigns.items.length, "campaña", "campañas")
+                : "Ninguna todavía"
+            }
+          />
+        ) : null}
+        <PanelItem
+          panel={panel}
+          view="history"
+          icon={BookOpen}
+          title="Historia"
+          summary={
+            c.history.length ? plural(c.history.length, "movimiento", "movimientos") : "Sin cambios"
+          }
+        />
+      </ul>
+
+      {/* Anotarle uno siempre; repetir el último, al lado, si tiene uno que repetir. */}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          className="min-h-11 min-w-0 flex-1 basis-36 sm:min-h-8"
+          onClick={sheets.newOrder}
+        >
+          <Plus aria-hidden />
+          Anotarle un pedido
+        </Button>
+        {c.repeat ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-11 min-w-0 flex-1 basis-36 sm:min-h-8"
+            onClick={sheets.order}
           >
-            Otros pedidos en curso
-          </h3>
-          <ProfileLayoutProvider value="panel">
-            <OrderList
-              orders={open}
-              campaigns={c.campaigns}
-              onOpenOrder={drawer.open}
-              actions={(order) => <OrderQuickActions orderId={order.id} chat={chat} />}
-            />
-          </ProfileLayoutProvider>
-        </section>
-      ) : null}
-
-      {children}
-
-      {/* El resto de la ficha, plegado: se abre lo que se necesita, sin salir del chat. */}
-      <ProfileLayoutProvider value="panel">
-        <div className="flex flex-col">
-          <WhatWeKnow customer={c} onEdit={sheets.edit} defaultOpen={Boolean(c.note)} />
-          {c.profile ? <ArgosKnows customer={c} profile={c.profile} /> : null}
-          {computed ? <ArgosComputes computed={computed} campaigns={c.campaigns ?? null} /> : null}
-          <CustomerOrders customer={c} title="Todas sus compras" onOpenOrder={drawer.open} />
-          {c.campaigns ? (
-            <CustomerCampaignsCard customerName={c.name} campaigns={c.campaigns} />
-          ) : null}
-          {c.profile ? <WhenToWrite profile={c.profile} campaigns={c.campaigns} /> : null}
-          <CustomerHistory customer={c} onPick={sheets.pick} onSeparate={sheets.separate} />
-        </div>
-      </ProfileLayoutProvider>
+            <Repeat aria-hidden />
+            Repetir el último
+          </Button>
+        ) : null}
+      </div>
       {sheets.sheets}
     </div>
   )
