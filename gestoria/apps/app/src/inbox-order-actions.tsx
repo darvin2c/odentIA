@@ -1,4 +1,4 @@
-import { Button, cn, toast } from "@shared/ui"
+import { Button, Checkbox, cn, toast } from "@shared/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CircleAlert } from "lucide-react"
 import { useId, useState } from "react"
@@ -9,6 +9,7 @@ import { plural } from "./lib/customers"
 import { dayName, type OrderDetail, storeToday } from "./lib/orders"
 import { money } from "./lib/store"
 import { correctionsOf, useOrder, useOrderDrawer } from "./order/drawer"
+import { NOTICE_HELP, NOTICE_LABEL, NoticeText, useNoticePreview } from "./order/notice"
 import { ReceiptCheckNote, ReceiptImage } from "./parts"
 import { useStoreContext } from "./stores"
 
@@ -194,7 +195,13 @@ function PaymentToConfirm({
   const { store } = useStoreContext()
   const drawer = useOrderDrawer()
   const checkId = useId()
+  const noticeId = useId()
+  const queryClient = useQueryClient()
   const action = useDeliveryAction(order.id)
+  // «Que Sofi le avise», como en el cajón: marcada, con el texto a la vista antes de confirmar.
+  const [notify, setNotify] = useState(true)
+  const preview = useNoticePreview({ order: order.id }, { type: "confirm", paymentId: payment.id })
+  const ready = preview.data && !preview.isPlaceholderData ? preview.data : undefined
   // La captura ya se usó en otro pedido: el servidor lo dice y pide un segundo sí (`confirmRepeated`).
   const [repeated, setRepeated] = useState<string | null>(null)
   const m = (cents: number) => money(cents, order.currency)
@@ -211,10 +218,16 @@ function PaymentToConfirm({
     action.mutate(
       {
         path: `payments/${payment.id}/review`,
-        body: { decision: "confirm", notify: true, ...(repeated ? { confirmRepeated: true } : {}) },
-        done: "Pago confirmado.",
+        body: { decision: "confirm", notify, ...(repeated ? { confirmRepeated: true } : {}) },
+        done: notify ? "Pago confirmado, con el aviso de Sofi." : "Pago confirmado.",
       },
       {
+        // El chat y su fila cambian enseguida (la franja bajo la captura, «Pago por confirmar»),
+        // sin esperar a que la Bandeja vuelva a preguntar.
+        onSuccess: () =>
+          void queryClient.invalidateQueries({
+            predicate: (query) => String(query.queryKey[0]).startsWith("inbox"),
+          }),
         onError: (error) => {
           if (error instanceof ApiError && error.code === "REPEATED_RECEIPT")
             setRepeated(error.message)
@@ -271,6 +284,28 @@ function PaymentToConfirm({
         </p>
       ) : null}
       <p className="text-sm">Mira tu {payment.methodName} y confirma solo si llegó.</p>
+      {order.flashExpired ? null : (
+        <div className="flex flex-col gap-2">
+          <label htmlFor={noticeId} className="flex cursor-pointer items-start gap-2">
+            <Checkbox
+              id={noticeId}
+              checked={notify}
+              onCheckedChange={(next) => setNotify(next === true)}
+              className="mt-0.5"
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{NOTICE_LABEL}</span>
+              <span className="block text-xs text-muted-foreground">{NOTICE_HELP}</span>
+            </span>
+          </label>
+          <NoticeText
+            on={notify}
+            text={ready?.text}
+            loading={!ready && !preview.isError}
+            failed={preview.isError}
+          />
+        </div>
+      )}
       {repeated ? (
         <p role="alert" className="text-sm text-warning">
           {repeated}

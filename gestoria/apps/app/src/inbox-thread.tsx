@@ -33,8 +33,9 @@ import {
   MousePointerClick,
   ShoppingCart,
 } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useContext, useEffect, useState } from "react"
 import { type Chat, channels, dayWords } from "./inbox-chat"
+import { ReviewPaymentContext } from "./inbox-panel"
 import { api } from "./lib/api"
 import { receiptWords } from "./lib/message-delivery"
 import type { ConversationMessage, ConversationView, WhatsAppBit } from "./lib/sofi"
@@ -392,7 +393,8 @@ function InboxMessage({
 /**
  * Lo que pasó con la captura de un pago, debajo de la foto (lo pendiente en ámbar, con su botón;
  * lo hecho en gris, con su enlace). Solo sale si la huella de la foto es la de un pago del pedido:
- * el servidor lo une, aquí nunca se adivina. «Confirmar pago» abre el cajón en ese pago.
+ * el servidor lo une, aquí nunca se adivina. «Confirmar pago» abre la ficha en «Pedidos» con ese
+ * pago para decidir (fuera de la Bandeja, el cajón del pedido).
  */
 function PaymentStrip({
   payment,
@@ -402,6 +404,7 @@ function PaymentStrip({
   currency: string
 }) {
   const drawer = useOrderDrawer()
+  const review = useContext(ReviewPaymentContext)
   const amount = money(payment.amountCents, currency)
   if (payment.status === "to_confirm")
     return (
@@ -419,7 +422,9 @@ function PaymentStrip({
               size="sm"
               className="min-h-11 sm:min-h-8"
               onClick={() =>
-                drawer.open(payment.orderId, "confirm", { payment: payment.paymentId })
+                review
+                  ? review(payment.orderId)
+                  : drawer.open(payment.orderId, "confirm", { payment: payment.paymentId })
               }
             >
               Confirmar pago

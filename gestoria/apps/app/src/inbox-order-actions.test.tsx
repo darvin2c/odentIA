@@ -238,6 +238,23 @@ describe("la tarjeta del pedido", () => {
       {
         path: "payments/p1/review",
         body: { decision: "confirm", notify: true },
+        done: "Pago confirmado, con el aviso de Sofi.",
+      },
+      expect.any(Object),
+    )
+  })
+
+  it("«Que Sofi le avise» viene marcada; desmarcada, se confirma sin aviso", async () => {
+    mocks.order = withCapture()
+    renderCard()
+    const notice = screen.getByRole("checkbox", { name: /Que Sofi le avise/ })
+    expect(notice.getAttribute("aria-checked")).toBe("true")
+    await userEvent.click(notice)
+    await userEvent.click(screen.getByRole("button", { name: /Sí, llegó S\/\s120/ }))
+    expect(mocks.courierMutate).toHaveBeenCalledWith(
+      {
+        path: "payments/p1/review",
+        body: { decision: "confirm", notify: false },
         done: "Pago confirmado.",
       },
       expect.any(Object),

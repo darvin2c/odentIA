@@ -55,6 +55,7 @@ import {
   untilWords,
   whenShort,
 } from "./inbox-chat"
+import { type PanelRequest, ReviewPaymentContext } from "./inbox-panel"
 import { AnswerQuestion, linesOf, useWaitingQuestions, type WaitingLine } from "./inbox-questions"
 import { ReplyForm, TemplatesDrawer } from "./inbox-reply"
 import { ReplyingTo, replyExtras } from "./inbox-replying"
@@ -241,6 +242,8 @@ function Inbox() {
     setSheet(false)
     action.reset()
   }
+  // «Confirmar pago» bajo una captura: la ficha se abre (al costado o encima) en «Pedidos».
+  const [panelRequest, setPanelRequest] = useState<PanelRequest | null>(null)
   const side =
     chat && thread.data ? (
       <CustomerPanel
@@ -248,6 +251,7 @@ function Inbox() {
         orders={thread.data.orders}
         base={base}
         busy={action.isPending}
+        request={panelRequest}
         onUnlink={() => action.mutate({ chatId: chat.id, action: "unlink_customer" })}
         linked={() => {
           void list.refetch()
@@ -268,6 +272,15 @@ function Inbox() {
     const next = !sideShown
     setSideShown(next)
     writeSideShown(next)
+  }
+  const reviewPayment = (orderId: string) => {
+    if (!chat) return
+    setPanelRequest({ chatId: chat.id, orderId, n: Date.now() })
+    if (!(desktop && sideFits)) setSheet(true)
+    else if (!sideShown) {
+      setSideShown(true)
+      writeSideShown(true)
+    }
   }
   const taking = !chat?.assignedToMe || Boolean(chat?.closedAt)
   const canWrite = Boolean(chat?.canReply && !chat.closedAt)
@@ -393,8 +406,7 @@ function Inbox() {
   const waitingMarks = marks
     .filter((m) => m.anchor)
     .sort((a, b) => (order.get(a.anchor!) ?? 0) - (order.get(b.anchor!) ?? 0))
-  const sideTitle =
-    desktop && chat?.name ? `Ficha de ${chat.name.split(" ")[0]}` : "Clienta y pedido"
+  const sideTitle = chat?.name ? `Ficha de ${chat.name.split(" ")[0]}` : "Clienta y pedido"
   const chatsColumn = (
     <aside
       aria-label="Chats"
@@ -610,19 +622,21 @@ function Inbox() {
           {action.error.message}
         </p>
       )}
-      <Thread
-        key={`thread-${chat.id}`}
-        chat={chat}
-        storeId={store.id}
-        currency={store.currency}
-        base={base}
-        messages={thread.data?.messages}
-        orders={thread.data?.orders}
-        pending={thread.isPending}
-        error={thread.error}
-        retry={() => void thread.refetch()}
-        marks={marks}
-      />
+      <ReviewPaymentContext.Provider value={reviewPayment}>
+        <Thread
+          key={`thread-${chat.id}`}
+          chat={chat}
+          storeId={store.id}
+          currency={store.currency}
+          base={base}
+          messages={thread.data?.messages}
+          orders={thread.data?.orders}
+          pending={thread.isPending}
+          error={thread.error}
+          retry={() => void thread.refetch()}
+          marks={marks}
+        />
+      </ReviewPaymentContext.Provider>
       <div className="flex flex-col gap-2 border-t bg-card p-2 sm:p-3">
         {picked ? (
           <AnswerQuestion

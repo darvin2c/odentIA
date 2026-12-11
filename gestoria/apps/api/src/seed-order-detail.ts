@@ -14,6 +14,7 @@ import { and, eq } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "./account.js"
 import { SOFI_ACTOR } from "./agent.js"
+import { saveMessagePhoto } from "./attachments.js"
 import { cancelExpiredIn, collectPendingRests, prepareDueIn, remindLinksIn } from "./automations.js"
 import type { Buckets } from "./files.js"
 import { prepareAt } from "./order-steps.js"
@@ -144,14 +145,17 @@ export async function seedDemoOrderInside(
       .returning({ id: conversation.id })
   )[0]!.id
   const said = (text: string, minutesAgo: number) =>
-    tx.insert(conversationMessage).values({
-      storeId,
-      conversationId: chat,
-      author: "customer",
-      text,
-      actorUserId: SOFI_ACTOR,
-      createdAt: new Date(Date.now() - minutesAgo * 60_000),
-    })
+    tx
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: chat,
+        author: "customer",
+        text,
+        actorUserId: SOFI_ACTOR,
+        createdAt: new Date(Date.now() - minutesAgo * 60_000),
+      })
+      .returning({ id: conversationMessage.id })
   await said("Hola, ¿tienen la zapatilla negra en 40? Es para el Callao", 50)
   await said("ya, la quiero", 40)
   const carla = await createOrderIn(
@@ -176,9 +180,18 @@ export async function seedDemoOrderInside(
   const armed = new Date(Date.now() - 39 * 60_000)
   await tx.update(saleOrder).set({ createdAt: armed }).where(eq(saleOrder.id, carla.id))
   await tx.update(orderEvent).set({ createdAt: armed }).where(eq(orderEvent.orderId, carla.id))
-  await said("Ya te yapeé 👍", 5)
+  const [paidMessage] = await said("Ya te yapeé 👍", 5)
   // La captura es una imagen de ejemplo (dice «EJEMPLO»), como la que mandaría la clienta: dice
-  // S/ 74 y Sofi la anota por eso (como el prototipo), menos que el pedido.
+  // S/ 74 y Sofi la anota por eso (como el prototipo), menos que el pedido. Va en su mensaje y en
+  // el pago, la misma imagen: en la Bandeja sale debajo «Pago de S/ 74 · por confirmar».
+  const capture = new Uint8Array(readFileSync(new URL("./seed-receipt.png", import.meta.url)))
+  if (files && paidMessage)
+    await saveMessagePhoto(tx, files.attachments, {
+      storeId,
+      messageId: paidMessage.id,
+      type: "image/png",
+      bytes: capture,
+    })
   await addReceiptIn(
     tx,
     storeId,
@@ -186,13 +199,7 @@ export async function seedDemoOrderInside(
     carla.id,
     { amountCents: 7400, operation: "0482113" },
     // Va al bucket de las clientas (ADR 0246): sin buckets, la captura queda sin foto.
-    files
-      ? {
-          files: files.attachments,
-          bytes: new Uint8Array(readFileSync(new URL("./seed-receipt.png", import.meta.url))),
-          type: "image/png",
-        }
-      : null,
+    files ? { files: files.attachments, bytes: capture, type: "image/png" } : null,
   )
 
   // Pamela: un Yape de S/ 101 del que llegaron S/ 74. Rosa confirmó lo que llegó y Sofi le pide el

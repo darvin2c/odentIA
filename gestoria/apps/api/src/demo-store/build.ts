@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import {
   accountCopy,
   agentGap,
@@ -8,6 +9,7 @@ import {
   type Db,
   type MessageAuthor,
   orderPaymentCheck,
+  POLICY_PARTS,
   product,
   productLink,
   productPhoto,
@@ -27,12 +29,10 @@ import {
   storeMember,
   storePaymentMethod,
   storePaymentQr,
-  POLICY_PARTS,
   storeReturnPolicy,
   storeReturnRule,
   storeSetup,
 } from "@gestoria/db"
-import { existsSync } from "node:fs"
 import { and, asc, desc, eq } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "../account.js"
@@ -786,6 +786,24 @@ export async function fillDemoStoreIn(
     },
     5,
   )
+  // «Anotado.»: el mensaje con que Sofi anotó el pedido lo lleva (`detail.orders`), como cuando lo
+  // anota de verdad; en la Bandeja sale debajo «Pedido … · lo anotó Sofi» con «Ver pedido».
+  const [noted] = await tx
+    .select({ id: conversationMessage.id })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.conversationId, unpaid),
+        eq(conversationMessage.author, "sofi" satisfies MessageAuthor),
+      ),
+    )
+    .orderBy(desc(conversationMessage.seq))
+    .limit(1)
+  if (noted)
+    await tx
+      .update(conversationMessage)
+      .set({ detail: { orders: [unpaidOrder.id] } })
+      .where(eq(conversationMessage.id, noted.id))
   await tx.insert(conversationMessage).values({
     storeId,
     conversationId: unpaid,

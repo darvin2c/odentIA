@@ -3,10 +3,17 @@ import { ErrorState, useAppForm, useFormSubmit, useFormSubmitError } from "@shar
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link2, Package } from "lucide-react"
-import { useRef } from "react"
+import { useEffect, useRef } from "react"
 import type { Chat } from "./inbox-chat"
 import { CustomerContext } from "./inbox-context"
-import { NowSection, OrdersView, PanelDetail, PanelItem, usePanelView } from "./inbox-panel"
+import {
+  NowSection,
+  OrdersView,
+  PanelDetail,
+  PanelItem,
+  type PanelRequest,
+  usePanelView,
+} from "./inbox-panel"
 import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
 import { dayName, storeToday } from "./lib/orders"
@@ -26,6 +33,8 @@ export function CustomerPanel(props: {
   busy: boolean
   onUnlink: () => void
   linked: () => void
+  /** «Confirmar pago» en el chat: abre «Pedidos» con ese pedido. */
+  request?: PanelRequest | null
 }) {
   return <PanelBody key={props.chat.id} {...props} />
 }
@@ -52,6 +61,7 @@ function PanelBody({
   busy,
   onUnlink,
   linked,
+  request,
 }: {
   chat: Chat
   orders: ConversationView["orders"]
@@ -59,9 +69,16 @@ function PanelBody({
   busy: boolean
   onUnlink: () => void
   linked: () => void
+  request?: PanelRequest | null
 }) {
   const { store } = useStoreContext()
   const panel = usePanelView()
+  const { open } = panel
+  const asked = request?.chatId === chat.id ? request : null
+  // biome-ignore lint/correctness/useExhaustiveDependencies: cada toque (`n`) abre otra vez, aunque sea el mismo pedido.
+  useEffect(() => {
+    if (asked) open("orders", asked.orderId)
+  }, [asked?.n])
   const orderChat = { id: chat.id, channel: chat.channel }
   // Lo que se hace con el vínculo: quitar el manual o, sin ficha, vincularla.
   const top = (

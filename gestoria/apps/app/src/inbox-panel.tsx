@@ -2,7 +2,7 @@ import { Badge, Button, cn } from "@shared/ui"
 import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useQueries, useQuery } from "@tanstack/react-query"
 import { ChevronLeft, ChevronRight, type LucideIcon, Package } from "lucide-react"
-import { type ReactNode, type Ref, useEffect, useRef, useState } from "react"
+import { createContext, type ReactNode, type Ref, useEffect, useRef, useState } from "react"
 import { type OrderChat, OrderList } from "./customer-sections"
 import { OrderQuickActions, quickActionsOf, useAskPayment } from "./inbox-order-actions"
 import { api } from "./lib/api"
@@ -18,6 +18,16 @@ import { useStoreContext } from "./stores"
  * abajo. Lo de este archivo es lo que comparten con y sin ficha: el cambio de vista con su foco, la
  * fila de cada ítem, «Ahora» y «Pedidos».
  */
+
+/**
+ * Lo que pasa en el chat lleva a su acción en la ficha: «Confirmar pago» bajo una captura abre
+ * «Pedidos» con ese pedido a la vista y su pago para decidir (lienzo de la Bandeja, tablero Enlace).
+ * Sin proveedor (fuera de la Bandeja), quien lo usa abre el cajón del pedido.
+ */
+export const ReviewPaymentContext = createContext<((orderId: string) => void) | null>(null)
+
+/** Un pedido de abrir «Pedidos» en un chat; `n` cambia en cada toque aunque sea el mismo pedido. */
+export type PanelRequest = { chatId: string; orderId: string; n: number }
 
 export type PanelView =
   | "orders"

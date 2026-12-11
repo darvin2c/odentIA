@@ -5,6 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Chat } from "./inbox-chat"
+import { ReviewPaymentContext } from "./inbox-panel"
 import { Thread } from "./inbox-thread"
 import type { ConversationMessage, ConversationView } from "./lib/sofi"
 
@@ -55,20 +56,22 @@ const order = {
   balance: { dueCents: 12000, confirmedCents: 0, pendingCents: 0, overCents: 0 },
 } as unknown as ConversationView["orders"][number]
 
-function show(messages: ConversationMessage[]) {
+function show(messages: ConversationMessage[], review?: (orderId: string) => void) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <Thread
-        chat={chat}
-        storeId="s1"
-        currency="PEN"
-        base="/api/stores/s1"
-        messages={messages}
-        orders={[order]}
-        pending={false}
-        error={null}
-        retry={() => {}}
-      />
+      <ReviewPaymentContext.Provider value={review ?? null}>
+        <Thread
+          chat={chat}
+          storeId="s1"
+          currency="PEN"
+          base="/api/stores/s1"
+          messages={messages}
+          orders={[order]}
+          pending={false}
+          error={null}
+          retry={() => {}}
+        />
+      </ReviewPaymentContext.Provider>
     </QueryClientProvider>,
   )
 }
@@ -91,6 +94,14 @@ describe("lo que se hace debajo de un mensaje de la Bandeja", () => {
     expect(screen.getByText(/CR-0012/)).toBeTruthy()
     await userEvent.click(screen.getByRole("button", { name: "Confirmar pago" }))
     expect(mocks.open).toHaveBeenCalledWith("o1", "confirm", { payment: "p1" })
+  })
+
+  it("en la Bandeja, «Confirmar pago» abre la ficha en ese pedido, no el cajón", async () => {
+    const review = vi.fn()
+    show([message({ payment: payment() })], review)
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar pago" }))
+    expect(review).toHaveBeenCalledWith("o1")
+    expect(mocks.open).not.toHaveBeenCalled()
   })
 
   it("sin permiso para confirmar, el hecho sale y el botón no", () => {
