@@ -247,12 +247,12 @@ export async function seedDemoSofi(
     ["customer", "Sí, a Miraflores. Jorge Salinas, Calle Las Flores 140"],
     [
       "sofi",
-      "Listo, Jorge: Botín de cuero marrón 40 con reparto a Miraflores (S/ 10). Total S/ 229. ¿Lo confirmo?",
+      "Listo, Jorge: Botín de cuero marrón 40 con reparto a Miraflores, el envío va gratis. Total S/ 219. ¿Lo confirmo?",
     ],
     ["customer", "Sí"],
     [
       "sofi",
-      "Anotado, pedido por S/ 229. Puedes pagar por Yape al 987 654 321 y me mandas la captura.",
+      "Anotado, pedido por S/ 219. Puedes pagar por Yape al 987 654 321 y me mandas la captura.",
     ],
   ])
   const jorgeOrder = await order(
@@ -265,11 +265,29 @@ export async function seedDemoSofi(
     },
     5,
   )
+  // «Anotado…»: el mensaje con que Sofi anotó el pedido lo lleva (`detail.orders`), como cuando lo
+  // anota de verdad; en la Bandeja sale debajo «Pedido … · lo anotó Sofi» con «Ver pedido».
+  const [noted] = await tx
+    .select({ id: conversationMessage.id })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.conversationId, jorge),
+        eq(conversationMessage.author, "sofi" satisfies MessageAuthor),
+      ),
+    )
+    .orderBy(desc(conversationMessage.seq))
+    .limit(1)
+  if (noted)
+    await tx
+      .update(conversationMessage)
+      .set({ detail: { orders: [jorgeOrder.id] } })
+      .where(eq(conversationMessage.id, noted.id))
   await followUp(
     jorge,
     "payment",
     jorgeOrder.id,
-    `Hola, Jorge. Tu pedido ${jorgeOrder.number} por S/ 229 está listo para pagar. ¿Te ayudo a terminar?`,
+    `Hola, Jorge. Tu pedido ${jorgeOrder.number} por S/ 219 está listo para pagar. ¿Te ayudo a terminar?`,
   )
 
   // Marta: pidió la zapatilla blanca 42, agotada. Sofi quedó en avisarle cuando vuelva.
