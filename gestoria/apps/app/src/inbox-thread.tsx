@@ -583,7 +583,9 @@ function GreyStrip({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-muted/40 px-3 py-2 text-[13px] text-foreground">
-      <p className="flex min-w-0 flex-1 items-center gap-1.5 text-pretty">{children}</p>
+      <p className="flex min-w-[12rem] flex-1 items-center gap-1.5 text-pretty [&_strong]:whitespace-nowrap">
+        {children}
+      </p>
       <button
         type="button"
         aria-label={label}
