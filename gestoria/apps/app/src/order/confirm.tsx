@@ -117,6 +117,11 @@ function Evidence({
             {payment.methodName} ·{" "}
             {byLink ? "en línea" : `lo anotó ${payment.createdByName ?? "alguien del equipo"}`}
           </span>
+          {payment.holder && !byLink ? (
+            <span className="text-xs text-muted-foreground">
+              A nombre de <span className="font-medium text-foreground">{payment.holder}</span>
+            </span>
+          ) : null}
           <dl className="flex flex-col divide-y rounded-xl border">
             <div className="flex flex-col px-3 py-2">
               <dt className="text-xs text-muted-foreground">

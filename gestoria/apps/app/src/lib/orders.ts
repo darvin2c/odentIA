@@ -295,6 +295,8 @@ export interface OrderPayment {
   byLink: boolean
   /** Si se confirma, cuánto pasaría del total: más de 0 es un pago doble. */
   overIfConfirmedCents: number
+  /** A nombre de quién está el medio de la tienda (su titular), para compararlo con su Yape o su banco. */
+  holder: string | null
   /** La lectura de la captura: solo qué se ve distinto, nunca lo leído. Nula sin imagen. */
   check: ReceiptCheck | null
   /** La misma captura en otro pedido de la tienda, con el estado de ese pago. */

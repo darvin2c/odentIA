@@ -864,15 +864,31 @@ async function cartLinksIn(
           .map((m) => m.id)
       : [],
   )
-  return { linked, open }
+  // La ubicación que llegó antes del pedido y se usó al anotarlo: lo dice la historia del pedido
+  // (`created` con `locationMessageId`), porque el mensaje ya estaba guardado.
+  const located = new Map<string, string>()
+  const early = messages.filter(
+    (m) => m.author === "customer" && m.detail.location && !Array.isArray(m.detail.orders),
+  )
+  for (const row of await cartOrdersOf(
+    tx,
+    storeId,
+    early.map((m) => m.id),
+    orders.map((o) => o.id),
+    "locationMessageId",
+  ))
+    if (!located.has(row.messageId)) located.set(row.messageId, row.orderId)
+  return { linked, open, located }
 }
 
 function customerLinksOf(
   m: MessageRow,
-  carts: { linked: Map<string, string>; open: Set<string> },
+  carts: { linked: Map<string, string>; open: Set<string>; located: Map<string, string> },
 ): { orders?: string[]; canAnnotateCart?: true } {
   const fromCart = carts.linked.get(m.id)
   if (fromCart) return { orders: [fromCart] }
+  const placedLater = carts.located.get(m.id)
+  if (placedLater) return { orders: [placedLater] }
   if (carts.open.has(m.id)) return { canAnnotateCart: true }
   const placed = Array.isArray(m.detail.location ? m.detail.orders : null)
     ? (m.detail.orders as unknown[]).filter((id): id is string => typeof id === "string")

@@ -1019,7 +1019,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   la ficha con sus líneas, `inbox-cart.tsx`); el pedido que sale lleva el mensaje en su historia
   (`created`, `cartMessageId`) y de ahí sale «anotado de este carrito» (`cartOrdersOf`), nunca del
   texto. La ubicación que entra la pone el sistema en el pedido que no salió (`locationOnOrderIn`)
-  y el mensaje guarda en cuál (`detail.orders`): la Bandeja solo lo dice, sin botón.
+  y el mensaje guarda en cuál (`detail.orders`): la Bandeja solo lo dice, sin botón. La que llegó
+  antes del pedido se usa al anotarlo (`earlierLocationIn`, en `createOrderIn`): solo con reparto
+  propio, sin punto en la dirección, de la última semana y posterior al último pedido vivo del chat;
+  queda en la historia (`created`, `locationMessageId`).
+- Al confirmar un pago se muestra a nombre de quién está el medio de la tienda (`holder`), nunca lo
+  que el modelo leyó de la captura (`receipt-check.ts`).
 - «Escribiendo…» y leído salen solo si Sofi va a responder ese chat (`typingIn`).
 
 ## El perfil de la clienta (ADR 0240)

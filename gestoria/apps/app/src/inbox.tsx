@@ -429,7 +429,8 @@ function Inbox() {
     >
       <div className="flex flex-col gap-2 p-2 pb-1">
         <Tabs value={group} onValueChange={(next) => setGroup(next as Group)}>
-          {/* Las tres caben siempre a lo ancho de la lista: no hay pestañas escondidas. */}
+          {/* Las tres caben siempre a lo ancho de la lista: no hay pestañas escondidas. Si la
+              lista se angosta (la Ayuda abierta), el nombre baja de línea en vez de montarse. */}
           <TabsList aria-label="Chats" className="grid h-auto w-full grid-cols-3">
             {groups.map((g) => {
               const count = list.data ? rowsOf(g).length : null
@@ -437,7 +438,7 @@ function Inbox() {
                 <TabsTrigger
                   key={g}
                   value={g}
-                  className="min-h-11 min-w-0 gap-1 px-1 text-[13px] sm:min-h-9"
+                  className="h-auto min-h-11 min-w-0 gap-1 px-1 py-1 text-[13px] leading-tight whitespace-normal text-balance sm:min-h-9"
                 >
                   {g}
                   {count ? <span className="tabular-nums opacity-80"> {count}</span> : null}

@@ -9,6 +9,7 @@ import {
   conversationCustomerLink,
   conversationMessage,
   orderEvent,
+  productVariant,
   saleOrder,
   store,
   storeDeliveryMethod,
@@ -16,7 +17,7 @@ import {
   storePaymentMethod,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { and, eq } from "drizzle-orm"
+import { and, desc, eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
@@ -284,5 +285,151 @@ describe("la ubicación en la Bandeja", () => {
       (m) => m.author === "customer" && m.whatsapp?.kind !== "location",
     )
     expect(customer.every((m) => m.orders === undefined)).toBe(true)
+  })
+})
+
+describe("la ubicación que llegó antes del pedido", () => {
+  /** Un chat nuevo con su ubicación, y el pedido que el equipo le anota desde ahí. */
+  async function chatWithLocation(name: string, sentAt = new Date()) {
+    const [chat] = await db.ownerDb
+      .insert(conversation)
+      .values({
+        storeId: DEMO_STORE_ID,
+        channel: "whatsapp",
+        customerName: name,
+        createdBy: "canal",
+      })
+      .returning({ id: conversation.id })
+    const [message] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId: DEMO_STORE_ID,
+        conversationId: chat!.id,
+        author: "customer",
+        text: `(Mandó su ubicación) ${mapsLink(-12.09, -77.03)}`,
+        actorUserId: "whatsapp",
+        detail: { location: { latitude: -12.09, longitude: -77.03 } },
+        createdAt: sentAt,
+      })
+      .returning({ id: conversationMessage.id })
+    return { chatId: chat!.id, messageId: message!.id }
+  }
+
+  async function orderFor(chatId: string, name: string, change: Json = {}) {
+    // La variante con más stock de la tienda: cada prueba anota varios pedidos.
+    const [variant] = await db.ownerDb
+      .select({ id: productVariant.id })
+      .from(productVariant)
+      .where(eq(productVariant.storeId, DEMO_STORE_ID))
+      .orderBy(desc(productVariant.stock))
+      .limit(1)
+    const { cartMessageId: _cart, ...body } = await cartOrderBody(chatId, "", variant!.id)
+    const response = await call("lucia", `/api/stores/${DEMO_STORE_ID}/orders`, {
+      ...body,
+      customerName: name,
+      address: "Jr. Huancayo 120, Lince",
+      ...change,
+    })
+    const json = (await response.json()) as Json
+    expect(response.status, JSON.stringify(json)).toBe(201)
+    return json.order as Json
+  }
+
+  async function addressOf(orderId: string) {
+    const [row] = await db.ownerDb
+      .select({ address: saleOrder.address })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, orderId))
+    return row!.address
+  }
+
+  it("al anotar el pedido va a su dirección, el mensaje dice en cuál y no va a un segundo pedido", async () => {
+    const { chatId, messageId } = await chatWithLocation("Sonia Paz")
+    const order = await orderFor(chatId, "Sonia Paz")
+    expect(await addressOf(order.id)).toBe(`Jr. Huancayo 120, Lince · ${mapsLink(-12.09, -77.03)}`)
+    const view = await thread("lucia", DEMO_STORE_ID, chatId)
+    expect((view.messages as Json[]).find((m) => m.id === messageId)!.orders).toEqual([order.id])
+
+    // Otro pedido del mismo chat: esa ubicación ya es del primero.
+    const second = await orderFor(chatId, "Sonia Paz")
+    expect(await addressOf(second.id)).toBe("Jr. Huancayo 120, Lince")
+
+    // Anulados los dos, vuelve a quedar libre para el siguiente.
+    for (const id of [order.id, second.id])
+      expect(
+        (
+          await call("rosa", `/api/stores/${DEMO_STORE_ID}/orders/${id}/cancel`, {
+            reason: "La clienta ya no lo quiere",
+          })
+        ).status,
+      ).toBe(200)
+    const third = await orderFor(chatId, "Sonia Paz")
+    expect(await addressOf(third.id)).toContain(mapsLink(-12.09, -77.03))
+  })
+
+  it("si llegó mientras se anotaba el primer pedido, no va también al segundo", async () => {
+    const { chatId } = await chatWithLocation("Rita Salas")
+    const first = await orderFor(chatId, "Rita Salas")
+    expect(await addressOf(first.id)).toContain(mapsLink(-12.09, -77.03))
+    // El pedido empezó antes de que se guardara el mensaje (su fecha es la de su transacción).
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ createdAt: new Date(Date.now() - 60 * 60_000) })
+      .where(eq(saleOrder.id, first.id))
+    const second = await orderFor(chatId, "Rita Salas")
+    expect(await addressOf(second.id)).toBe("Jr. Huancayo 120, Lince")
+  })
+
+  it("no se usa si la dirección ya trae su punto, si es de hace más de una semana o si no es con reparto propio", async () => {
+    const withPoint = await chatWithLocation("Inés Rojas")
+    const own = `Calle Los Pinos 40 · ${mapsLink(-12.1, -77.0)}`
+    const pointed = await orderFor(withPoint.chatId, "Inés Rojas", { address: own })
+    expect(await addressOf(pointed.id)).toBe(own)
+    const view = await thread("lucia", DEMO_STORE_ID, withPoint.chatId)
+    expect(
+      (view.messages as Json[]).find((m) => m.id === withPoint.messageId)!.orders,
+    ).toBeUndefined()
+
+    const old = await chatWithLocation("Elsa Vera", new Date(Date.now() - 8 * 86_400_000))
+    const late = await orderFor(old.chatId, "Elsa Vera")
+    expect(await addressOf(late.id)).toBe("Jr. Huancayo 120, Lince")
+
+    const [pickup] = await db.ownerDb
+      .select({ id: storeDeliveryMethod.id })
+      .from(storeDeliveryMethod)
+      .where(
+        and(
+          eq(storeDeliveryMethod.storeId, DEMO_STORE_ID),
+          eq(storeDeliveryMethod.name, "Recojo en la tienda"),
+        ),
+      )
+    const inStore = await chatWithLocation("Nora Díaz")
+    const taken = await orderFor(inStore.chatId, "Nora Díaz", {
+      deliveryMethodId: pickup!.id,
+      zone: null,
+    })
+    expect(await addressOf(taken.id)).not.toContain("google.com/maps")
+  })
+})
+
+describe("a nombre de quién está el medio del pago", () => {
+  it("el pago trae el titular del medio de la tienda, no lo leído de la captura", async () => {
+    const [order] = await db.ownerDb
+      .select({ id: saleOrder.id })
+      .from(saleOrder)
+      .where(and(eq(saleOrder.storeId, DEMO_STORE_ID), eq(saleOrder.customerName, "Valeria Soto")))
+      .limit(1)
+    const [yape] = await db.ownerDb
+      .select({ holder: storePaymentMethod.holder })
+      .from(storePaymentMethod)
+      .where(
+        and(eq(storePaymentMethod.storeId, DEMO_STORE_ID), eq(storePaymentMethod.name, "Yape")),
+      )
+    const response = await call("lucia", `/api/stores/${DEMO_STORE_ID}/orders/${order!.id}`)
+    expect(response.status).toBe(200)
+    const payments = (((await response.json()) as Json).order as Json).payments as Json[]
+    const proof = payments.find((p) => p.methodName === "Yape")!
+    expect(yape?.holder).toBeTruthy()
+    expect(proof.holder).toBe(yape!.holder)
   })
 })

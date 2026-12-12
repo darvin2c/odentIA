@@ -98,6 +98,7 @@ const order = {
       methodName: "Yape",
       amountCents: 10_000,
       overIfConfirmedCents: 0,
+      holder: null,
       hasPhoto: false,
       createdByName: "Ana",
       repeated: [],

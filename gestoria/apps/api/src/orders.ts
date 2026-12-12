@@ -68,6 +68,7 @@ import {
   tripNoteIn,
   waiveChargeIn,
 } from "./charges.js"
+import { addressWithLocation, earlierLocationIn } from "./chat-location.js"
 import { holidaysIn } from "./courier-availability.js"
 import { NOT_SHIPPED, unassignCourierIn } from "./courier-unassign.js"
 import {
@@ -1529,6 +1530,17 @@ export async function createOrderIn(
     state === "to_pay" && !options.test
       ? holdUntil(now, Math.min(holdHours, ...flashMinutes.map((n) => n / 60)), expiresAt)
       : null
+  // La ubicación que mandó por el chat antes de este pedido va a su dirección, si es con reparto
+  // propio y la dirección no trae ya un punto; la historia guarda de qué mensaje salió.
+  const location =
+    // La web no: ahí la clienta escribió su dirección.
+    options.conversationId &&
+    !options.test &&
+    actorUserId !== STOREFRONT_ACTOR &&
+    delivery.type === "DeliveryModeOwnFleet"
+      ? await earlierLocationIn(tx, storeId, options.conversationId, now)
+      : null
+  const located = location ? addressWithLocation(input.address, location.link) : null
   const [order] = await tx
     .insert(saleOrder)
     .values({
@@ -1542,7 +1554,7 @@ export async function createOrderIn(
       customerId: client?.id ?? null,
       customerName: client?.name ?? input.customerName,
       customerPhone: client ? client.phone : input.customerPhone,
-      address: input.address,
+      address: located ?? input.address,
       notes: input.notes,
       deliveryMethodId: delivery.id,
       deliveryName: delivery.name,
@@ -1619,6 +1631,7 @@ export async function createOrderIn(
   await logEvent(tx, storeId, order!.id, actorUserId, "created", {
     channel: input.channel,
     ...(options.cartMessageId ? { cartMessageId: options.cartMessageId } : {}),
+    ...(located && location ? { locationMessageId: location.messageId } : {}),
     ...(creditCents > 0 ? { storeCredit: creditCents } : {}),
     ...(advanceCents > 0 ? { advance: advanceCents } : {}),
     ...(input.paysWithCents ? { paysWith: input.paysWithCents } : {}),
@@ -1768,7 +1781,8 @@ async function cartToAnnotateIn(
 
 /**
  * Los pedidos vivos (no anulados) anotados de cada carrito de WhatsApp, por el mensaje: lo dice la
- * historia del pedido (`created` con `cartMessageId`). Se busca solo entre los pedidos del chat
+ * historia del pedido (`created` con `cartMessageId`; con `key`, la ubicación que se usó al
+ * anotarlo: `locationMessageId`). Se busca solo entre los pedidos del chat
  * (`orderIds`, por el índice de la historia). El más nuevo primero.
  */
 export async function cartOrdersOf(
@@ -1776,11 +1790,12 @@ export async function cartOrdersOf(
   storeId: string,
   messageIds: string[],
   orderIds: string[],
+  key: "cartMessageId" | "locationMessageId" = "cartMessageId",
 ) {
   if (messageIds.length === 0 || orderIds.length === 0) return []
   return tx
     .select({
-      messageId: sql<string>`${orderEvent.detail} ->> 'cartMessageId'`,
+      messageId: sql<string>`${orderEvent.detail} ->> ${key}`,
       orderId: saleOrder.id,
       number: saleOrder.code,
     })
@@ -1794,7 +1809,7 @@ export async function cartOrdersOf(
         eq(orderEvent.storeId, storeId),
         inArray(orderEvent.orderId, orderIds),
         eq(orderEvent.action, "created"),
-        inArray(sql`${orderEvent.detail} ->> 'cartMessageId'`, messageIds),
+        inArray(sql`${orderEvent.detail} ->> ${key}`, messageIds),
         ne(saleOrder.state, "cancelled"),
       ),
     )
@@ -2303,6 +2318,17 @@ export async function orderDetailIn(
       createdBy: orderPayment.createdBy,
       reviewedAt: orderPayment.reviewedAt,
       reviewedBy: orderPayment.reviewedBy,
+      // A nombre de quién está el medio de la tienda: quien confirma lo compara con su Yape o su
+      // banco. Es el dato de la tienda, nunca lo que el modelo leyó de la captura.
+      // El nombre y el tipo no son únicos en la tienda: se toma uno, sin repetir el pago.
+      // Escrito a mano: dentro de un select de una sola tabla, drizzle no califica las columnas y
+      // `store_id` se leería de `spm`. Primero el medio que eligió el pedido, si es el mismo.
+      holder: sql<string | null>`(select spm.holder from store_payment_method spm
+        where spm.store_id = "order_payment"."store_id" and spm.name = "order_payment"."method_name"
+          and spm.type_code = "order_payment"."method_type" and spm.holder is not null
+        order by spm.id = (select o.payment_method_id from sale_order o
+            where o.id = "order_payment"."order_id") desc nulls last, spm.created_at
+        limit 1)`,
     })
     .from(orderPayment)
     .where(eq(orderPayment.orderId, orderId))

@@ -7,6 +7,10 @@ import { isPoint, type LngLat } from "./geo/geo.js"
  * servidor, siguiendo sus redirecciones solo dentro de Google y sin leer las páginas.
  */
 
+/** Un enlace de mapa que la tienda y Sofi ya saben leer (`pointInText`, `pointFromLink`). */
+export const mapsLink = (latitude: number, longitude: number) =>
+  `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`
+
 const NUM = "(-?\\d{1,3}(?:\\.\\d+)?)"
 
 /** Lo que se lee de un texto: primero el pin del lugar, después el centro de la vista. */

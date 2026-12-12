@@ -210,6 +210,7 @@ describe("la tarjeta del pedido", () => {
           operation: "00123456",
           hasPhoto: true,
           overIfConfirmedCents: 0,
+          holder: "Rosa Quispe",
         },
       ] as OrderDetail["payments"],
     })
@@ -224,6 +225,8 @@ describe("la tarjeta del pedido", () => {
     expect(text).toContain("00123456")
     expect(text).toContain("Coincide con lo que debe (S/ 120)")
     expect(text).toContain("Mira tu Yape y confirma solo si llegó.")
+    // A nombre de quién está el Yape de la tienda: el dato de la tienda, para mirarlo en su app.
+    expect(text).toContain("A nombre deRosa Quispe")
     expect(screen.getByRole("img", { name: "Captura del pago" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Pedirle el pago" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Anotar un pago" })).toBeNull()
