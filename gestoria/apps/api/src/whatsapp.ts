@@ -52,6 +52,7 @@ import { balanceIn } from "./balance.js"
 import { imageType } from "./catalog.js"
 import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
 import { customerForChatIn, UNNAMED_PREFIX } from "./chat-customer.js"
+import { POINT_IN_ADDRESS } from "./chat-location.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
@@ -1289,9 +1290,6 @@ async function saveWhatsAppCart(
     return conversationId
   })
 }
-
-/** Una dirección que ya trae un punto (un enlace de mapa o coordenadas). */
-const POINT_IN_ADDRESS = String.raw`google\.[a-z.]+/maps|maps\.app\.goo\.gl|-?[0-9]{1,3}\.[0-9]+,\s*-?[0-9]{1,3}\.[0-9]+`
 
 /**
  * La ubicación que mandó queda en su pedido con reparto que todavía no sale (el último de esa

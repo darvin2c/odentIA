@@ -266,6 +266,12 @@ function PaymentToConfirm({
               <dd className="break-words tabular-nums">{payment.operation}</dd>
             </div>
           ) : null}
+          {payment.holder ? (
+            <div className="flex flex-col">
+              <dt className="text-xs text-muted-foreground">A nombre de</dt>
+              <dd className="break-words">{payment.holder}</dd>
+            </div>
+          ) : null}
           <div className="flex flex-col">
             <dt className="text-xs text-muted-foreground">Llegó</dt>
             <dd>{when}</dd>

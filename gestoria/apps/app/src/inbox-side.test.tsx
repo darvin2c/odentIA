@@ -116,6 +116,7 @@ const capture = {
   operation: "00123456",
   hasPhoto: true,
   overIfConfirmedCents: 0,
+  holder: null,
 }
 
 function summaryOf(order: OrderDetail): ConversationView["orders"][number] {
