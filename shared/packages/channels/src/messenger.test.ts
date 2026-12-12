@@ -55,10 +55,28 @@ const attachDeliverBody = JSON.stringify({
 
 const fx: ContractFixtures = {
   config,
-  capabilities: { templates: false, media: true, interactive: false, readReceipts: true, edit: false },
+  capabilities: {
+    templates: false,
+    media: true,
+    interactive: false,
+    readReceipts: true,
+    edit: false,
+  },
   verify: [
-    { name: "acepta firma HMAC correcta", headers: { "x-hub-signature-256": sig(textBody) }, rawBody: textBody, secret: "ignored", expect: true },
-    { name: "rechaza firma incorrecta", headers: { "x-hub-signature-256": "sha256=00firma_invalida" }, rawBody: textBody, secret: "ignored", expect: false },
+    {
+      name: "acepta firma HMAC correcta",
+      headers: { "x-hub-signature-256": sig(textBody) },
+      rawBody: textBody,
+      secret: "ignored",
+      expect: true,
+    },
+    {
+      name: "rechaza firma incorrecta",
+      headers: { "x-hub-signature-256": "sha256=00firma_invalida" },
+      rawBody: textBody,
+      secret: "ignored",
+      expect: false,
+    },
     { name: "rechaza sin firma", headers: {}, rawBody: textBody, secret: "ignored", expect: false },
   ],
   parse: [
@@ -125,14 +143,20 @@ const fx: ContractFixtures = {
         to: "PSID1",
         kind: {
           type: "media",
-          media: { url: "https://files.example.com/rx.png", mimeType: "image/png", filename: "rx.png" },
+          media: {
+            url: "https://files.example.com/rx.png",
+            mimeType: "image/png",
+            filename: "rx.png",
+          },
         },
       },
       respondWith: { recipient_id: "PSID1", message_id: "mid.out2" },
       expectUrl: "https://graph.facebook.com/v25.0/PAGE1/messages",
       expectBody: {
         recipient: { id: "PSID1" },
-        message: { attachment: { type: "image", payload: { url: "https://files.example.com/rx.png" } } },
+        message: {
+          attachment: { type: "image", payload: { url: "https://files.example.com/rx.png" } },
+        },
       },
       expectExternalId: "mid.out2",
     },
@@ -160,9 +184,10 @@ it("ignora ecos propios y destinatarios ajenos", () => {
       },
     ],
   })
-  expect(
-    messengerAdapter.parseWebhook({ headers: {}, rawBody: echo, config }),
-  ).toEqual({ messages: [], statuses: [] })
+  expect(messengerAdapter.parseWebhook({ headers: {}, rawBody: echo, config })).toEqual({
+    messages: [],
+    statuses: [],
+  })
   const other = JSON.stringify({
     object: "page",
     entry: [
@@ -179,9 +204,10 @@ it("ignora ecos propios y destinatarios ajenos", () => {
       },
     ],
   })
-  expect(
-    messengerAdapter.parseWebhook({ headers: {}, rawBody: other, config }),
-  ).toEqual({ messages: [], statuses: [] })
+  expect(messengerAdapter.parseWebhook({ headers: {}, rawBody: other, config })).toEqual({
+    messages: [],
+    statuses: [],
+  })
 })
 
 it("rechaza plantillas y exige pageId", async () => {
@@ -193,22 +219,42 @@ it("rechaza plantillas y exige pageId", async () => {
     ),
   ).rejects.toThrow("plantillas")
   await expect(
-    messengerAdapter.sendMessage({}, { to: "msgr:1", kind: { type: "text", text: "hola" } }, { fetch }),
+    messengerAdapter.sendMessage(
+      {},
+      { to: "msgr:1", kind: { type: "text", text: "hola" } },
+      { fetch },
+    ),
   ).rejects.toThrow("pageId")
 })
 
 it("lo que Meta rechaza con su error no salió; un límite de ritmo se puede reintentar; un 5xx sigue siendo ambiguo", async () => {
   const send = (status: number, json: unknown) =>
-    messengerAdapter.sendMessage(config, { to: "msgr:1", kind: { type: "text", text: "hola" } }, {
-      fetch: (async () => new Response(JSON.stringify(json), { status })) as typeof fetch,
-    })
-  const outside = send(400, { error: { message: "(#10) This message is sent outside of allowed window", code: 10 } })
+    messengerAdapter.sendMessage(
+      config,
+      { to: "msgr:1", kind: { type: "text", text: "hola" } },
+      {
+        fetch: (async () => new Response(JSON.stringify(json), { status })) as typeof fetch,
+      },
+    )
+  const outside = send(400, {
+    error: { message: "(#10) This message is sent outside of allowed window", code: 10 },
+  })
   await expect(outside).rejects.toBeInstanceOf(ProviderRejectedError)
   await expect(outside).rejects.not.toBeInstanceOf(ProviderThrottledError)
-  await expect(send(400, { error: { message: "(#613) Calls to this api have exceeded the rate limit", code: 613 } })).rejects.toBeInstanceOf(ProviderThrottledError)
-  await expect(send(500, { error: { message: "Unknown error", code: 1 } })).rejects.not.toBeInstanceOf(ProviderRejectedError)
   await expect(
-    messengerAdapter.sendMessage(config, { to: "msgr:1", kind: { type: "template", name: "x", language: "es", params: [] } }, { fetch }),
+    send(400, {
+      error: { message: "(#613) Calls to this api have exceeded the rate limit", code: 613 },
+    }),
+  ).rejects.toBeInstanceOf(ProviderThrottledError)
+  await expect(
+    send(500, { error: { message: "Unknown error", code: 1 } }),
+  ).rejects.not.toBeInstanceOf(ProviderRejectedError)
+  await expect(
+    messengerAdapter.sendMessage(
+      config,
+      { to: "msgr:1", kind: { type: "template", name: "x", language: "es", params: [] } },
+      { fetch },
+    ),
   ).rejects.toBeInstanceOf(ProviderRejectedError)
 })
 
@@ -223,15 +269,17 @@ it("challenge de verificación exige verify_token igual al secreto", () => {
 
 it("validateConnection usa id y nombre de la página", async () => {
   const stub = (async () =>
-    new Response(JSON.stringify({ id: "PAGE1", name: "Clínica Dental" }), { status: 200 }
-    )) as unknown as typeof fetch
+    new Response(JSON.stringify({ id: "PAGE1", name: "Clínica Dental" }), {
+      status: 200,
+    })) as unknown as typeof fetch
   await expect(messengerAdapter.validateConnection(config, { fetch: stub })).resolves.toEqual({
     externalId: "PAGE1",
     displayName: "Clínica Dental",
   })
   const bad = (async () =>
-    new Response(JSON.stringify({ error: { message: "Invalid token", code: 190 } }), { status: 401 }
-    )) as unknown as typeof fetch
+    new Response(JSON.stringify({ error: { message: "Invalid token", code: 190 } }), {
+      status: 401,
+    })) as unknown as typeof fetch
   await expect(messengerAdapter.validateConnection(config, { fetch: bad })).rejects.toThrow(
     "validate falló",
   )
@@ -326,11 +374,31 @@ it("messenger con el botón: lo respondido desde Meta Business Suite entra como 
         id: "PAGE1",
         messaging: [
           // Desde Meta Business Suite: otra app.
-          { sender: { id: "PAGE1" }, recipient: { id: "PSID1" }, timestamp: 1727440000000, message: { mid: "mid.suite", text: "Sí, mañana a las 4", is_echo: true, app_id: 263902037430900 } },
+          {
+            sender: { id: "PAGE1" },
+            recipient: { id: "PSID1" },
+            timestamp: 1727440000000,
+            message: {
+              mid: "mid.suite",
+              text: "Sí, mañana a las 4",
+              is_echo: true,
+              app_id: 263902037430900,
+            },
+          },
           // Desde odentIA: ya está en la Bandeja.
-          { sender: { id: "PAGE1" }, recipient: { id: "PSID1" }, timestamp: 1727440001000, message: { mid: "mid.nuestro", text: "Te esperamos", is_echo: true, app_id: "APP1" } },
+          {
+            sender: { id: "PAGE1" },
+            recipient: { id: "PSID1" },
+            timestamp: 1727440001000,
+            message: { mid: "mid.nuestro", text: "Te esperamos", is_echo: true, app_id: "APP1" },
+          },
           // Sin decir de qué app salió: podría ser uno nuestro, no entra.
-          { sender: { id: "PAGE1" }, recipient: { id: "PSID1" }, timestamp: 1727440002000, message: { mid: "mid.sinapp", text: "Hola", is_echo: true } },
+          {
+            sender: { id: "PAGE1" },
+            recipient: { id: "PSID1" },
+            timestamp: 1727440002000,
+            message: { mid: "mid.sinapp", text: "Hola", is_echo: true },
+          },
         ],
       },
     ],
@@ -348,5 +416,63 @@ it("messenger con el botón: lo respondido desde Meta Business Suite entra como 
     },
   ])
   // Sin el botón no se sabe cuál es la app de odentIA: ningún eco entra.
-  expect(messengerAdapter.parseWebhook({ headers: {}, rawBody: echoes, config }).messages).toEqual([])
+  expect(messengerAdapter.parseWebhook({ headers: {}, rawBody: echoes, config }).messages).toEqual(
+    [],
+  )
+})
+
+it("Messenger responde citando: `reply_to.mid` junto a `message`, con `messaging_type`", async () => {
+  const sent: unknown[] = []
+  const stub = (async (_url: string, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body)))
+    return new Response(JSON.stringify({ recipient_id: "PSID1", message_id: "mid.r" }), {
+      status: 200,
+    })
+  }) as unknown as typeof fetch
+  await messengerAdapter.sendMessage(
+    config,
+    { to: "msgr:PSID1", kind: { type: "text", text: "Sí, hay citas" }, replyToExternalId: "mid.1" },
+    { fetch: stub },
+  )
+  await messengerAdapter.sendMessage(
+    config,
+    { to: "msgr:PSID1", kind: { type: "text", text: "Hola" } },
+    { fetch: stub },
+  )
+  expect(sent).toEqual([
+    {
+      recipient: { id: "PSID1" },
+      messaging_type: "RESPONSE",
+      message: { text: "Sí, hay citas" },
+      reply_to: { mid: "mid.1" },
+    },
+    { recipient: { id: "PSID1" }, messaging_type: "RESPONSE", message: { text: "Hola" } },
+  ])
+})
+
+it("Messenger: un mensaje que cita otro trae su `mid` como `replyToExternalId`", () => {
+  const raw = JSON.stringify({
+    object: "page",
+    entry: [
+      {
+        id: "PAGE1",
+        messaging: [
+          {
+            sender: { id: "PSID1" },
+            recipient: { id: "PAGE1" },
+            timestamp: 1727440000000,
+            message: {
+              mid: "mid.2",
+              text: "Ese día no puedo",
+              reply_to: { mid: "mid.out1", is_self_reply: false },
+            },
+          },
+        ],
+      },
+    ],
+  })
+  const parsed = messengerAdapter.parseWebhook({ headers: {}, rawBody: raw, config })
+  expect(parsed.messages.map((m) => [m.externalMessageId, m.replyToExternalId])).toEqual([
+    ["mid.2", "mid.out1"],
+  ])
 })

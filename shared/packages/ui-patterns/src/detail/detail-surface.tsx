@@ -1,5 +1,5 @@
 import { Button } from "@shared/ui"
-import * as React from "react"
+import type * as React from "react"
 import { SurfaceShell } from "../surface.js"
 
 export interface DetailSurfaceProps {
@@ -85,7 +85,8 @@ export function DetailSurface({
         (hasActions ? (
           <>
             {namedClose ? (
-              <Button type="button" variant="secondary" onClick={onClose}>
+              // Con el dedo mide 44 px, como la «×»; con el mouse queda como estaba.
+              <Button type="button" variant="secondary" className="touch:h-11" onClick={onClose}>
                 {closeLabel}
               </Button>
             ) : null}
