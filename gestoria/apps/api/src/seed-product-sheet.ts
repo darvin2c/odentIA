@@ -12,8 +12,10 @@ import {
   stockMovement,
   storeProductType,
   storeTemplateField,
+  whatsappSend,
 } from "@gestoria/db"
-import { and, asc, eq, ne } from "drizzle-orm"
+import { and, asc, eq, ne, sql } from "drizzle-orm"
+import { SOFI_ACTOR } from "./agent.js"
 import { INDUSTRIES } from "./industries.js"
 
 /**
@@ -298,24 +300,77 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     },
   ])
 
-  // Lo que Sofi no supo: una sin responder (de dos clientas: una sola línea en «Te toca»), una que
-  // Lucía propuso guardar y una ya en la ficha. Son de chats de verdad: los de prueba no van a
-  // «Te toca».
+  // Lo que Sofi no supo: una sin responder (de dos clientas: una sola línea en «Te toca» y marcada
+  // en el chat de cada una), una que Lucía propuso guardar y una ya en la ficha. Son de chats de
+  // verdad que atiende Sofi (los de prueba no van a «Te toca»): cada clienta la pregunta en su chat
+  // y Sofi le dice que lo confirma con la tienda y sigue atendiendo (lienzo «La Bandeja con AI
+  // Elements», tablero 06).
   const chats = await tx
     .select({ id: conversation.id })
     .from(conversation)
-    .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "test")))
+    .where(
+      and(
+        eq(conversation.storeId, storeId),
+        ne(conversation.channel, "test"),
+        eq(conversation.handler, "sofi"),
+        // Que la pregunta quede como lo último del chat, en su orden: sin mensajes más nuevos ni
+        // seguimientos de Argos por salir.
+        sql`not exists (select 1 from conversation_message m where m.store_id = ${conversation.storeId}
+          and m.conversation_id = ${conversation.id}
+          and (m.created_at > now() - interval '20 minutes' or m.follow_up is not null))`,
+      ),
+    )
     .orderBy(asc(conversation.createdAt))
     .limit(2)
   const chat = chats[0]
+  const askedAt = (i: number) => new Date(Date.now() - (i + 1) * 7 * 60_000)
+  // El mensaje en que lo preguntó cada una: la marca de la Bandeja va en él.
+  const asking = new Map<string, string>()
+  for (const [i, c] of chats.entries()) {
+    const at = askedAt(i)
+    const [asked] = await tx
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: c.id,
+        author: "customer",
+        text: "¿La zapatilla urbana destiñe al lavarla?",
+        actorUserId: "canal",
+        createdAt: new Date(at.getTime() - 20_000),
+      })
+      .returning({ id: conversationMessage.id })
+    if (asked) asking.set(c.id, asked.id)
+    const [said] = await tx
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: c.id,
+        author: "sofi",
+        text: "No lo tengo confirmado. Le pregunto a la tienda y te escribo apenas lo sepa. Mientras, ¿qué talla buscas?",
+        delivery: "unsent",
+        actorUserId: SOFI_ACTOR,
+        createdAt: new Date(at.getTime() + 20_000),
+      })
+      .returning({ id: conversationMessage.id })
+    if (said)
+      await tx.insert(whatsappSend).values({ storeId, messageId: said.id, state: "delivered" })
+    await tx
+      .update(conversation)
+      .set({
+        lastCustomerAt: new Date(at.getTime() - 20_000),
+        updatedAt: new Date(at.getTime() + 20_000),
+      })
+      .where(eq(conversation.id, c.id))
+  }
   await tx.insert(productQuestion).values([
     ...chats.map((c, i) => ({
       storeId,
       productId: zapatilla,
       conversationId: c.id,
+      messageId: asking.get(c.id) ?? null,
       question: "¿Destiñe al lavarla?",
       askedBy: "agente:sofi",
-      askedAt: new Date(Date.now() - (i + 1) * 7 * 60_000),
+      askedAt: askedAt(i),
     })),
     {
       storeId,

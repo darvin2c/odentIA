@@ -9,6 +9,7 @@
 
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
+  conversation,
   orderPayment,
   paymentAttempt,
   saleOrder,
@@ -326,6 +327,53 @@ describe("armar un pedido (tablero 14)", () => {
     // El aviso al cliente queda escrito, sin enviarse.
     const notice = (created.json.order.events as Json[]).find((e) => e.action === "notice")
     expect(notice?.detail).toMatchObject({ kind: "summary", sent: false })
+  })
+
+  it("anotado desde un chat de la Bandeja queda ligado a ese chat, con su canal", async () => {
+    const [chat] = await db.ownerDb
+      .insert(conversation)
+      .values({ storeId, channel: "instagram", createdBy: "u-rosa", customerName: "Rocío" })
+      .returning({ id: conversation.id })
+    const created = await call(
+      "lucia",
+      "POST",
+      `${base}/orders`,
+      order({
+        customerName: "Rocío Salas",
+        channel: "instagram",
+        lines: [{ variantId: ids.medias, quantity: 1 }],
+        conversationId: chat!.id,
+      }),
+    )
+    expect(created.status).toBe(201)
+    const [row] = await db.ownerDb
+      .select({ conversationId: saleOrder.conversationId, channel: saleOrder.channel })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, created.json.order.id))
+    expect(row).toEqual({ conversationId: chat!.id, channel: "instagram" })
+    // «Pedidos de este chat» lo muestra.
+    const view = await call("lucia", "GET", `${base}/conversations/${chat!.id}`)
+    expect((view.json.conversation.orders as Json[]).map((o) => o.id)).toEqual([
+      created.json.order.id,
+    ])
+  })
+
+  it("un chat que no es de la tienda no se liga: el pedido no se anota", async () => {
+    const otherStore = randomUUID()
+    await db.ownerDb
+      .insert(store)
+      .values({ id: otherStore, name: "Otra", currency: "PEN", createdBy: "u-ajena" })
+    const [foreign] = await db.ownerDb
+      .insert(conversation)
+      .values({ storeId: otherStore, channel: "whatsapp", createdBy: "u-ajena" })
+      .returning({ id: conversation.id })
+    const refused = await call(
+      "lucia",
+      "POST",
+      `${base}/orders`,
+      order({ conversationId: foreign!.id }),
+    )
+    expect(refused.status).toBe(404)
   })
 
   it("nunca bajo el mínimo; lo cedido queda escrito y el precio vence en 24 horas", async () => {

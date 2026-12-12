@@ -171,9 +171,13 @@ export const BEAUTY: DemoRecipe = {
       ],
     },
     complaint: {
+      pick: ["Crema hidratante facial", ["100 ml"]],
       lines: [
         ["customer", "Buenas, la crema que me llegó vino con el sello roto. Quiero cambiarla."],
-        ["sofi", "Te paso con una persona del equipo, que te escribe por aquí en un momento."],
+        [
+          "sofi",
+          "¡Qué pena! Lo del sello lo ve una persona del equipo y te responde por aquí. ¿Te ayudo con algo más mientras?",
+        ],
       ],
       reason: "Un reclamo: la crema llegó con el sello roto",
     },

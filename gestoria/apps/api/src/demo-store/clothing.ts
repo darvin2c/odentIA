@@ -172,12 +172,16 @@ export const CLOTHING: DemoRecipe = {
       ],
     },
     complaint: {
+      pick: ["Vestido largo floral", ["M"]],
       lines: [
         [
           "customer",
           "Buenas, el vestido que me llegó tiene una costura abierta. Quiero cambiarlo.",
         ],
-        ["sofi", "Te paso con una persona del equipo, que te escribe por aquí en un momento."],
+        [
+          "sofi",
+          "¡Qué pena! Lo de la costura lo ve una persona del equipo y te responde por aquí. ¿Te ayudo con algo más mientras?",
+        ],
       ],
       reason: "Un reclamo: el vestido llegó con una costura abierta",
     },

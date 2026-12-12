@@ -164,7 +164,7 @@ describe("sin cuenta, con la clave del carrito", () => {
     ])
   })
 
-  it("si el modelo falla, el aviso fijo no promete escribir y queda para una persona", async () => {
+  it("si el modelo falla, el aviso fijo no promete escribir y Sofi no se calla: vuelve a intentarlo", async () => {
     const cart = await newCart()
     const sent = await call(
       "POST",
@@ -172,7 +172,8 @@ describe("sin cuenta, con la clave del carrito", () => {
       { id: randomUUID(), text: "Quiero un reclamo" },
       cart.key,
     )
-    expect(sent.json.status).toBe("person")
+    // En la web nadie del equipo responde: no queda esperando a una persona (ADR 0247).
+    expect(sent.json.status).toBe("ready")
     expect(sent.json.messages.at(-1).text).toBe(SOFI_WEB_HANDOFF)
   })
 

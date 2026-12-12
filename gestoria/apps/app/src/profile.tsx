@@ -20,7 +20,16 @@ import {
 } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowRight, History, Lock, Pencil, UserRoundCheck, UserRoundX } from "lucide-react"
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react"
+import {
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react"
 import { z } from "zod"
 import { api } from "./lib/api"
 import { CUSTOMER_KEY, type CustomerDetail } from "./lib/customers"
@@ -75,8 +84,21 @@ export function FromArgos({ children, className }: { children: ReactNode; classN
 }
 
 /**
+ * Dónde se dibuja la ficha: en su página, cada apartado es una tarjeta; al lado del chat (la
+ * Bandeja), cada apartado se abre en el mismo panel, sin marco: `open` (el título lo pone el
+ * encabezado del panel) o `stacked` (varios apartados juntos, cada uno con su título).
+ */
+export type ProfileLayout = "page" | "open" | "stacked"
+const ProfileLayoutContext = createContext<ProfileLayout>("page")
+export const ProfileLayoutProvider = ProfileLayoutContext.Provider
+export function useProfileLayout(): ProfileLayout {
+  return useContext(ProfileLayoutContext)
+}
+
+/**
  * Una tarjeta de la ficha (la tarjeta de página común: `elevated rounded-xl border bg-card`), con su
- * título, la frase que la explica si hace falta y su acción.
+ * título, la frase que la explica si hace falta y su acción. Al lado del chat es un apartado sin
+ * marco, que ocupa el panel, con su acción arriba.
  */
 export function ProfileCard({
   title,
@@ -92,6 +114,33 @@ export function ProfileCard({
   children: ReactNode
 }) {
   const id = useId()
+  const layout = useProfileLayout()
+  if (layout !== "page")
+    return (
+      <section
+        aria-label={layout === "open" ? title : undefined}
+        aria-labelledby={layout === "open" ? undefined : id}
+        className={cn("flex min-w-0 flex-col gap-3 text-sm", className)}
+      >
+        {layout === "open" ? null : (
+          <h4
+            id={id}
+            className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+          >
+            {title}
+          </h4>
+        )}
+        {subtitle || action ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {subtitle ? (
+              <p className="min-w-0 flex-1 text-xs text-muted-foreground">{subtitle}</p>
+            ) : null}
+            {action}
+          </div>
+        ) : null}
+        {children}
+      </section>
+    )
   return (
     <section
       aria-labelledby={id}
@@ -227,7 +276,12 @@ function FactRow({
             <Popover>
               <PopoverTrigger
                 render={
-                  <Button variant="ghost" size="icon-sm" aria-label={`Historial de ${lower}`} />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="max-md:size-11"
+                    aria-label={`Historial de ${lower}`}
+                  />
                 }
               >
                 <History aria-hidden />
@@ -255,6 +309,7 @@ function FactRow({
               ref={correctButton}
               variant="ghost"
               size="xs"
+              className="max-md:min-h-11"
               aria-label={`Corregir ${lower}`}
               onClick={() => setEditing(true)}
             >
@@ -289,6 +344,7 @@ function FactRow({
                       key={option.raw}
                       size="xs"
                       variant="outline"
+                      className="max-md:min-h-11"
                       pending={pick.isPending && pick.variables?.value === option.raw}
                       disabled={pick.isPending}
                       onClick={() =>

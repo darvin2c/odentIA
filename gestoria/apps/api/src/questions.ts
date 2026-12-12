@@ -36,7 +36,7 @@ export async function addQuestionIn(
   tx: Db,
   storeId: string,
   actorUserId: string,
-  input: { productId: string; conversationId: string; question: string },
+  input: { productId: string; conversationId: string; messageId?: string | null; question: string },
 ) {
   await productRow(tx, storeId, input.productId)
   const [row] = await tx
@@ -45,6 +45,7 @@ export async function addQuestionIn(
       storeId,
       productId: input.productId,
       conversationId: input.conversationId,
+      messageId: input.messageId ?? null,
       question: questionText.parse(input.question),
       askedBy: actorUserId,
     })
@@ -177,9 +178,11 @@ export async function answerQuestions(
         ])
     }
     // Se le dice solo a quien esperaba: lo ya respondido no se vuelve a escribir.
-    const told = new Set<string>()
+    // Con el mensaje en que lo preguntó: la respuesta de Sofi lo cita (el primero, si fueron varios).
+    const told = new Map<string, string | null>()
     for (const row of rows)
-      if (row.conversationId && row.answer === null) told.add(row.conversationId)
+      if (row.conversationId && row.answer === null && !told.get(row.conversationId))
+        told.set(row.conversationId, row.messageId)
     const [named] = await tx
       .select({ name: product.name })
       .from(product)
@@ -187,7 +190,11 @@ export async function answerQuestions(
     return {
       product: forRole(await detailIn(tx, storeId, productId), role),
       tell: input.tell
-        ? [...told].map((conversationId) => ({ conversationId, product: named?.name ?? "" }))
+        ? [...told].map(([conversationId, messageId]) => ({
+            conversationId,
+            messageId,
+            product: named?.name ?? "",
+          }))
         : [],
     }
   })
@@ -233,6 +240,24 @@ export interface QuestionLine {
   askedAt: Date
   /** Ventas ya la respondió y propone guardarla: la guarda quien cambia la ficha. */
   proposed: { id: string; answer: string } | null
+  /**
+   * Cada persona que la hizo, con su chat: la Bandeja marca la pregunta dentro de cada chat y
+   * nombra a todas (nunca «y 1 más»). En orden de cuándo preguntó.
+   */
+  askers: QuestionAsker[]
+}
+
+export interface QuestionAsker {
+  conversationId: string
+  /** El nombre que dio en el chat, si lo dio. */
+  customer: string | null
+  channel: string
+  /** Quién atiende su chat: si es una persona del equipo, Sofi no le dice la respuesta. */
+  handler: "sofi" | "person"
+  /** Cuándo preguntó por primera vez en ese chat. */
+  askedAt: Date
+  /** El mensaje en que lo preguntó: ahí va la marca. Null en las de antes. */
+  messageId: string | null
 }
 
 /**
@@ -256,7 +281,9 @@ export async function questionLinesIn(
       conversationId: productQuestion.conversationId,
       customer: conversation.customerName,
       channel: conversation.channel,
+      handler: conversation.handler,
       askedAt: productQuestion.askedAt,
+      messageId: productQuestion.messageId,
     })
     .from(productQuestion)
     .innerJoin(product, eq(product.id, productQuestion.productId))
@@ -293,9 +320,19 @@ export async function questionLinesIn(
       conversationId: row.conversationId!,
       askedAt: row.askedAt,
       proposed: proposed ? { id: row.id, answer: row.answer! } : null,
+      askers: [],
       conversations: new Set<string>(),
     }
     line.ids.push(row.id)
+    if (row.conversationId && !line.conversations.has(row.conversationId))
+      line.askers.push({
+        conversationId: row.conversationId,
+        customer: row.customer,
+        channel: row.channel,
+        handler: row.handler === "person" ? "person" : "sofi",
+        askedAt: row.askedAt,
+        messageId: row.messageId,
+      })
     if (row.conversationId) line.conversations.add(row.conversationId)
     line.people = line.conversations.size
     lines.set(key, line)
@@ -304,7 +341,8 @@ export async function questionLinesIn(
 }
 
 /**
- * Lo que Sofi espera, arriba en la Bandeja (lienzo «La ficha del producto y la vitrina», tablero
+ * Lo que Sofi espera, marcado en el chat de cada persona en la Bandeja (lienzo «La Bandeja con AI
+ * Elements», tablero 06; antes «La ficha del producto y la vitrina», tablero
  * 08): solo lo que nadie respondió, con quién y por dónde preguntó. Lo ve quien atiende.
  */
 export async function waitingQuestions(appDb: Db, person: Person, storeId: string) {

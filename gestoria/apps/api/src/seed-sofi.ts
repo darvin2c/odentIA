@@ -2,6 +2,7 @@ import {
   agentGap,
   conversation,
   conversationMessage,
+  conversationTopic,
   type Db,
   type FollowUp,
   type MessageAuthor,
@@ -13,8 +14,9 @@ import {
   storeAgentAnswer,
   storeDeliveryMethod,
   storePaymentMethod,
+  whatsappSend,
 } from "@gestoria/db"
-import { and, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq } from "drizzle-orm"
 import { ARGOS_ACTOR, SOFI_ACTOR } from "./agent.js"
 import { saveMessagePhoto } from "./attachments.js"
 import { receiptJpeg } from "./demo-store/images.js"
@@ -98,21 +100,33 @@ export async function seedDemoSofi(
         ...extra,
       })
       .returning({ id: conversation.id })
-    for (const [i, [author, text]] of lines.entries())
-      await tx.insert(conversationMessage).values({
-        storeId,
-        conversationId: row!.id,
-        author,
-        text,
-        delivery: author === "customer" ? null : "unsent",
-        actorUserId:
-          author === "sofi" ? SOFI_ACTOR : author === "customer" ? "canal" : "semilla-lucia",
-        createdAt: new Date(start + i * 60_000),
-        // La respuesta con la que la pasó a una persona lleva su motivo, como la de Sofi.
-        ...(author === "sofi" && i === lines.length - 1 && extra.waitingReason
-          ? { detail: { handoff: extra.waitingReason } }
-          : {}),
-      })
+    for (const [i, [author, text]] of lines.entries()) {
+      const [said] = await tx
+        .insert(conversationMessage)
+        .values({
+          storeId,
+          conversationId: row!.id,
+          author,
+          text,
+          delivery: author === "customer" ? null : "unsent",
+          actorUserId:
+            author === "sofi" ? SOFI_ACTOR : author === "customer" ? "canal" : "semilla-lucia",
+          createdAt: new Date(start + i * 60_000),
+          // La respuesta con la que la pasó a una persona lleva su motivo, como la de Sofi.
+          ...(author === "sofi" && i === lines.length - 1 && extra.waitingReason
+            ? { detail: { handoff: extra.waitingReason } }
+            : {}),
+        })
+        .returning({ id: conversationMessage.id })
+      // Lo que salió hacia la clienta, con su marca del canal como en un chat de verdad: leído, y
+      // lo último, entregado. Sin esta fila la Bandeja diría «Pendiente de envío».
+      if (author !== "customer" && said)
+        await tx.insert(whatsappSend).values({
+          storeId,
+          messageId: said.id,
+          state: i === lines.length - 1 ? "delivered" : "read",
+        })
+    }
     return row!.id
   }
   const order = async (
@@ -233,12 +247,12 @@ export async function seedDemoSofi(
     ["customer", "Sí, a Miraflores. Jorge Salinas, Calle Las Flores 140"],
     [
       "sofi",
-      "Listo, Jorge: Botín de cuero marrón 40 con reparto a Miraflores (S/ 10). Total S/ 229. ¿Lo confirmo?",
+      "Listo, Jorge: Botín de cuero marrón 40 con reparto a Miraflores, el envío va gratis. Total S/ 219. ¿Lo confirmo?",
     ],
     ["customer", "Sí"],
     [
       "sofi",
-      "Anotado, pedido por S/ 229. Puedes pagar por Yape al 987 654 321 y me mandas la captura.",
+      "Anotado, pedido por S/ 219. Puedes pagar por Yape al 987 654 321 y me mandas la captura.",
     ],
   ])
   const jorgeOrder = await order(
@@ -251,11 +265,29 @@ export async function seedDemoSofi(
     },
     5,
   )
+  // «Anotado…»: el mensaje con que Sofi anotó el pedido lo lleva (`detail.orders`), como cuando lo
+  // anota de verdad; en la Bandeja sale debajo «Pedido … · lo anotó Sofi» con «Ver pedido».
+  const [noted] = await tx
+    .select({ id: conversationMessage.id })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.conversationId, jorge),
+        eq(conversationMessage.author, "sofi" satisfies MessageAuthor),
+      ),
+    )
+    .orderBy(desc(conversationMessage.seq))
+    .limit(1)
+  if (noted)
+    await tx
+      .update(conversationMessage)
+      .set({ detail: { orders: [jorgeOrder.id] } })
+      .where(eq(conversationMessage.id, noted.id))
   await followUp(
     jorge,
     "payment",
     jorgeOrder.id,
-    `Hola, Jorge. Tu pedido ${jorgeOrder.number} por S/ 229 está listo para pagar. ¿Te ayudo a terminar?`,
+    `Hola, Jorge. Tu pedido ${jorgeOrder.number} por S/ 219 está listo para pagar. ¿Te ayudo a terminar?`,
   )
 
   // Marta: pidió la zapatilla blanca 42, agotada. Sofi quedó en avisarle cuando vuelva.
@@ -285,16 +317,41 @@ export async function seedDemoSofi(
     ],
     { handler: "person", closedAt: new Date(Date.now() - 29 * HOUR) },
   )
-  await talk(
-    "whatsapp",
-    "Luis Paredes",
-    1,
+  // Sofi nunca se calla (ADR 0247): el reclamo queda marcado en su mensaje para una persona y
+  // ella sigue con lo demás.
+  const luis = await talk("whatsapp", "Luis Paredes", 1, [
+    ["customer", "Buenas, el botín que me llegó tiene la suela despegada. Quiero cambiarlo."],
     [
-      ["customer", "Buenas, el botín que me llegó tiene la suela despegada. Quiero cambiarlo."],
-      ["sofi", "Te paso con una persona del equipo, que te escribe por aquí en un momento."],
+      "sofi",
+      "¡Qué pena, Luis! Lo de la suela lo ve una persona del equipo y te responde por aquí. ¿Te ayudo con algo más mientras?",
     ],
-    { handler: "person", waitingReason: "Un reclamo: el botín llegó con la suela despegada" },
-  )
+    ["customer", "Sí, ¿el botín negro lo tienen en 42?"],
+    ["sofi", "Sí, el botín negro está en 42 a S/ 189. ¿Te lo separo?"],
+  ])
+  await markForPerson(tx, storeId, luis, "Un reclamo: el botín llegó con la suela despegada")
+}
+
+/** Lo que Sofi dejó a una persona, marcado en el primer mensaje de la clienta de ese chat. */
+async function markForPerson(tx: Db, storeId: string, conversationId: string, reason: string) {
+  const [first] = await tx
+    .select({ id: conversationMessage.id, text: conversationMessage.text })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.conversationId, conversationId),
+        eq(conversationMessage.author, "customer"),
+      ),
+    )
+    .orderBy(asc(conversationMessage.seq))
+    .limit(1)
+  await tx.insert(conversationTopic).values({
+    storeId,
+    conversationId,
+    reason,
+    said: first?.text.slice(0, 500) ?? null,
+    askedMessageIds: first ? [first.id] : [],
+    createdBy: SOFI_ACTOR,
+  })
 }
 
 /**
@@ -364,30 +421,34 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
         createdAt: new Date(at),
         updatedAt: new Date(at + 60_000),
         lastCustomerAt: new Date(at),
-        handler: "person",
-        waitingReason: "No sabe la respuesta",
       })
       .returning({ id: conversation.id })
-    await tx.insert(conversationMessage).values([
-      {
-        storeId,
-        conversationId: row!.id,
-        author: "customer",
-        text,
-        actorUserId: "canal",
-        createdAt: new Date(at),
-      },
-      {
-        storeId,
-        conversationId: row!.id,
-        author: "sofi",
-        text: "Déjame consultarlo con el equipo. Te paso con una persona del equipo, que te escribe por aquí en un momento.",
-        delivery: "unsent",
-        actorUserId: SOFI_ACTOR,
-        detail: { handoff: "No sabe la respuesta", question: question },
-        createdAt: new Date(at + 60_000),
-      },
-    ])
+    const handed = await tx
+      .insert(conversationMessage)
+      .values([
+        {
+          storeId,
+          conversationId: row!.id,
+          author: "customer",
+          text,
+          actorUserId: "canal",
+          createdAt: new Date(at),
+        },
+        {
+          storeId,
+          conversationId: row!.id,
+          author: "sofi",
+          text: "No lo tengo confirmado: eso te lo responde una persona del equipo por aquí. ¿Te ayudo con algo más mientras?",
+          delivery: "unsent",
+          actorUserId: SOFI_ACTOR,
+          detail: { topic: "No sabe la respuesta", question: question },
+          createdAt: new Date(at + 60_000),
+        },
+      ])
+      .returning({ id: conversationMessage.id, author: conversationMessage.author })
+    for (const said of handed)
+      if (said.author !== "customer")
+        await tx.insert(whatsappSend).values({ storeId, messageId: said.id, state: "delivered" })
     await tx.insert(agentGap).values({
       storeId,
       conversationId: row!.id,
@@ -396,6 +457,7 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
       createdBy: SOFI_ACTOR,
       createdAt: new Date(at + 60_000),
     })
+    await markForPerson(tx, storeId, row!.id, `Sofi no lo sabe: ${question}`)
   }
 }
 

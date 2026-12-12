@@ -384,7 +384,7 @@ export const HELP_SCREENS = {
     path: "/sofi",
     opens: "settings",
     purpose:
-      "En el menú, en Tus agentes. Cómo vende Sofi, la vendedora de la tienda: cómo habla, qué ofrece, cuándo te pasa el chat, todo lo que sabe de tu negocio y lo que aprendió, y «Probar a Sofi», que abre la prueba en un panel.",
+      "En el menú, en Tus agentes. Cómo vende Sofi, la vendedora de la tienda: cómo habla, qué ofrece, qué te deja a ti, todo lo que sabe de tu negocio y lo que aprendió, y «Probar a Sofi», que abre la prueba en un panel.",
     terms: ["Sofi", "vendedora", "asistente", "bot", "probar", "lo que sabe", "lo que aprendió"],
   },
   probar: {
@@ -761,10 +761,19 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
     title: "Bandeja",
     faqs: [
       {
+        id: "search-chats",
+        q: "¿Cómo busco un chat en la Bandeja?",
+        a: [
+          "Escribe en el buscador de arriba: el nombre de la clienta, su teléfono (con o sin +51), una palabra de sus mensajes, un producto que pidió o el número de pedido (CR-0047). No importan las tildes ni las mayúsculas. Busca en las tres listas; si hay resultados en otra, debajo dice cuántos hay y un «Ver» para ir a esa lista.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
         id: "customer-history",
         q: "¿Cómo reconoce Sofi a la clienta si escribe por otro canal?",
         a: [
-          "Abre «Clienta y pedido». Si ya comprobaste quién te escribe, usa «Vincular con su ficha». Los chats de esa ficha quedan juntos y puedes elegir por qué canal responder. Sofi consulta fragmentos del historial cuando los necesita.",
+          "Cada chat nace con su clienta desde el primer mensaje, con el nombre que da el canal: si vuelve a escribir por la misma cuenta, es la misma ficha. Si la misma persona escribe por otro canal, gestorIA no las une solo: te lo sugiere en «¿Es la misma clienta?» (en Clientes y en Inicio) y tú decides. Unidas, sus chats y pedidos quedan juntos y Sofi consulta fragmentos del historial cuando los necesita.",
           "Al conectar un canal, los mensajes escritos antes de la conexión quedan en el historial. Para un aviso nuevo se revisan la cuenta, el permiso que corresponda y la ventana del canal al enviarlo.",
         ],
         needs: "sales.handle",
@@ -774,9 +783,21 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "whatsapp-chat",
         q: "¿Qué veo en un chat de WhatsApp?",
         a: [
-          "Cada cosa se ve como lo que es: el carrusel que mandó Sofi con sus productos y precios, la lista para elegir talla o zona, el botón «Ver mi pedido», «Tocó» con lo que la clienta tocó, su ubicación con «Abrir en el mapa» y el carrito de WhatsApp con sus productos y lo que se agotó. La ubicación queda en su pedido con reparto que todavía no sale.",
-          "Abajo tienes dos atajos: «Enviar el pedido» manda el botón «Ver mi pedido» del último pedido del chat, y «Pedir ubicación» manda el botón para que la clienta la envíe con un toque. Al usarlos, el chat queda a tu cargo. Ahí mismo dice hasta cuándo puedes escribirle sin un mensaje aprobado.",
-          "Pasadas 24 horas desde su último mensaje, WhatsApp solo deja escribirle con un mensaje aprobado: abre «Mensajes aprobados de WhatsApp» y elige uno; si lleva el botón del pedido, abre la página del último pedido del chat. Si WhatsApp está desconectado, arriba de la Bandeja lo dice: quien conectó el número lo vuelve a conectar.",
+          "Cada cosa se ve como lo que es: el carrusel que mandó Sofi con sus productos y precios, la lista para elegir talla o zona, el botón «Ver mi pedido», «Tocó» con lo que la clienta tocó, su ubicación con «Abrir en el mapa» y el carrito de WhatsApp con sus productos y lo que se agotó. La ubicación queda en su pedido con reparto que todavía no sale, y debajo dice en cuál; el carrito que todavía no es pedido trae «Anotar este carrito».",
+          "Encima de la caja tienes atajos, en WhatsApp, Instagram y Messenger: «Enviarle el enlace de su pedido» le manda la página de su pedido (si el chat tiene uno) y «Pedirle el pago» le escribe lo que falta pagar con esa misma página, donde elige entre las formas de cobro que configuraste (solo sale si un pedido del chat debe algo). Solo en WhatsApp está «Pedir ubicación», con el botón para que la clienta la envíe con un toque. Al usarlos, el chat queda a tu cargo. Ahí mismo dice hasta cuándo puedes escribirle sin un mensaje aprobado.",
+          "Pasadas 24 horas desde su último mensaje, WhatsApp solo deja escribirle con un mensaje aprobado: toca «Elegir mensaje aprobado», elige uno y llena sus datos viendo «Así le llega»; pasa a la caja para que lo revises y lo envíes. Si lleva el botón del pedido, abre la página del último pedido del chat. Si WhatsApp está desconectado, arriba de la Bandeja lo dice: quien conectó el número lo vuelve a conectar.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
+        id: "message-action",
+        q: "¿Cómo confirmo un pago desde el chat?",
+        a: [
+          "Debajo de lo que pasó en un mensaje sale su acción, para no buscarla en la ficha. Si la foto de la clienta es la captura anotada en un pago de un pedido de ese chat, sale en ámbar el monto del pago, el pedido y que está por confirmar, con «Confirmar pago» (solo si puedes confirmar pagos): abre la ficha al lado del chat (en el celular, encima) en «Pedidos», con la captura, el medio, el monto, la operación y si coincide con lo que debe. Ahí eliges «Sí, llegó» o «No coincide»; «Que Sofi le avise» viene marcada y muestra el aviso que le llegará. Mientras WhatsApp no esté conectado, el aviso queda escrito en el pedido, sin enviar. Ya confirmado, sale en gris «Pago confirmado» con quién lo confirmó y a qué hora, y un enlace «Ver pedido». Si Sofi anotó un pedido con su respuesta, sale en gris el número del pedido, su total y que lo anotó Sofi, con el enlace «Ver pedido».",
+          "Bajo un carrito de WhatsApp que todavía no es pedido sale cuántos productos trae, con «Anotar este carrito»: abre «Anotarle un pedido» con sus productos ya puestos y el canal del chat. Lo que no está en tu catálogo o ya no se puede vender queda por elegir, a la vista. Al guardarlo, pasa a gris: el número del pedido, «anotado de este carrito» y «Ver pedido». El botón sale si la clienta tiene su ficha y si después no se anotó otro pedido en ese chat.",
+          "Cuando la clienta manda su ubicación, gestorIA la agrega sola a la dirección de su pedido con reparto que todavía no sale, si esa dirección no trae ya un punto del mapa. Debajo sale en gris «Ubicación guardada en» ese pedido, con «Ver pedido».",
+          "Solo se enlaza lo que ya está unido: la captura se reconoce porque es la misma imagen que se anotó en el pago, el pedido de un carrito porque se anotó desde ese carrito (queda en la historia del pedido) y la ubicación porque gestorIA la guardó en ese pedido; nunca por lo que dice el texto. La captura funciona igual en WhatsApp, Instagram y Messenger; el carrito y la ubicación son de WhatsApp.",
         ],
         needs: "sales.handle",
         screen: "inbox",
@@ -786,7 +807,21 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo atiendo un chat sin que Sofi responda a la vez?",
         a: [
           "En Bandeja, abre el chat y elige «Atender yo». Si escribes una respuesta, el chat también queda a tu cargo. «Devolver a Sofi» le deja atender los siguientes mensajes. Al cambiar de chat, el texto que estabas escribiendo queda como borrador.",
+          "En la caja, Enter envía y Mayús+Enter baja de línea. Con el clip adjuntas una foto, un audio o un documento: al responder sale primero el archivo y después el texto. Con el micrófono dictas la respuesta en Chrome. Las fotos y los audios de la clienta se ven y se escuchan en el chat sin abrirlos aparte.",
           "En el celular, abre «Clienta y pedido» para revisar la captura y confirmar el pago o marcar «No coincide». Si un envío figura en duda, revisa el chat en el canal antes de escribir de nuevo.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
+        id: "sell-from-chat",
+        q: "¿Cómo le vendo sin salir del chat?",
+        a: [
+          "Al lado del chat (en el celular, en «Clienta y pedido») está la ficha de la clienta: arriba, lo que es (su grupo, desde cuándo es clienta y su zona) y lo que debe. Si algún pedido espera algo de ti, sale primero en «Ahora», resaltado, con un solo botón: «Revisar el pago», «Pedirle el pago», «Anotar un pago» o «Elegir repartidor».",
+          "Debajo hay una lista: «Pedidos», «Lo que sabemos», «Lo que Argos sabe y calcula», «Todas sus compras», «Cuándo se le puede escribir», «Sus campañas» e «Historia», cada una con lo principal en una línea. Al tocar una se abre en el mismo panel, con «Volver» arriba; nada se despliega hacia abajo. Al cambiar de chat, el panel vuelve a la lista.",
+          "«Anotarle un pedido» y, si ya compró, «Repetir el último» están al final de la lista. El pedido nace con el canal del chat ya marcado (WhatsApp, Instagram o Messenger) y queda en «Pedidos» al guardarlo. Si la clienta mandó un carrito de WhatsApp, «Anotar este carrito», debajo de él en el chat, abre el mismo formulario con sus productos ya puestos.",
+          "En «Pedidos» están los de este chat y, en «Anteriores», los demás de la clienta. Cada pedido tiene sus botones según cómo va: por pagar, «Pedirle el pago» (le escribe por el chat el monto y cómo pagar con las formas de cobro de tu tienda) y «Anotar un pago»; con una captura por confirmar, el bloque «Pago por confirmar» con la imagen (se abre grande con un toque), el medio, el monto, la operación, cuándo llegó y si coincide con lo que debe, y los botones «Sí, llegó» y «No coincide» (lo ve quien confirma pagos); por salir con tu reparto, «Elegir repartidor» o «Cambiar repartidor», con cuántas entregas lleva cada uno ese día (lo ve quien maneja las entregas); y entregado, «Cambio o devolución» cuando se puede cambiar o devolver.",
+          "El pedido y lo que anotas se abren encima, sin achicar el chat ni la ficha: ahí confirmas lo que toca, como en Pedidos.",
         ],
         needs: "sales.handle",
         screen: "inbox",
@@ -861,7 +896,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo le enseño a Sofi lo que debe saber?",
         a: [
           "En el menú, en Tus agentes, en Sofi, «Lo que sabe» muestra todo lo que Sofi sabe de tu negocio para atender a una clienta, por de dónde sale: cómo entregas (de Entregas), cómo cobras y en qué orden (de Cobros), cambios, devoluciones y garantía (de Cambios y devoluciones), tu tienda y cómo te contactan, con tu horario de atención y si tienes local (de Datos de la tienda), tus productos (de Catálogo), las promociones vigentes, lo que mira de cada clienta (sin mostrar datos de nadie) y lo que tú le enseñaste. Aquí solo se ve: cada grupo tiene su enlace «Cambiar en …» a la página donde se cambia.",
-          "Lo que le falta para vender (sin formas de entrega, sin medios de pago, sin horario o sin haber tocado «Usar esta política» en Cambios y devoluciones) sale arriba y en naranja, con lo que pasa mientras falte: Sofi no inventa, te pasa el chat. No tener local no falta: Sofi dice que venden por internet y envían.",
+          "Lo que le falta para vender (sin formas de entrega, sin medios de pago, sin horario o sin haber tocado «Usar esta política» en Cambios y devoluciones) sale arriba y en naranja, con lo que pasa mientras falte: Sofi no inventa, te deja el mensaje marcado. No tener local no falta: Sofi dice que venden por internet y envían.",
           "Lo único que se escribe aquí es «Lo que tú le enseñaste»: con «Agregar una pregunta» escribes una pregunta como la haría una clienta y su respuesta. Sofi la lee cuando le preguntan eso y la cuenta así. En «Lo que aprendió» ves lo que clientas preguntaron en tus chats y Sofi no supo: con «Responder» lo guardas ahí. En el celular, si hay preguntas por responder, una línea debajo de las pestañas dice cuántas y te lleva ahí. Nada se agrega solo.",
         ],
         needs: "settings",
@@ -872,7 +907,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo elijo cómo habla Sofi y qué puede ofrecer?",
         a: [
           "En el menú, en Tus agentes, en Sofi, cada parte tiene su «Cambiar». En «Cómo habla» eliges su tono viendo un ejemplo de cada uno (cercana, amable y formal o directa), si trata de tú o de usted, los emojis y cómo se presenta. En «Qué ofrece» marcas lo que puede ofrecer para cerrar: envío gratis, un descuento, un regalo o una rebaja si lleva dos.",
-          "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, quién aprueba los cambios dentro de tu política (una persona o Sofi) y qué hace fuera de tu horario de atención: sigue vendiendo o espera a una persona. El horario se cambia en Configuración, en Datos de la tienda. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
+          "En «Cuándo te deja un mensaje» eliges si te deja el mensaje marcado cuando la clienta está molesta o cuando el pedido pasa de un monto (Sofi nunca se calla: sigue contestando lo demás), quién aprueba los cambios dentro de tu política (una persona o Sofi) y qué hace fuera de tu horario de atención: sigue vendiendo o espera a una persona. El horario se cambia en Configuración, en Datos de la tienda. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
           "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas (o en las horas de separado de tu tienda, si son menos), nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
         ],
         needs: "settings",
@@ -917,7 +952,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Dónde pongo el horario de atención?",
         a: [
           "En Configuración, en Datos de la tienda, en «Contacto»: enciende «Horario de atención» y elige los días y las horas. Sofi lo usa para decir cuándo responde una persona, y «Lo que sabe» lo muestra.",
-          "Qué hace Sofi fuera de ese horario (sigue vendiendo o espera a una persona) se elige en Tus agentes, en Sofi, «Cuándo te pasa el chat». No es el horario en que Sofi le escribe primero a una clienta: ese está en Argos, en «Reglas», «Horario para escribir primero».",
+          "Qué hace Sofi fuera de ese horario (sigue vendiendo o espera a una persona) se elige en Tus agentes, en Sofi, «Cuándo te deja un mensaje». No es el horario en que Sofi le escribe primero a una clienta: ese está en Argos, en «Reglas», «Horario para escribir primero».",
         ],
         needs: "settings",
         screen: "datos",
@@ -927,7 +962,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Sofi hace los cambios y devoluciones sola?",
         a: [
           "Sofi informa tu política y deja cada cambio o devolución armado según ella, como un tema para tu equipo, sin dejar de contestar lo demás. Un reclamo también te llega así.",
-          "En el menú, en Tus agentes, en Sofi, «Cuándo te pasa el chat», el bloque «Lo revisa una persona y Sofi sigue atendiendo» dice quién aprueba los cambios dentro de tu política. Viene «Una persona»: alguien del equipo aprueba cada cambio. Con «Cambiar» eliges «Sofi»: aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
+          "En el menú, en Tus agentes, en Sofi, «Cuándo te deja un mensaje», el bloque «Lo revisa una persona y Sofi sigue atendiendo» dice quién aprueba los cambios dentro de tu política. Viene «Una persona»: alguien del equipo aprueba cada cambio. Con «Cambiar» eliges «Sofi»: aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
         ],
         needs: "settings",
         screen: "sofi",
@@ -1709,11 +1744,22 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "producto",
       },
       {
+        id: "mensaje-marcado",
+        q: "¿Qué es un mensaje marcado en la Bandeja y cómo lo respondo?",
+        a: [
+          "Sofi nunca se calla. Lo que no puede responder ella (la clienta pide hablar con una persona, un reclamo, algo que no sabe o lo que elegiste en «Cuándo te deja un mensaje») queda marcado en ese mensaje de la clienta, y Sofi le dice que eso se lo responde una persona del equipo y sigue contestando lo demás. Un mismo chat puede tener varios mensajes marcados.",
+          "El chat pasa a «Te esperan» y en la lista dice «1 mensaje para ti». Al abrirlo, cada mensaje marcado trae su «Responder»: tócalo y escribe. Tu respuesta sale citando ese mensaje (en WhatsApp, Instagram y Messenger la clienta la ve como respuesta a lo que escribió) y el mensaje se desmarca. Si lo marcado es algo que Sofi no supo, y puedes configurar la tienda, la caja trae la casilla «Que Sofi lo sepa para todas» (marcada): además de enviar, tu respuesta queda en Sofi › «Lo que sabe» con la pregunta de la clienta, y ahí la cambias o la quitas; si no la quieres, desmárcala. Responder lo marcado no le quita el chat a Sofi; para atender tú todo el chat está «Atender yo». Si ya lo resolviste por otro lado, «Ya está resuelto» lo desmarca sin escribirle (te pide confirmarlo, por si fue un clic sin querer), y «Cerrar chat» desmarca todo lo del chat.",
+          "Lo que Sofi no sabe de un producto se marca igual, pero su «Responder» abre «Respuesta para la ficha»: lo respondes una vez, Sofi se lo dice a cada clienta que lo preguntó, citando su mensaje, y puede quedar en la ficha.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
         id: "sofi-no-supo",
         q: "Sofi no supo responder algo de un producto, ¿cómo se lo enseño?",
         a: [
-          "Cuando la ficha no dice algo, Sofi no lo inventa: le dice a la clienta que no lo tiene confirmado, que le pregunta a la tienda y le escribe, y sigue vendiendo. Te llega un aviso al celular (si los tienes encendidos) y la pregunta sale arriba en la Bandeja, en «Sofi espera tu respuesta», y en Inicio, en «Te toca»: si varias clientas preguntan lo mismo, es una sola línea.",
-          "En la Bandeja la respondes ahí mismo con «Responder y guardar en la ficha»: Sofi se lo dice a la clienta y queda en la ficha. Si pasan 2 horas sin respuesta, Sofi le escribe a la clienta, una vez, que aún no le confirman ese dato y que le avisa apenas lo tenga.",
+          "Cuando la ficha no dice algo, Sofi no lo inventa: le dice a la clienta que no lo tiene confirmado, que le pregunta a la tienda y le escribe, y sigue vendiendo. Te llega un aviso al celular (si los tienes encendidos) y la pregunta queda marcada en el mensaje de cada persona que la hizo, con «Responder»: en la lista dice «1 mensaje para ti». También sale en Inicio, en «Te toca». Si varias personas preguntan lo mismo, es una sola pregunta y se nombra a todas.",
+          "En la Bandeja, abre el chat y toca la pregunta, encima de la caja: la caja cambia a «Respuesta para la ficha» del producto. Con «Responder y guardar en la ficha», Sofi se lo dice a cada persona que preguntó, en su chat, y queda en la ficha del producto (no en la de la persona). Mientras tanto, Sofi sigue atendiendo el chat. Si pasan 2 horas sin respuesta, Sofi le escribe a la clienta, una vez, que aún no le confirman ese dato y que le avisa apenas lo tenga.",
           "Tócala con «Responder»: escribe la respuesta una vez. Con «Que Sofi se lo diga», Sofi se la escribe a cada clienta que preguntó; con «Guardarlo en la ficha», queda en «Preguntas respondidas» y Sofi la usa la próxima vez.",
           "Quien atiende y no cambia la ficha la propone para la ficha; quien cambia la ficha la guarda, también desde la ficha, en «Lo que Sofi no supo», con «Guardar en la ficha». Lo que preguntaste en una prueba queda solo en la ficha.",
         ],

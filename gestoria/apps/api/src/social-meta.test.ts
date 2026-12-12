@@ -661,6 +661,53 @@ describe("conectar Messenger con Facebook", () => {
     expect(send?.state).toBe("sent")
   })
 
+  it("la respuesta a un mensaje de la clienta sale citándolo con `reply_to`", async () => {
+    const [chat] = await db.ownerDb
+      .insert(conversation)
+      .values({
+        storeId,
+        channel: "messenger",
+        channelAccountId: PAGE,
+        externalThreadId: "msgr:2220002",
+        customerName: "Elena Paz",
+        createdBy: "channel:messenger",
+        lastCustomerAt: new Date(),
+      })
+      .returning({ id: conversation.id })
+    const [asked] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: chat!.id,
+        author: "customer",
+        actorUserId: "canal",
+        text: "¿Hacen envíos al Callao?",
+        externalId: "m_pregunta_1",
+      })
+      .returning({ id: conversationMessage.id })
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId,
+      conversationId: chat!.id,
+      author: "person",
+      actorUserId: "u-rosa",
+      text: "Sí, al Callao llegamos en el día",
+      delivery: "unsent",
+      detail: { replyTo: asked!.id },
+    })
+    const bodies: unknown[] = []
+    meta.set(`POST ${FB}/v25.0/${PAGE}/messages`, (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      return json({ recipient_id: "2220002", message_id: "m_respuesta_1" })
+    })
+    await sendSocial(db.ownerDb, deps)
+    expect(bodies).toContainEqual(
+      expect.objectContaining({
+        reply_to: { mid: "m_pregunta_1" },
+      }),
+    )
+    metaAsUsual()
+  })
+
   it("si Meta dice que cambió la contraseña, se cayó con su motivo y no sale nada más", async () => {
     const [chat] = await db.ownerDb
       .select()
@@ -873,7 +920,12 @@ describe("conectar Instagram con el inicio de sesión unificado", () => {
     const status = await call("ana", "GET", `${otherBase}/social-channels`, undefined, unifiedApp)
     expect(status.json.lines).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ channel: "instagram", via: "unified", verified: true, lost: null }),
+        expect.objectContaining({
+          channel: "instagram",
+          via: "unified",
+          verified: true,
+          lost: null,
+        }),
       ]),
     )
     expect(JSON.stringify(status.json)).not.toContain(BISU)

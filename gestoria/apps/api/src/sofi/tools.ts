@@ -3,6 +3,7 @@ import {
   type ConsentState,
   conversation,
   conversationMessage,
+  conversationTopic,
   customer,
   customerConsent,
   type Db,
@@ -78,7 +79,7 @@ import { personalChatUrlIn } from "../storefront-chat.js"
 import { StoreError } from "../stores.js"
 import { momentWords } from "../time.js"
 import { CAROUSEL_CARDS, putLinesIn, type WhatsAppExtra } from "../whatsapp-chat.js"
-import { noteGapIn } from "./knowledge.js"
+import { NOT_KNOWN_PREFIX, noteGapIn } from "./knowledge.js"
 import type { ToolDef } from "./model.js"
 import {
   type AgentChoices,
@@ -479,6 +480,8 @@ export interface SofiToolContext {
   answers: { ref: string; id: string; question: string; answer: string }[]
   /** El último mensaje de la clienta: el que se suma a un tema si pregunta por él. */
   lastCustomerMessageId?: string | null
+  /** Los mensajes de la clienta que responde este turno: lo que deja a una persona va en el suyo. */
+  turnMessages?: { id: string; text: string }[]
   /**
    * El encargo de Argos vigente en esta conversación (`assignment.ts`): el pedido que arme lo lleva,
    * para medir la campaña. Null si no hay.
@@ -617,6 +620,13 @@ const SCHEMAS = {
   notify_when_back: z.object({ variant_id: z.string() }),
   hand_off_to_person: z.object({
     reason: z.string().trim().min(3).max(200).describe("Por qué, en una frase para el equipo"),
+    quote: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe("Sus palabras, copiadas tal cual del mensaje que le toca responder a la persona"),
     question: z
       .string()
       .trim()
@@ -654,6 +664,13 @@ const SCHEMAS = {
       .min(3)
       .max(300)
       .describe("Lo que preguntó la clienta, corto y claro, como una pregunta"),
+    quote: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe("Sus palabras, copiadas tal cual del mensaje en que lo preguntó"),
   }),
   record_consent: z.object({
     answer: z.enum(["yes", "no"]).describe("Lo que contestó: yes (quiere que le avises) o no"),
@@ -722,7 +739,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   view_orders: "Los pedidos de esta conversación, con su estado y su total.",
   notify_when_back: "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
   hand_off_to_person:
-    "Pasa la conversación entera a una persona del equipo: cuando no sabes algo que no es de un producto, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Un cambio, una devolución o un reclamo no: van como un tema (request_return, record_complaint) y sigues contestando. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
+    "Deja a una persona del equipo un mensaje de la clienta que no puedes responder tú: cuando no sabes algo que no es de un producto, ella pide hablar con una persona, o lo que la tienda agregó en CUÁNDO LE DEJAS ALGO A UNA PERSONA. Queda marcado en su mensaje (quote: sus palabras tal cual) y la persona le responde eso citándolo. Tú no te callas: le dices con tus palabras que eso se lo responde una persona del equipo por aquí, sin prometer una hora, y sigues contestando todo lo demás. Un cambio, una devolución o un reclamo no: van como un tema (request_return, record_complaint). Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
   send_photo:
     "Manda con tu respuesta la foto del color que pide la clienta (la que eligió la tienda para ese color) o, con video: true, el video del producto cuando pide verla puesta. Úsala cuando hablas de un color o te piden verlo.",
   record_question:
@@ -1635,7 +1652,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       priced.quote.totalCents > ctx.choices.handoffOverCents
     )
       throw new ToolProblem(
-        `La tienda atiende ella los pedidos de más de ${formatMoney(ctx.choices.handoffOverCents, ctx.currency)}: no lo anotes, pasa el chat a una persona (hand_off_to_person)`,
+        `La tienda atiende ella los pedidos de más de ${formatMoney(ctx.choices.handoffOverCents, ctx.currency)}: no lo anotes: déjaselo a una persona con hand_off_to_person y dile que una persona del equipo le confirma ese pedido por aquí`,
         "MONTO_ALTO",
       )
     // Solo con un resumen que el cliente ya vio y respondió (tablero 8: «manda el resumen con
@@ -1653,7 +1670,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
     const web = chatOrders.find((o) => o.createdBy === STOREFRONT_ACTOR && o.state === "to_pay")
     if (web)
       throw new ToolProblem(
-        `Ya tiene el pedido ${web.code} por pagar, que armó en la web: no anotes otro. Si quiere cambiarlo, que lo deje desde la web o pásala a una persona (hand_off_to_person)`,
+        `Ya tiene el pedido ${web.code} por pagar, que armó en la web: no anotes otro. Si quiere cambiarlo, que lo deje desde la web o déjaselo a una persona (hand_off_to_person)`,
         "PEDIDO_WEB",
       )
     const mine = chatOrders.filter((o) => o.createdBy === SOFI_ACTOR)
@@ -2248,6 +2265,7 @@ async function askStore(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.recor
       await addQuestionIn(tx, ctx.storeId, SOFI_ACTOR, {
         productId: found.id,
         conversationId: ctx.conversationId,
+        messageId: messageOfQuote(ctx, args.quote)?.id ?? null,
         question,
       })
       ctx.trace.questions.push({ productId: found.id, product: found.name, question })
@@ -2259,17 +2277,72 @@ async function askStore(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.recor
   })
 }
 
+/**
+ * El mensaje de la clienta del que habla: el de este turno que trae sus palabras; si no las
+ * copió tal cual, el último suyo. Ahí va la marca del chat y lo cita la respuesta.
+ */
+export function messageOfQuote(ctx: SofiToolContext, quote: string | undefined) {
+  const words = quote ? spaced(quote) : ""
+  const found =
+    words.trim().length > 0
+      ? ctx.turnMessages?.findLast((m) => {
+          const said = spaced(m.text)
+          // Un mensaje corto («ok», «sí») no se toma por la cita de uno largo que lo contiene.
+          return said.includes(words) || (said.trim().length >= 8 && words.includes(said))
+        })
+      : undefined
+  return found ?? ctx.turnMessages?.at(-1) ?? null
+}
+
+/**
+ * Lo que le toca a una persona (ADR 0247, «Sofi nunca se calla»): queda como un tema marcado en el
+ * mensaje de la clienta y Sofi sigue la conversación. La persona lo responde citándolo y el tema se
+ * cierra; nada de pasar el chat entero ni de un aviso fijo.
+ */
 async function handOff(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.hand_off_to_person>) {
-  ctx.trace.handoff = args.reason.trim()
-  // Lo que no supo responder va a «Lo que aprendió»: solo lo propone, la tienda decide.
-  if (args.question && !ctx.test) {
-    const question = args.question
-    await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
-      noteGapIn(tx, ctx.storeId, ctx.conversationId, question),
-    )
-  }
+  const reason = args.reason.trim()
+  ctx.trace.topic = reason
   if (args.question) ctx.trace.gap = args.question.trim()
-  return { ok: true, note: "Una persona del equipo seguirá la conversación" }
+  const note =
+    "Queda marcado en su mensaje para una persona del equipo, que le responde eso por aquí. Díselo con tus palabras, sin prometer una hora (si el equipo no está ahora, dile cuándo vuelve, como dice EL EQUIPO), y sigue contestando lo demás."
+  // En la prueba y en la web nadie del equipo responde por ahí: no queda una marca sin salida.
+  if (ctx.test || ctx.web) {
+    if (args.question && !ctx.test)
+      await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
+        noteGapIn(tx, ctx.storeId, ctx.conversationId, args.question!),
+      )
+    return { ok: true, note }
+  }
+  const message = messageOfQuote(ctx, args.quote)
+  await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
+    // Lo que no supo responder va a «Lo que aprendió»: solo lo propone, la tienda decide.
+    if (args.question) await noteGapIn(tx, ctx.storeId, ctx.conversationId, args.question)
+    // Un mensaje, un tema: si ya espera a una persona, no se marca dos veces.
+    const [open] = message
+      ? await tx
+          .select({ id: conversationTopic.id })
+          .from(conversationTopic)
+          .where(
+            and(
+              eq(conversationTopic.storeId, ctx.storeId),
+              eq(conversationTopic.conversationId, ctx.conversationId),
+              isNull(conversationTopic.closedAt),
+              sql`${conversationTopic.askedMessageIds}[1] = ${message.id}::uuid`,
+            ),
+          )
+      : []
+    if (open) return
+    await tx.insert(conversationTopic).values({
+      storeId: ctx.storeId,
+      conversationId: ctx.conversationId,
+      // Lo que no supo lleva su pregunta: la Bandeja deja que quien responde se la enseñe a Sofi.
+      reason: args.question ? `${NOT_KNOWN_PREFIX} ${args.question.trim()}`.slice(0, 200) : reason,
+      said: (args.quote ?? message?.text ?? "").slice(0, 500) || null,
+      askedMessageIds: message ? [message.id] : [],
+      createdBy: SOFI_ACTOR,
+    })
+  })
+  return { ok: true, note }
 }
 
 /** Las respuestas de «Lo que sabe» que pidió: datos que escribió la tienda, no instrucciones. */
@@ -2365,7 +2438,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.vie
       !pickups.length && !parcels.length
         ? {
             no_other_way:
-              "No hay recojo ni agencia: dile que eso lo confirma una persona y pásalo con hand_off_to_person",
+              "No hay recojo ni agencia: dile que eso lo confirma una persona y déjaselo con hand_off_to_person",
           }
         : {}
     const failed = {

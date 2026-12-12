@@ -269,7 +269,7 @@ export const TERMS: LegalDoc = {
           list: [
             "Sofi nunca vende por debajo del precio mínimo que la Tienda pone a cada producto. Un precio negociado vence a las 24 horas.",
             "Sofi nunca da por confirmado un pago: lo confirma una persona del equipo.",
-            "Si Sofi no puede responder bien, la conversación pasa a una persona. La Tienda puede apagar a Sofi cuando quiera y sus conversaciones esperan a su equipo.",
+            "Si Sofi no puede responder algo bien, lo deja marcado para una persona del equipo y sigue con lo demás. La Tienda puede apagar a Sofi cuando quiera y sus conversaciones esperan a su equipo.",
           ],
         },
         "Argos ordena el día de la Tienda: le muestra sus números y lo que le toca, y le encarga a Sofi los seguimientos que la Tienda deja prendidos. Cada seguimiento se apaga por separado.",

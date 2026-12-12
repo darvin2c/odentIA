@@ -20,6 +20,11 @@ import { inStore, StoreError } from "../stores.js"
  *   vuelve seguido por la talla. Aprobada, queda en «Lo que sabe», en sus productos.
  */
 
+/** El tema que Sofi deja cuando no sabe una respuesta: «Sofi no lo sabe: …» (no un reclamo). */
+export const NOT_KNOWN_PREFIX = "Sofi no lo sabe:"
+export const isTeachableTopic = (topic: { reason: string; orderId: string | null }) =>
+  topic.orderId === null && topic.reason.startsWith(NOT_KNOWN_PREFIX)
+
 /** Lo más que Sofi lista de «Lo que sabe» en lo que lee: las más nuevas. */
 export const MAX_ANSWERS = 60
 
@@ -209,6 +214,51 @@ export async function answerGap(
       throw new StoreError(409, "GAP_CLOSED", "Esa pregunta ya se respondió o se quitó")
     return { id: row!.id }
   })
+}
+
+/**
+ * «Que Sofi lo sepa para todas», al responder desde la Bandeja un mensaje que Sofi no supo: la
+ * pregunta de la clienta y la respuesta enviada quedan en «Lo que sabe», y lo que Sofi había
+ * propuesto de esa conversación en «Lo que aprendió» se da por respondido. Va en la transacción
+ * del envío, con el permiso de Configuración que ya validó quien llama.
+ */
+export async function teachSofiIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  conversationId: string,
+  input: z.infer<typeof answerInput>,
+) {
+  const parsed = answerInput.safeParse(input)
+  if (!parsed.success)
+    throw new StoreError(
+      400,
+      "VALIDATION_ERROR",
+      parsed.error.issues[0]?.path[0] === "answer"
+        ? "Para enseñárselo a Sofi la respuesta admite hasta 1000 caracteres: acórtala o desmarca la casilla"
+        : "No se pudo guardar la pregunta para Sofi: desmarca la casilla",
+    )
+  await roomForAnswer(tx, storeId)
+  const [row] = await tx
+    .insert(storeAgentAnswer)
+    .values({ storeId, ...parsed.data, createdBy: person.userId, updatedBy: person.userId })
+    .returning({ id: storeAgentAnswer.id })
+  await tx
+    .update(agentGap)
+    .set({
+      outcome: "answered",
+      answerId: row!.id,
+      closedBy: person.userId,
+      closedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(agentGap.storeId, storeId),
+        eq(agentGap.conversationId, conversationId),
+        isNull(agentGap.outcome),
+      ),
+    )
+  return { id: row!.id }
 }
 
 /** «Quitar»: la pregunta deja de proponerse, sin agregar nada a «Lo que sabe». */

@@ -1,6 +1,7 @@
 import {
   conversation,
   conversationMessage,
+  conversationTopic,
   type Db,
   type OrderChannel,
   orderPayment,
@@ -13,7 +14,7 @@ import {
   storePaymentMethod,
   withSessionLock,
 } from "@gestoria/db"
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm"
 import { SOFI_ACTOR, WEB_CHANNEL_ACTOR, withAgent } from "../agent.js"
 import { balancesIn } from "../balance.js"
 import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
@@ -215,7 +216,7 @@ CUANDO HAY UN ENCARGO DE LA CAMPAÑA (en los datos de la tienda, abajo)
 - Si pregunta por otra cosa, la atiendes normal. Si pide que no le escriban más, record_unsubscribe como siempre.
 - Si no responde, no le vuelves a escribir: la campaña cierra sola.
 
-PASAR A UNA PERSONA (hand_off_to_person): si lo pide, si no sabes algo que no es de un producto (con la pregunta; lo de un producto se lo preguntas a la tienda con record_question) y lo que diga CUÁNDO PASAS EL CHAT (abajo). Al pasarlo no escribes tú: sale un aviso fijo. Un cambio, una devolución o un reclamo no pasan el chat: son un tema (arriba).
+LO QUE LE TOCA A UNA PERSONA (hand_off_to_person): si pide hablar con una persona, si no sabes algo que no es de un producto (con la pregunta; lo de un producto se lo preguntas a la tienda con record_question) y lo que diga CUÁNDO LE DEJAS ALGO A UNA PERSONA (abajo). Nunca te callas: ese mensaje queda marcado para una persona del equipo, que se lo responde citándolo; tú le dices que eso se lo responde una persona por aquí y sigues contestando todo lo demás. Lo que ya está marcado no lo respondes tú: dile que lo ve una persona. Un cambio, una devolución o un reclamo son un tema (arriba).
 
 AVISOS DE LA TIENDA: un mensaje de sistema al final que empieza con «AVISO DE LA TIENDA» lo escribe la tienda, no la clienta (que pagó, o la respuesta a lo que preguntó). Le escribes a la clienta lo que dice el aviso, con tus palabras y sin agregar datos.
 
@@ -282,6 +283,8 @@ export type AnswerResult =
  */
 export interface StoreNotice {
   text: string
+  /** El mensaje de la clienta que responde (lo que preguntó): sale citado. */
+  replyTo?: string | null
 }
 
 interface Loaded {
@@ -607,7 +610,7 @@ async function load(
             "- Nada: no ofreces rebajas, envío gratis ni regalos. Vendes con el valor del producto, a su precio.",
           ]),
       "",
-      "CUÁNDO PASAS EL CHAT, además de lo de siempre (lo eligió la tienda):",
+      "CUÁNDO LE DEJAS ALGO A UNA PERSONA, además de lo de siempre (lo eligió la tienda):",
       ...(choices.handoffUpset ? ["- Si la clienta está molesta."] : []),
       ...(choices.handoffOverCents
         ? [
@@ -1047,6 +1050,9 @@ async function turn(
       choices: loaded.choices,
       answers: loaded.answers,
       lastCustomerMessageId: loaded.history.findLast((m) => m.author === "customer")?.id ?? null,
+      turnMessages: unanswered
+        .filter((m) => m.author === "customer")
+        .map((m) => ({ id: m.id, text: m.text })),
       briefId: loaded.brief?.id ?? null,
       link: deps.link,
       storage: deps.storage ?? null,
@@ -1183,6 +1189,7 @@ async function turn(
         }
       : {}),
     ...(notice ? { notice: true } : {}),
+    ...(notice?.replyTo ? { replyTo: notice.replyTo } : {}),
     // Solo las cotizaciones cuyo total salió en la respuesta: las que el cliente vio.
     quotes:
       text && !trace.handoff
@@ -1250,11 +1257,33 @@ async function turn(
       .returning({ id: conversationMessage.id })
     await tx
       .update(conversation)
-      .set({
-        updatedAt: new Date(),
-        ...(handoff ? { handler: "person" as const, waitingReason: handoff.slice(0, 200) } : {}),
-      })
+      .set({ updatedAt: new Date() })
       .where(and(eq(conversation.id, conv.id), eq(conversation.storeId, storeId)))
+    // Si no pudo responder, su mensaje queda marcado para una persona y Sofi no se calla: con el
+    // siguiente mensaje vuelve a intentarlo (ADR 0247, «Sofi nunca se calla»).
+    const waiting = unanswered.findLast((m) => m.author === "customer")
+    const [marked] =
+      handoff && waiting && !test && !web
+        ? await tx
+            .select({ id: conversationTopic.id })
+            .from(conversationTopic)
+            .where(
+              and(
+                eq(conversationTopic.conversationId, conv.id),
+                isNull(conversationTopic.closedAt),
+                sql`${conversationTopic.askedMessageIds}[1] = ${waiting.id}::uuid`,
+              ),
+            )
+        : []
+    if (handoff && waiting && !test && !web && !marked)
+      await tx.insert(conversationTopic).values({
+        storeId,
+        conversationId: conv.id,
+        reason: "Sofi no pudo responder este mensaje",
+        said: waiting.text.slice(0, 500) || null,
+        askedMessageIds: [waiting.id],
+        createdBy: SOFI_ACTOR,
+      })
     // Atendió con el modelo: se le cuenta a la administración, en la misma transacción que la
     // respuesta (la de prueba nunca). Si falló, no se cobra.
     if (failure === null)

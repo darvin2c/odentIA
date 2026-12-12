@@ -9,7 +9,9 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
   conversation,
+  conversationCustomerLink,
   conversationMessage,
+  conversationTopic,
   conversationPhoto,
   customer,
   messageAttachment,
@@ -18,6 +20,8 @@ import {
   saleOrder,
   store,
   storeAgent,
+  storeAgentAnswer,
+  storeLink,
   storeMember,
   storeWhatsapp,
   whatsappSend,
@@ -30,6 +34,7 @@ import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { type FileAdapter, queueOrderNotices, reviewInterruptedIntake } from "./channel-outbox.js"
+import { customerForOrderIn } from "./customers.js"
 import { memoryBuckets } from "./files.js"
 import type { ChatModel } from "./sofi/model.js"
 import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
@@ -328,6 +333,17 @@ describe("lo que llega por WhatsApp", () => {
     const conv = await theConversation()
     expect(conv.externalThreadId).toBe(`wa:${CUSTOMER}`)
     expect(conv.customerName).toBe("Valeria Núñez")
+    // Omnicanal: el chat nace con su clienta, con el nombre y el número que da WhatsApp.
+    const [born] = await db.ownerDb
+      .select({
+        name: customer.name,
+        phone: customer.phone,
+        by: conversationCustomerLink.verifiedBy,
+      })
+      .from(conversationCustomerLink)
+      .innerJoin(customer, eq(customer.id, conversationCustomerLink.customerId))
+      .where(eq(conversationCustomerLink.conversationId, conv.id))
+    expect(born).toEqual({ name: "Valeria Núñez", phone: `+${CUSTOMER}`, by: "channel:whatsapp" })
     const messages = await db.ownerDb
       .select()
       .from(conversationMessage)
@@ -353,6 +369,51 @@ describe("lo que llega por WhatsApp", () => {
     expect(replies).toHaveLength(0)
   })
 
+  it("la ficha que nació con el chat toma el nombre del primer pedido, y vincularla la une", async () => {
+    const conv = await theConversation()
+    const [link] = await db.ownerDb
+      .select({ customerId: conversationCustomerLink.customerId })
+      .from(conversationCustomerLink)
+      .where(eq(conversationCustomerLink.conversationId, conv.id))
+    // El primer pedido dice quién es: la misma ficha, con el nombre del pedido.
+    const first = await customerForOrderIn(
+      db.ownerDb,
+      storeId,
+      people.lucia.id,
+      { customerId: null, customerName: "Valeria Núñez Soto", customerPhone: null },
+      { conversationId: conv.id },
+    )
+    expect(first?.id).toBe(link!.customerId)
+    expect(first?.name).toBe("Valeria Núñez Soto")
+    // Decir que el chat es de otra ficha que ya existía une las dos (se puede separar).
+    const [known] = await db.ownerDb
+      .insert(customer)
+      .values({ storeId, name: "Valeria de la tienda", createdBy: people.rosa.id })
+      .returning()
+    await db.ownerDb
+      .update(customer)
+      .set({ createdAt: new Date(Date.now() - 86_400_000) })
+      .where(eq(customer.id, known!.id))
+    expect(
+      (
+        await call("lucia", "POST", base + "/inbox/" + conv.id, {
+          action: "link_customer",
+          customerId: known!.id,
+        })
+      ).status,
+    ).toBe(200)
+    const [born] = await db.ownerDb
+      .select({ mergedInto: customer.mergedInto })
+      .from(customer)
+      .where(eq(customer.id, link!.customerId))
+    expect(born?.mergedInto).toBe(known!.id)
+    // Se deshace para las pruebas que siguen.
+    await db.ownerDb
+      .update(customer)
+      .set({ mergedInto: null })
+      .where(eq(customer.id, link!.customerId))
+  })
+
   it("la foto de la clienta se guarda con su mensaje", async () => {
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...randomBytes(64)])
     meta.set("GET /v25.0/media-1", () =>
@@ -376,11 +437,15 @@ describe("lo que llega por WhatsApp", () => {
       .from(conversationPhoto)
       .where(eq(conversationPhoto.messageId, message!.id))
     expect(photo?.contentType).toBe("image/jpeg")
-    // En el bucket de las clientas, en la carpeta de su conversación (todavía no tiene ficha),
-    // nunca en la base (ADR 0246).
+    // En el bucket de las clientas, en la carpeta de su ficha (nace con el primer mensaje), nunca
+    // en la base (ADR 0246).
+    const [link] = await db.ownerDb
+      .select({ customerId: conversationCustomerLink.customerId })
+      .from(conversationCustomerLink)
+      .where(eq(conversationCustomerLink.conversationId, message!.conversationId))
     expect(photo!.data).toBeNull()
     expect(photo!.objectKey).toBe(
-      `stores/${storeId}/conversations/${message!.conversationId}/messages/${message!.id}/${photo!.id}`,
+      `stores/${storeId}/customers/${link!.customerId}/messages/${message!.id}/${photo!.id}`,
     )
     expect(
       Buffer.compare(Buffer.from(buckets.attachments.files.get(photo!.objectKey!)!.bytes), jpeg),
@@ -628,6 +693,100 @@ describe("lo que llega por WhatsApp", () => {
     expect((await theConversation()).handler).toBe("sofi")
   })
 
+  it("responder un mensaje marcado sale citándolo, lo desmarca a él solo y Sofi sigue", async () => {
+    const chat = await theConversation()
+    expect(chat.handler).toBe("sofi")
+    const marksOf = async () =>
+      (await call("lucia", "GET", base + "/inbox")).json.chats.find(
+        (c: { id: string }) => c.id === chat.id,
+      ).marks as number
+    const earlier = await marksOf()
+    // Dos mensajes de la clienta que Sofi dejó para una persona (ADR 0247), en el mismo chat.
+    const said = async (externalId: string, text: string) =>
+      (
+        await db.ownerDb
+          .insert(conversationMessage)
+          .values({
+            storeId,
+            conversationId: chat.id,
+            author: "customer",
+            text,
+            externalId,
+            actorUserId: "canal",
+          })
+          .returning()
+      )[0]!
+    const complaint = await said("wamid.reclamo", "La suela vino despegada")
+    const question = await said("wamid.boleta", "¿Me dan boleta?")
+    const mark = async (message: { id: string }, reason: string) =>
+      (
+        await db.ownerDb
+          .insert(conversationTopic)
+          .values({
+            storeId,
+            conversationId: chat.id,
+            reason,
+            askedMessageIds: [message.id],
+            createdBy: "agente:sofi",
+          })
+          .returning()
+      )[0]!
+    const first = await mark(complaint, "Un reclamo: la suela vino despegada")
+    const second = await mark(question, "Pregunta si dan boleta")
+    const path = base + "/inbox/" + chat.id
+    // Las dos esperan a una persona: la lista lo cuenta.
+    expect(await marksOf()).toBe(earlier + 2)
+    // Un mensaje que no es de este chat no se cita.
+    const stray = { action: "reply", text: "Hola", id: randomUUID(), replyTo: randomUUID() }
+    expect((await call("lucia", "POST", path, stray)).status).toBe(404)
+    const before = asked.length
+    const reply = {
+      action: "reply",
+      text: "Te lo cambiamos sin costo, Valeria.",
+      id: randomUUID(),
+      replyTo: complaint.id,
+    }
+    expect((await call("lucia", "POST", path, reply)).status).toBe(200)
+    // Otra persona que lo responde después no manda una segunda respuesta.
+    const late = { ...reply, id: randomUUID(), text: "Te lo cambiamos." }
+    expect((await call("rosa", "POST", path, late)).status).toBe(409)
+    replies.push("Sí, te damos boleta.")
+    await notice({ id: "wamid.sigue", type: "text", text: { body: "Gracias" } })
+    await settle()
+    // Sale por WhatsApp como respuesta a su mensaje.
+    const outs = asked
+      .slice(before)
+      .filter(
+        (a) =>
+          a.url.pathname.endsWith("/messages") && (a.body as { status?: string }).status !== "read",
+      )
+    expect(outs[0]?.body).toMatchObject({
+      context: { message_id: "wamid.reclamo" },
+      text: { body: reply.text },
+    })
+    // Se desmarca ese mensaje y el otro sigue esperando; el chat sigue con Sofi, que responde.
+    const topics = await db.ownerDb
+      .select()
+      .from(conversationTopic)
+      .where(eq(conversationTopic.conversationId, chat.id))
+    expect(topics.find((t) => t.id === first.id)?.closedBy).toBe("u-lucia")
+    expect(topics.find((t) => t.id === second.id)?.closedAt).toBeNull()
+    expect((await theConversation()).handler).toBe("sofi")
+    expect(replies).toHaveLength(0)
+    const view = await call("lucia", "GET", `${base}/conversations/${chat.id}`)
+    expect(view.json.conversation.topics.map((t: { id: string }) => t.id)).toContain(second.id)
+    expect(view.json.conversation.topics.map((t: { id: string }) => t.id)).not.toContain(first.id)
+    expect(await marksOf()).toBe(earlier + 1)
+    // «Ya está resuelto» desmarca sin escribirle; una segunda vez ya no hay nada que desmarcar.
+    const resolve = { action: "resolve", messageId: question.id }
+    expect((await call("lucia", "POST", path, resolve)).status).toBe(200)
+    expect((await call("lucia", "POST", path, resolve)).status).toBe(409)
+    expect(await marksOf()).toBe(earlier)
+    expect(
+      view.json.conversation.messages.find((m: { id: string }) => m.id === reply.id).replyTo,
+    ).toBe(complaint.id)
+  })
+
   it.each(["messenger", "instagram"] as const)(
     "recibe una sola vez y responde por %s con el proveedor simulado",
     async (channel) => {
@@ -690,6 +849,175 @@ describe("lo que llega por WhatsApp", () => {
       expect((await call("rosa", "DELETE", settings)).status).toBe(204)
     },
   )
+
+  it("los atajos de la Bandeja sirven por Instagram: enlace y pago salen por su canal, la ubicación no", async () => {
+    const pageId = "172001"
+    const igId = "172002"
+    meta.set("GET /v25.0/me", () => json({ id: pageId, instagram_business_account: { id: igId } }))
+    meta.set(`GET /v25.0/${igId}`, () => json({ id: igId, name: "Calzados", username: "calzados" }))
+    meta.set(`POST /v25.0/${pageId}/subscribed_apps`, () => json({ success: true }))
+    meta.set(`POST /v25.0/${pageId}/messages`, () =>
+      json({ recipient_id: "551133", message_id: "sent-atajo" }),
+    )
+    const settings = base + "/social-channels/instagram"
+    expect((await call("rosa", "POST", settings, { accessToken: TOKEN })).status).toBe(200)
+    const body = JSON.stringify({
+      object: "instagram",
+      entry: [
+        {
+          id: igId,
+          messaging: [
+            {
+              timestamp: Date.now(),
+              sender: { id: "551133" },
+              recipient: { id: igId },
+              message: { mid: "incoming-atajos", text: "Quiero pagar mi pedido" },
+            },
+          ],
+        },
+      ],
+    })
+    replies.push("Claro, te ayudo.")
+    await app.request(SERVER + "/webhooks/whatsapp", {
+      method: "POST",
+      body,
+      headers: {
+        "x-hub-signature-256":
+          "sha256=" + createHmac("sha256", APP_SECRET).update(body).digest("hex"),
+      },
+    })
+    await settle()
+    const [chat] = await db.ownerDb
+      .select()
+      .from(conversation)
+      .where(and(eq(conversation.storeId, storeId), eq(conversation.channel, "instagram")))
+    expect(chat).toBeTruthy()
+    await db.ownerDb
+      .insert(storeLink)
+      .values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
+      .onConflictDoNothing()
+    const [order] = await db.ownerDb
+      .insert(saleOrder)
+      .values({
+        storeId,
+        number: 982,
+        state: "to_pay",
+        channel: "instagram",
+        conversationId: chat!.id,
+        customerName: "Valeria",
+        deliveryName: "Recojo",
+        deliveryType: "OnSitePickup",
+        deliveryListCents: 0,
+        deliveryCents: 0,
+        paymentName: "Yape",
+        paymentCollection: "proof",
+        itemsAutoCents: 4500,
+        subtotalCents: 4500,
+        totalCents: 4500,
+        createdBy: people.rosa.id,
+      })
+      .returning()
+    const path = `${base}/inbox/${chat!.id}/shortcut`
+    const before = asked.length
+    const linkId = randomUUID()
+    const payId = randomUUID()
+    expect((await call("lucia", "POST", path, { id: linkId, kind: "order" })).status).toBe(200)
+    expect(
+      (await call("lucia", "POST", path, { id: payId, kind: "payment", orderId: order!.id }))
+        .status,
+    ).toBe(200)
+    // La ubicación es solo de WhatsApp.
+    expect((await call("lucia", "POST", path, { id: randomUUID(), kind: "location" })).status).toBe(
+      409,
+    )
+    await settle()
+    const [link, pay] = await Promise.all(
+      [linkId, payId].map(
+        async (id) =>
+          (
+            await db.ownerDb
+              .select()
+              .from(conversationMessage)
+              .where(eq(conversationMessage.id, id))
+          )[0],
+      ),
+    )
+    expect(link?.text).toContain("/order/")
+    expect(pay?.text).toContain("falta pagar")
+    const sent = asked.slice(before).filter((a) => a.url.pathname === `/v25.0/${pageId}/messages`)
+    expect(sent.length).toBeGreaterThanOrEqual(2)
+    expect(JSON.stringify(sent.map((a) => a.body))).toContain("falta pagar")
+    expect((await call("rosa", "DELETE", settings)).status).toBe(204)
+  })
+
+  it("«Que Sofi lo sepa para todas»: guarda la pregunta y la respuesta solo con permiso de Configuración y en lo que Sofi no supo", async () => {
+    const chat = await theConversation()
+    const said = async (externalId: string, text: string) =>
+      (
+        await db.ownerDb
+          .insert(conversationMessage)
+          .values({
+            storeId,
+            conversationId: chat.id,
+            author: "customer",
+            text,
+            externalId,
+            actorUserId: "canal",
+          })
+          .returning()
+      )[0]!
+    const mark = async (message: { id: string }, reason: string) =>
+      (
+        await db.ownerDb
+          .insert(conversationTopic)
+          .values({
+            storeId,
+            conversationId: chat.id,
+            reason,
+            askedMessageIds: [message.id],
+            createdBy: "agente:sofi",
+          })
+          .returning()
+      )[0]!
+    const path = base + "/inbox/" + chat.id
+    const unknown = await said("wamid.cuero", "¿La zapatilla blanca es de cuero?")
+    const complaint = await said("wamid.roto", "Me llegó roto")
+    await mark(unknown, "Sofi no lo sabe: ¿La zapatilla blanca es de cuero?")
+    await mark(complaint, "Un reclamo: llegó roto")
+    const answers = () =>
+      db.ownerDb.select().from(storeAgentAnswer).where(eq(storeAgentAnswer.storeId, storeId))
+    const before = (await answers()).length
+    const view = await call("lucia", "GET", `${base}/conversations/${chat.id}`)
+    const ownerView = await call("rosa", "GET", `${base}/conversations/${chat.id}`)
+    const teachable = (v: Json, id: string) =>
+      v.json.conversation.topics.find((t: Json) => t.messageId === id).teachable
+    expect(teachable(view, unknown.id)).toBe(false)
+    expect(teachable(ownerView, unknown.id)).toBe(true)
+    expect(teachable(ownerView, complaint.id)).toBe(false)
+    const reply = (id: string, replyTo: string) => ({
+      action: "reply",
+      id: randomUUID(),
+      text: "Sí, es de cuero legítimo.",
+      replyTo,
+      teachSofi: true,
+      ...(id ? {} : {}),
+    })
+    // Ventas no puede enseñarle a Sofi: no sale nada ni se guarda.
+    expect((await call("lucia", "POST", path, reply("", unknown.id))).status).toBe(403)
+    // Un reclamo no se enseña.
+    expect((await call("rosa", "POST", path, reply("", complaint.id))).status).toBe(409)
+    expect(await answers()).toHaveLength(before)
+    // El Dueño responde y queda en «Lo que sabe» con las palabras de la clienta.
+    expect((await call("rosa", "POST", path, reply("", unknown.id))).status).toBe(200)
+    const saved = await answers()
+    expect(saved).toHaveLength(before + 1)
+    expect(saved.at(-1)).toMatchObject({
+      question: "¿La zapatilla blanca es de cuero?",
+      answer: "Sí, es de cuero legítimo.",
+    })
+    // Lo que salió se envía ahora, para que otras pruebas no lo cuenten.
+    await sendWhatsApp(db.ownerDb, deps)
+  })
 
   it("Ventas adjunta un PDF al chat y el proveedor recibe un solo envío", async () => {
     const chat = await theConversation()

@@ -40,7 +40,7 @@ import {
 import { caseEventText, caseOpen } from "../lib/return-cases"
 import { money } from "../lib/store"
 import { agencySite } from "../lib/zones"
-import { Photo, ReceiptImage, StepBadge } from "../parts"
+import { AddressText, Photo, ReceiptImage, StepBadge } from "../parts"
 import { useStoreContext } from "../stores"
 
 /**
@@ -737,7 +737,11 @@ export function Delivery({ order }: { order: OrderDetail }) {
               .filter(Boolean)
               .join(" · ")}
           </span>
-          {order.address ? <span className="text-muted-foreground">{order.address}</span> : null}
+          {order.address ? (
+            <span className="text-muted-foreground">
+              <AddressText address={order.address} />
+            </span>
+          ) : null}
           {parcel && order.tracking && site ? (
             <a
               className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
@@ -933,6 +937,7 @@ function eventText(event: OrderEvent, currency: string): string {
   const extra = [
     Array.isArray(event.detail.changes) ? event.detail.changes.join(" · ") : null,
     typeof d.exchangeOf === "string" ? `cambio del ${d.exchangeOf}` : null,
+    typeof d.cartMessageId === "string" ? "de su carrito de WhatsApp" : null,
     typeof d.order === "string" ? `pedido ${d.order}` : null,
     list(event.detail.incoming) ? `vuelve ${list(event.detail.incoming)}` : null,
     list(event.detail.outgoing) ? `sale ${list(event.detail.outgoing)}` : null,

@@ -1,4 +1,3 @@
-import { joinByVariant } from "./pricing.js"
 import {
   accountCopy,
   type CustomerEventAction,
@@ -18,6 +17,7 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { customerCampaignsIn } from "./argos-view.js"
 import { balancesIn, unpaidBalance } from "./balance.js"
+import { CHANNEL_ACTOR, UNNAMED_PREFIX } from "./chat-customer.js"
 import {
   compareBy,
   consentsIn,
@@ -34,6 +34,7 @@ import {
 import { computedOf, whoLine } from "./customer-metrics.js"
 import { type ConsentView, customerProfileIn, measureCatalogIn } from "./customer-profile.js"
 import { type OrderStep, stepSql } from "./order-steps.js"
+import { joinByVariant } from "./pricing.js"
 import { creditLeft, creditsOfIn } from "./store-credit.js"
 import { inStore, StoreError } from "./stores.js"
 import { storeClockIn } from "./time.js"
@@ -148,7 +149,8 @@ export function similarPairs(
   for (const m of members) {
     const phone = phoneKey(m.phoneDigits)
     if (phone) add(`telefono:${phone}`, m.root)
-    const name = nameKey(m.name)
+    // «Cliente sin nombre de Instagram» no es un nombre: no sugiere que dos fichas sean la misma.
+    const name = m.name.startsWith(UNNAMED_PREFIX) ? null : nameKey(m.name)
     if (name) add(`nombre:${name}`, m.root)
   }
   const pairs = new Map<string, SimilarPair>()
@@ -1081,6 +1083,37 @@ export async function customerForOrderIn(
     conversationHead ??
     (options.cartCustomerId ? await rootRow(tx, storeId, options.cartCustomerId) : null)
   if (head) {
+    // La ficha que nació con el chat (con el nombre del canal) y todavía no compra: el primer
+    // pedido dice quién es la clienta, como antes de que naciera con el chat. Toma su nombre y su
+    // teléfono; si el pedido es para otra persona, la ficha es de quien compra (interlocutor ≠
+    // clienta) y quien escribe sigue siendo el chat.
+    const [born] = conversationHead
+      ? await tx
+          .select({ id: customer.id })
+          .from(customer)
+          .where(
+            and(
+              eq(customer.storeId, storeId),
+              eq(customer.id, head.id),
+              eq(customer.createdBy, CHANNEL_ACTOR),
+              isNull(customer.mergedInto),
+              sql`not exists (select 1 from sale_order o where o.store_id = ${storeId}
+                and o.customer_id = ${customer.id})`,
+            ),
+          )
+      : []
+    if (born && input.customerName && input.customerName.trim() !== head.name) {
+      const [renamed] = await tx
+        .update(customer)
+        .set({
+          name: input.customerName.trim().slice(0, 120),
+          phone: input.customerPhone ?? head.phone,
+          updatedAt: new Date(),
+        })
+        .where(eq(customer.id, born.id))
+        .returning({ id: customer.id, name: customer.name, phone: customer.phone })
+      return renamed!
+    }
     return {
       id: head.id,
       name: input.customerName || head.name,

@@ -91,8 +91,11 @@ export interface DemoRecipe {
     unpaid: { pick: Pick; lines: Line[] }
     /** Pidió una variante agotada: Sofi quedó en avisarle. */
     soldOut: { pick: Pick; lines: Line[] }
-    /** Un reclamo que Sofi pasó a una persona, con su motivo. */
-    complaint: { lines: Line[]; reason: string }
+    /**
+     * Un reclamo que Sofi pasó a una persona, con su motivo, del pedido entregado de ese chat (`pick`):
+     * en la Bandeja se ve «Cambio o devolución» en su pedido.
+     */
+    complaint: { pick: Pick; lines: Line[]; reason: string }
     /** «Lo que sabe»: preguntas con su respuesta. */
     answers: readonly (readonly [string, string])[]
     /** «Lo que aprendió»: quién preguntó, cómo lo escribió y la pregunta que se anota. */

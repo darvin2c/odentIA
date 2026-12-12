@@ -209,7 +209,7 @@ function SofiContent() {
     <OpenTestContext.Provider value={() => setTesting(true)}>
       <StoreHeader
         title="Sofi"
-        subtitle="Tu vendedora: tú eliges cómo habla, qué ofrece y cuándo te pasa el chat."
+        subtitle="Tu vendedora: tú eliges cómo habla, qué ofrece y qué te deja a ti."
         primary={{
           label: "Probar a Sofi",
           icon: <MessageCircle aria-hidden />,
@@ -258,7 +258,7 @@ function SofiContent() {
             options={[
               { value: "habla", label: "Cómo habla" },
               { value: "ofrece", label: "Qué ofrece" },
-              { value: "persona", label: "Cuándo te pasa el chat" },
+              { value: "persona", label: "Cuándo te deja un mensaje" },
               { value: "sabe", label: "Lo que sabe" },
               {
                 value: "aprendio",
@@ -820,11 +820,11 @@ function OffersForm({ overview, onClose }: { overview: SofiOverview; onClose: ()
   )
 }
 
-/* ------------------------------------------------------ cuándo te pasa el chat */
+/* ------------------------------------------------- cuándo te deja un mensaje */
 
 /**
- * Dos bloques (decisión 18): lo que pasa el chat a una persona, y lo que revisa una persona
- * mientras Sofi sigue atendiendo (cambios, devoluciones y reclamos son un tema, no pasan el chat).
+ * Dos bloques (decisión 18): lo que Sofi deja marcado para una persona, y lo que revisa una persona
+ * mientras Sofi sigue atendiendo. Sofi nunca se calla (ADR 0247): en los dos sigue contestando.
  * El horario es de la tienda: aquí se ve y se elige qué hace Sofi fuera de él; se cambia en Datos
  * de la tienda (decisión 10).
  */
@@ -836,10 +836,11 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
   return (
     <>
       <Panel
-        title="Te pasa el chat cuando…"
+        title="Te deja el mensaje marcado cuando…"
         description={
           <>
-            El chat espera a una persona. Te llega el aviso al celular si lo tienes encendido en{" "}
+            Ese mensaje de la clienta queda marcado en la Bandeja para que lo respondas tú, y Sofi
+            sigue contestando lo demás. Te llega el aviso al celular si lo tienes encendido en{" "}
             <Link to="/s/$id/settings/notifications" params={{ id: store.id }} className={link}>
               Avisos al celular
             </Link>
@@ -853,7 +854,7 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
           <Line
             on
             title="Sofi no sabe la respuesta"
-            detail="Siempre. Nunca inventa: te lo pasa y lo verás en «Lo que aprendió»."
+            detail="Siempre. Nunca inventa: te lo deja y lo verás en «Lo que aprendió»."
           />
           <Line on={settings.handoffUpset} title="La clienta está molesta" />
           <Line
@@ -889,12 +890,13 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
           <DetailField label="Fuera de ese horario">
             {settings.afterHoursSells
               ? "Sofi sigue vendiendo: cobra con tus medios de pago y arma pedidos"
-              : "Sofi solo avisa cuándo le responden y te pasa el chat"}
+              : "Sofi solo avisa cuándo le responden y el chat espera a una persona"}
           </DetailField>
         </DetailList>
-        {words ? (
+        {/* Solo cuando el chat espera a una persona: lo demás lo dice Sofi con sus palabras. */}
+        {words && !settings.afterHoursSells ? (
           <p className="rounded-lg bg-surface-muted p-3 text-sm">
-            <span className="text-muted-foreground">Lo que es para una persona, avisa así: </span>«
+            <span className="text-muted-foreground">Fuera de ese horario, avisa así: </span>«
             {words.afterHours}»
           </p>
         ) : null}
@@ -959,8 +961,8 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
     <FormDrawer
       {...surface}
       open
-      title="Cuándo te pasa el chat"
-      description="Pedir una persona o algo que no sabe: siempre te lo pasa. Un reclamo, un cambio o una devolución te llegan como un tema, y Sofi sigue contestando lo demás."
+      title="Cuándo te deja un mensaje"
+      description="Pedir una persona o algo que no sabe: siempre te deja ese mensaje marcado. Un reclamo, un cambio o una devolución te llegan como un tema. En todo, Sofi sigue contestando lo demás."
       submitLabel="Guardar"
       onClose={onClose}
     >
@@ -997,7 +999,7 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
           {(field) => (
             <FormFieldGroup
               legend="Los cambios dentro de tu política los aprueba"
-              description="Si los aprueba Sofi, solo los que cuestan lo mismo y tienen stock; lo demás te lo pasa. Revisar lo que volvió y devolver dinero siempre lo hace una persona."
+              description="Si los aprueba Sofi, solo los que cuestan lo mismo y tienen stock; lo demás te lo deja a ti. Revisar lo que volvió y devolver dinero siempre lo hace una persona."
             >
               {(control) => (
                 <RadioChips
@@ -1181,7 +1183,7 @@ function WhatSheKnows({
               from="Sale de Entregas"
               missing={
                 missing.has("delivery")
-                  ? "Sin formas de entrega encendidas. Si preguntan por el envío, Sofi te pasa el chat."
+                  ? "Sin formas de entrega encendidas. Si preguntan por el envío, Sofi te deja el mensaje."
                   : undefined
               }
               note={
@@ -1226,7 +1228,7 @@ function WhatSheKnows({
               from="Sale de Cobros"
               missing={
                 missing.has("payment")
-                  ? "Sin medios de pago encendidos. Sofi arma el pedido pero no puede cobrarlo: te pasa el chat."
+                  ? "Sin medios de pago encendidos. Sofi arma el pedido pero no puede cobrarlo: te deja el mensaje."
                   : undefined
               }
               note={
@@ -1620,7 +1622,7 @@ function AnswerForm({ target, onClose }: { target: AnswerTarget; onClose: () => 
         <ConfirmDialog
           open={asking}
           title={`¿Quitar «${existing.question}»?`}
-          description="Sofi deja de saberlo. Si una clienta lo pregunta, te pasará el chat."
+          description="Sofi deja de saberlo. Si una clienta lo pregunta, te dejará ese mensaje marcado."
           confirmLabel="Quitar"
           pending={remove.isPending}
           error={remove.isError ? submitErrorMessage(remove.error) : null}
@@ -1680,8 +1682,8 @@ function WhatSheLearned({ view, sizes }: { view: KnowledgeView; sizes: boolean }
           title="Nada por revisar"
           description={
             sizes
-              ? "Cuando Sofi no sepa algo en un chat, no lo inventa: te pasa el chat y la pregunta aparece aquí. Si un producto vuelve seguido porque le queda chico o grande, también."
-              : "Cuando Sofi no sepa algo en un chat, no lo inventa: te pasa el chat y la pregunta aparece aquí."
+              ? "Cuando Sofi no sepa algo en un chat, no lo inventa: te deja ese mensaje marcado y la pregunta aparece aquí. Si un producto vuelve seguido porque le queda chico o grande, también."
+              : "Cuando Sofi no sepa algo en un chat, no lo inventa: te deja ese mensaje marcado y la pregunta aparece aquí."
           }
         />
       ) : (

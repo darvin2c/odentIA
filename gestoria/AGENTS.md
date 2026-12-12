@@ -206,6 +206,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   en Datos (`teamHours` del `PATCH`; se guarda en `store_agent.team_hours`, donde lo lee Sofi, sin
   tocar la versión de sus opciones). Sofi solo elige qué hace fuera de él.
 - El contacto sale al pie de la página de la vitrina y Sofi lo da si se lo piden (como datos).
+- Sofi nunca se calla (ADR 0247): lo que no puede responder queda marcado en el mensaje de la
+  clienta y ella sigue; la persona lo responde citándolo. No se vuelve a pasar el chat entero salvo
+  apagada, en pausa o fuera del horario si la tienda eligió que espere.
 
 ## La configuración de la tienda (B3)
 
@@ -1012,6 +1015,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - «Lo quiero» llega con el producto (`wantedProductId`) y `add_to_cart` lo pone en el carrito de
   la conversación (el de la vitrina); el carrito de WhatsApp (`order`) pasa ahí con el precio de
   hoy, por su código (`sku`). Ninguno separa stock: se separa al pedir.
+- En la Bandeja, debajo del carrito de WhatsApp sin pedido va «Anotar este carrito» (el formulario de
+  la ficha con sus líneas, `inbox-cart.tsx`); el pedido que sale lleva el mensaje en su historia
+  (`created`, `cartMessageId`) y de ahí sale «anotado de este carrito» (`cartOrdersOf`), nunca del
+  texto. La ubicación que entra la pone el sistema en el pedido que no salió (`locationOnOrderIn`)
+  y el mensaje guarda en cuál (`detail.orders`): la Bandeja solo lo dice, sin botón.
 - «Escribiendo…» y leído salen solo si Sofi va a responder ese chat (`typingIn`).
 
 ## El perfil de la clienta (ADR 0240)

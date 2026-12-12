@@ -3,17 +3,18 @@ import {
   createAppDb,
   createOwnerDb,
   type Db,
+  POLICY_PARTS,
   store,
   storeEvent,
   storeInvitation,
   storeMember,
-  POLICY_PARTS,
   storeReturnPolicy,
   storeReturnRule,
   storeSupportAccess,
 } from "@gestoria/db"
 import type { AccountState } from "@shared/contract"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
+import { customersForOldChatsIn } from "./chat-customer.js"
 import { saveState } from "./contract.js"
 import { recomputeStoreIn } from "./customer-groups.js"
 import type { Buckets } from "./files.js"
@@ -30,6 +31,7 @@ import {
   seedDemoLocation,
 } from "./seed-courier.js"
 import { seedDemoCustomers } from "./seed-customers.js"
+import { seedDemoDelivered } from "./seed-delivered.js"
 import { seedDemoDispatch } from "./seed-dispatch.js"
 import { seedDemoDispatchWeek } from "./seed-dispatch-week.js"
 import { seedDemoExchanges } from "./seed-exchanges.js"
@@ -53,12 +55,12 @@ import { seedDemoPromotionMeta } from "./seed-promotion-meta.js"
 import { seedDemoPromotionProfit } from "./seed-promotion-profit.js"
 import { seedDemoPromotions } from "./seed-promotions.js"
 import { seedDemoReturns } from "./seed-return-cases.js"
+import { seedDemoSocial } from "./seed-social.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
 import { seedDemoTax } from "./seed-tax.js"
 import { seedDemoTeam } from "./seed-team.js"
-import { seedDemoSocial } from "./seed-social.js"
-import { seedDemoWhatsApp } from "./seed-whatsapp.js"
+import { seedDemoWhatsApp, seedDemoWhatsAppLocation } from "./seed-whatsapp.js"
 import { profileStore } from "./sofi/profiling.js"
 import { receiveSupportRequest } from "./support.js"
 
@@ -208,6 +210,25 @@ export async function seedDemoStore(
     await seedDemoPromotionMeta(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
+    await seedDemoDelivered(tx as unknown as Db, DEMO_STORE_ID)
+    // Al final: su pedido separa un botín, y lo de arriba cuenta con su stock.
+    await seedDemoWhatsAppLocation(tx as unknown as Db, DEMO_STORE_ID)
+    // Cada chat de la demo con su clienta. La demo sabe quién es quién (son personas de ficción con
+    // un solo nombre): el chat de quien ya tiene ficha va a esa. En una tienda real nunca se une por
+    // el nombre: lo sugiere «¿Es la misma clienta?». Los demás nacen con la suya, como hoy.
+    await tx.execute(sql`insert into conversation_customer_link
+        (store_id, conversation_id, customer_id, verified_by)
+      select c.store_id, c.id, k.id, 'channel:' || c.channel
+      from conversation c
+      join lateral (select id from customer k where k.store_id = c.store_id
+        and k.merged_into is null and lower(k.name) = lower(btrim(c.customer_name))
+        order by k.created_at limit 1) k on true
+      where c.store_id = ${DEMO_STORE_ID} and c.channel in ('whatsapp', 'instagram', 'messenger')
+        and not exists (select 1 from conversation_customer_link l
+          where l.store_id = c.store_id and l.conversation_id = c.id)
+        and not exists (select 1 from sale_order o where o.store_id = c.store_id
+          and o.conversation_id = c.id and o.customer_id is not null)`)
+    await customersForOldChatsIn(tx as unknown as Db, DEMO_STORE_ID)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).
     const email = invite?.trim().toLowerCase()
     const [guest] = email
@@ -397,7 +418,7 @@ async function seedDemoPlan(tx: Db, storeId: string, guestId?: string): Promise<
               userId: guestId,
               replies: [
                 {
-                  body: "En Sofi, en «Cuándo te pasa el chat»: elige los días y las horas de tu equipo con «Cambiar». Sofi lo dice y, fuera de ese horario, dice cuándo le responden.",
+                  body: "En Sofi, en «Cuándo te deja un mensaje»: elige los días y las horas de tu equipo con «Cambiar». Sofi lo dice y, fuera de ese horario, dice cuándo le responden.",
                   at: at(-2),
                 },
               ],

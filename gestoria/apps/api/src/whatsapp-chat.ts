@@ -341,6 +341,8 @@ export function whatsappViewOf(author: string, text: string, detail: Record<stri
       const lines = (detail.whatsappCart as WhatsAppCartLine[]).map((line) => ({
         name: line.name,
         code: line.retailerId,
+        /** Para «Anotar este carrito»: la variante que se reconoció al llegar, si alguna. */
+        variantId: line.variantId,
         quantity: line.quantity,
         soldOut: line.soldOut,
       }))

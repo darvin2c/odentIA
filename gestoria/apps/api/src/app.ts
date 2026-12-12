@@ -310,7 +310,6 @@ import {
   noticePreview,
   noticePreviewInput,
   orderDetail,
-  orderInput,
   orderListQuery,
   packOrder,
   paysWithInput,
@@ -330,6 +329,7 @@ import {
   setShipping,
   shipInput,
   shippingInput,
+  teamOrderInput,
   undoInput,
   undoPayment,
   unpackOrder,
@@ -366,6 +366,7 @@ import {
   updatePayment,
 } from "./payment-methods.js"
 import { pilotFor, pilotInput, pilotStatus, preparePilot, removePilot } from "./pilot-meta.js"
+import { pageTextInput, refreshPages, refreshPagesLater } from "./policy-pages.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import { registerPromotionMetaRoutes } from "./promotion-meta-routes.js"
 import { promotionProfit, promotionProfits } from "./promotion-report.js"
@@ -440,7 +441,6 @@ import {
   saveReturnRules,
 } from "./return-cases.js"
 import { policyInput, policySaveInput, rulesInput } from "./return-policy.js"
-import { pageTextInput, refreshPages, refreshPagesLater } from "./policy-pages.js"
 import {
   changeZone,
   configOverview,
@@ -905,7 +905,7 @@ export function createApp(deps: AppDeps) {
    */
   const tellLater = (
     storeId: string,
-    told: { conversationId: string; product: string }[],
+    told: { conversationId: string; messageId?: string | null; product: string }[],
     answer: string,
   ) => {
     if (told.length === 0) return
@@ -2593,7 +2593,14 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/ai/improve-text", async (c) => {
     const input = await bodyOf(c, rewriteInput)
     return c.json(
-      await improveText(deps.appDb, c.get("person"), c.req.param("id"), input, ai, c.req.raw.signal),
+      await improveText(
+        deps.appDb,
+        c.get("person"),
+        c.req.param("id"),
+        input,
+        ai,
+        c.req.raw.signal,
+      ),
     )
   })
   app.get("/api/stores/:id/products/:productId/ai", async (c) => {
@@ -2846,7 +2853,7 @@ export function createApp(deps: AppDeps) {
     return c.json(await quoteOrder(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   app.post("/api/stores/:id/orders", async (c) => {
-    const input = await bodyOf(c, orderInput)
+    const input = await bodyOf(c, teamOrderInput)
     const order = await createOrder(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ order }, 201)
   })
@@ -3172,10 +3179,16 @@ export function createApp(deps: AppDeps) {
     const person = c.get("person")
     await returnPolicyScreen(deps.appDb, person, id)
     if (!pagesModel)
-      return c.json(errorBody(c, "AI_UNAVAILABLE", "La IA no está disponible ahora. Intenta más tarde."), 503)
+      return c.json(
+        errorBody(c, "AI_UNAVAILABLE", "La IA no está disponible ahora. Intenta más tarde."),
+        503,
+      )
     const { written } = await refreshPages(deps.ownerDb, pagesModel, id, { force: true })
     if (!written)
-      return c.json(errorBody(c, "AI_FAILED", "La IA no pudo escribirlo ahora. Intenta de nuevo."), 502)
+      return c.json(
+        errorBody(c, "AI_FAILED", "La IA no pudo escribirlo ahora. Intenta de nuevo."),
+        502,
+      )
     return c.json(withPages(id, await returnPolicyScreen(deps.appDb, person, id)))
   })
   // «Editar el texto»: lo que corrige la persona queda tal cual; no se vuelve a escribir solo.
@@ -3824,7 +3837,7 @@ export function createApp(deps: AppDeps) {
     c.json(await newTestConversation(deps.appDb, c.get("person"), c.req.param("id")), 201),
   )
   app.get("/api/stores/:id/inbox", async (c) =>
-    c.json(await inbox(deps.appDb, c.get("person"), c.req.param("id"))),
+    c.json(await inbox(deps.appDb, c.get("person"), c.req.param("id"), c.req.query("q") ?? "")),
   )
   app.get("/api/stores/:id/inbox/:chatId/templates", async (c) => {
     const { id, chatId } = c.req.param()

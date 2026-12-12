@@ -59,7 +59,10 @@ escuchando() { netstat -ano 2>/dev/null | tr -d '\r' | grep -E "LISTENING" ; }
 pids_en() { escuchando | grep -E "[:.]$1[[:space:]]" | awk '{print $NF}' | sort -u; }
 
 # Toma el primer lugar libre: ningún puerto en uso ni reservado por Windows, y sin contenedores.
+# Con `solo_gestoria`, mira solo los puertos de gestorIA: Windows a veces reserva el bloque de las
+# bases de las clínicas (558xx) y gestorIA no lo usa.
 elegir_lugar() {
+  local solo=${1:-}
   mkdir -p "$LUGARES"
   local en_uso excluidos inicio b ocupado p
   en_uso=$(escuchando)
@@ -69,7 +72,9 @@ elegir_lugar() {
     b=$(( (inicio + k) % 90 + 10 ))
     puertos "$b"
     ocupado=0
-    for p in $TODOS; do
+    local mirar=$TODOS
+    [ "$solo" = solo_gestoria ] && mirar=$GESTORIA
+    for p in $mirar; do
       if echo "$en_uso" | grep -qE "[:.]$p[[:space:]]"; then ocupado=1; break; fi
       if echo "$excluidos" | awk -v p="$p" '$1 <= p && p <= $2 {f=1} END {exit !f}'; then ocupado=1; break; fi
     done
@@ -302,7 +307,7 @@ up_gestoria() {
   libres=$(powershell.exe -NoProfile -Command '[math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB,1)' 2>/dev/null | tr -d '\r')
   echo "memoria libre: ${libres:-?} GB"
 
-  elegir_lugar || falla "no hay un lugar libre"
+  elegir_lugar solo_gestoria || falla "no hay un lugar libre"
   local b=$LUGAR
   puertos "$b"
   # Una copia sin GESTORIA_E2E_PUERTO tiene el arnés fijo en 4710–4713: solo si están libres.

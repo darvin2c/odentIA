@@ -5,12 +5,16 @@ import {
   product,
   productPhoto,
   productVariant,
+  saleOrder,
+  storeDeliveryMethod,
+  storePaymentMethod,
   storeWhatsappNotice,
   storeWhatsappProfile,
 } from "@gestoria/db"
-import { and, asc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray } from "drizzle-orm"
 import { SOFI_ACTOR } from "./agent.js"
-import { WHATSAPP_ACTOR } from "./whatsapp.js"
+import { createOrderIn, orderInput } from "./orders.js"
+import { locationOnOrderIn, WHATSAPP_ACTOR } from "./whatsapp.js"
 import { mapsLink, type WhatsAppCartLine } from "./whatsapp-chat.js"
 
 /**
@@ -180,4 +184,89 @@ export async function seedDemoWhatsApp(tx: Db, storeId: string): Promise<void> {
       { storeId, notice: "delivered", enabled: false, updatedBy: "semilla-rosa" },
     ])
     .onConflictDoNothing()
+}
+
+/**
+ * La franja de la ubicación en la Bandeja (lienzo de la Bandeja, tablero «Enlace»): Carla tiene un
+ * pedido con reparto que todavía no sale, anotado antes de que mande su ubicación (sin el punto
+ * del mapa), y su ubicación quedó en él con la misma operación que usa un aviso de WhatsApp (`locationOnOrderIn`).
+ * Aparte de lo de arriba: una demo ya sembrada también lo recibe, una sola vez.
+ */
+export async function seedDemoWhatsAppLocation(tx: Db, storeId: string): Promise<void> {
+  const [carla] = await tx
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(and(eq(conversation.storeId, storeId), eq(conversation.customerName, "Carla Ríos")))
+  if (!carla) return
+  const [already] = await tx
+    .select({ id: saleOrder.id })
+    .from(saleOrder)
+    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.conversationId, carla.id)))
+  if (already) return
+  // El botín en la talla que más stock tiene: separarlo no le quita nada al resto de la demo.
+  const [boot] = await tx
+    .select({ id: productVariant.id, values: productVariant.optionValues })
+    .from(productVariant)
+    .innerJoin(product, eq(product.id, productVariant.productId))
+    .where(and(eq(productVariant.storeId, storeId), eq(product.name, "Botín de cuero marrón")))
+    .orderBy(desc(productVariant.stock))
+    .limit(1)
+  const [reparto] = await tx
+    .select({ id: storeDeliveryMethod.id })
+    .from(storeDeliveryMethod)
+    .where(
+      and(
+        eq(storeDeliveryMethod.storeId, storeId),
+        eq(storeDeliveryMethod.name, "Reparto en Lima"),
+      ),
+    )
+  const [yape] = await tx
+    .select({ id: storePaymentMethod.id })
+    .from(storePaymentMethod)
+    .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.name, "Yape")))
+  if (!boot || !reparto || !yape) return
+  const created = await createOrderIn(
+    tx,
+    storeId,
+    SOFI_ACTOR,
+    orderInput.parse({
+      channel: "whatsapp",
+      customerName: "Carla Ríos",
+      address: "Av. Primavera 1250, Surco",
+      deliveryMethodId: reparto.id,
+      zone: "Cerca",
+      paymentMethodId: yape.id,
+      lines: [{ variantId: boot.id, quantity: 1 }],
+    }),
+    { conversationId: carla.id },
+  )
+  await tx
+    .update(saleOrder)
+    .set({ createdAt: new Date(Date.now() - 6 * 60_000) })
+    .where(eq(saleOrder.id, created.id))
+  // Su ubicación (la que ya mandó) va al pedido, y el mensaje guarda a cuál.
+  const [location] = await tx
+    .select({ id: conversationMessage.id, detail: conversationMessage.detail })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.conversationId, carla.id),
+        eq(conversationMessage.author, "customer"),
+      ),
+    )
+    .orderBy(desc(conversationMessage.seq))
+    .limit(1)
+  const point = location?.detail.location as { latitude: number; longitude: number } | undefined
+  if (!location || !point) return
+  const placed = await locationOnOrderIn(
+    tx,
+    storeId,
+    carla.id,
+    mapsLink(point.latitude, point.longitude),
+  )
+  if (placed)
+    await tx
+      .update(conversationMessage)
+      .set({ detail: { ...location.detail, orders: [placed] } })
+      .where(eq(conversationMessage.id, location.id))
 }

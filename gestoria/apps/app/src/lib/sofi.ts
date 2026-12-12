@@ -141,6 +141,8 @@ export const DAYS = [
 ] as const
 
 export interface ConversationMessage {
+  /** El mensaje de la clienta que responde (de Sofi o del equipo): se dibuja citado. */
+  replyTo?: string
   attachment?: { type: string; name: string } | null
   sourceChatId?: string
   channel?: "whatsapp" | "instagram" | "messenger" | "test" | "web"
@@ -186,8 +188,27 @@ export interface ConversationMessage {
     label: string | null
     urls: { video: string; poster: string } | null
   }[]
-  /** Los pedidos que anotó Sofi con esta respuesta: van como tarjeta del carrito. */
+  /**
+   * Los pedidos que anotó Sofi con esta respuesta; en un mensaje de la clienta, el pedido anotado de
+   * su carrito de WhatsApp o donde quedó su ubicación. Debajo del mensaje, «Ver pedido».
+   */
   orders?: string[]
+  /** Su carrito de WhatsApp se puede anotar como pedido desde aquí (lo decide el servidor). */
+  canAnnotateCart?: true
+  /**
+   * La foto de la clienta es la captura anotada en un pago de un pedido de este chat (la misma
+   * huella de la imagen): debajo va su acción. `canConfirm` lo decide el servidor por el permiso.
+   */
+  payment?: {
+    orderId: string
+    orderNumber: string
+    paymentId: string
+    amountCents: number
+    status: "to_confirm" | "confirmed" | "mismatch"
+    confirmedBy?: string
+    confirmedAt?: string
+    canConfirm: boolean
+  }
   /** De qué dato de la ficha salió la respuesta («Qué usó Sofi»), con dónde se completa. */
   used?: { label: string; target: string }[]
   /** Lo que no supo y le preguntó a la tienda. */
@@ -205,6 +226,16 @@ export interface ConversationView {
   /** Lo que costó el modelo: solo para quien ve Reportes. */
   costMicros?: number
   messages: ConversationMessage[]
+  /** Lo que espera a una persona, en el mensaje de la clienta: la Bandeja lo marca ahí. */
+  topics?: {
+    id: string
+    reason: string
+    said: string | null
+    messageId: string | null
+    /** Lo que Sofi no supo y quien responde puede enseñarle (con permiso de Configuración). */
+    teachable?: boolean
+    createdAt: string
+  }[]
   /**
    * Lo que Sofi anotó en la ficha desde esta conversación (el permiso o la baja, ADR 0240), para
    * decirlo en el hilo en su momento. Opcional: lo suma el servidor.
@@ -214,6 +245,8 @@ export interface ConversationView {
   brief?: BriefLine | null
   orders: {
     id: string
+    /** El chat del pedido (con chats unidos, el de este pedido). */
+    chatId?: string | null
     number: string
     state: OrderState
     step: OrderStep
@@ -316,7 +349,14 @@ export type WhatsAppBit =
   | {
       kind: "cart"
       kept: number
-      lines: { name: string | null; code: string; quantity: number; soldOut: boolean }[]
+      lines: {
+        name: string | null
+        code: string
+        quantity: number
+        soldOut: boolean
+        /** La variante que se reconoció al llegar; nula si el código no está en el catálogo. */
+        variantId?: string | null
+      }[]
     }
   | { kind: "tapped"; title: string; product?: string | null }
   | { kind: "products"; currency: string; cards: { name: string; priceCents: number }[] }

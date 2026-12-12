@@ -12,7 +12,8 @@ import { Link, useSearch } from "@tanstack/react-router"
 import { CircleCheck } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { z } from "zod"
-import { SimilarQueue } from "./customers"
+import { SimilarQueue } from "./customer-sections"
+import { namesOf } from "./inbox-questions"
 import { api } from "./lib/api"
 import { LINK_DOMAIN } from "./lib/brand"
 import { fromWhom } from "./lib/cash"
@@ -197,7 +198,7 @@ const TAGS: Record<ToDoItem["kind"], string> = {
   question: "Sofi no supo",
   restock: "Reponer",
   return_case: "Cambio",
-  topic: "Reclamo",
+  topic: "Para ti",
 }
 
 function ToDo({
@@ -373,10 +374,8 @@ function ToDoLine({
       ) : (
         <>
           <strong className="font-semibold">«{item.question}»</strong> · {item.product}.{" "}
-          {item.people > 1
-            ? `${item.people} clientas esperan`
-            : `${item.customer ?? "Una clienta"} te espera`}{" "}
-          · {sinceText(item.askedAt)}
+          {namesOf(item.askers)} {item.askers.length > 1 ? "esperan" : "espera"} ·{" "}
+          {sinceText(item.askedAt)}
         </>
       )
       action = (
@@ -463,7 +462,7 @@ function AnswerQuestion({
             body: { ...body, ids: item.ids },
           }),
   })
-  const who = item.people > 1 ? `las ${item.people} clientas` : (item.customer ?? "la clienta")
+  const who = namesOf(item.askers)
   const form = useAppForm({
     defaultValues: { answer: proposal?.answer ?? "", tell: true, save: true },
     validators: {
@@ -504,11 +503,10 @@ function AnswerQuestion({
       <FieldGroup className="gap-5">
         <form.AppField name="answer">
           {(field) => (
-            <field.TextareaField
+            <field.FormattedTextField
               label="Tu respuesta"
-              rows={3}
+              profile="whatsapp"
               maxLength={1000}
-              autoFocus
               description="Escríbela una vez. Sofi se lo dice con sus palabras, sin agregar datos."
             />
           )}

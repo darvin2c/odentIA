@@ -1,3 +1,4 @@
+import "./sofi-orb.css"
 import { useId } from "react"
 
 /** Cómo mira Sofi: atenta (por defecto), feliz (ojos en arco) o decidida (cejas). */
@@ -8,7 +9,8 @@ const BODY =
 
 /**
  * Sofi: el globo de chat de vidrio con ojos de la web de gestorIA, del color de la tienda
- * (`--vv-brand`, tablero 16 y decisión 27 del lienzo de pasarelas). Es solo dibujo: el botón que
+ * (`--vv-brand`, tablero 16 y decisión 27 del lienzo de pasarelas; en el panel, como la Bandeja, el
+ * color de la app). Es solo dibujo: el botón que
  * la lleva dice lo que hace. Cada uno tiene sus propios ids, para que dos en la página no se pisen.
  */
 export function SofiOrb({ size = 40, mood = "attentive" }: { size?: number; mood?: SofiMood }) {
@@ -49,29 +51,53 @@ export function SofiOrb({ size = 40, mood = "attentive" }: { size?: number; mood
     >
       <defs>
         <linearGradient id={`base${id}`} x1=".12" y1="0" x2=".88" y2="1">
-          <stop offset="0" style={{ stopColor: "color-mix(in oklab, var(--vv-brand) 58%, white)" }} />
-          <stop offset=".42" style={{ stopColor: "color-mix(in oklab, var(--vv-brand) 92%, white)" }} />
-          <stop offset="1" style={{ stopColor: "color-mix(in oklab, var(--vv-brand) 82%, black)" }} />
+          <stop
+            offset="0"
+            style={{ stopColor: "color-mix(in oklab, var(--vv-brand, var(--primary)) 58%, white)" }}
+          />
+          <stop
+            offset=".42"
+            style={{ stopColor: "color-mix(in oklab, var(--vv-brand, var(--primary)) 92%, white)" }}
+          />
+          <stop
+            offset="1"
+            style={{ stopColor: "color-mix(in oklab, var(--vv-brand, var(--primary)) 82%, black)" }}
+          />
         </linearGradient>
         <radialGradient id={`glow${id}`} cx=".5" cy=".5" r=".5">
           <stop
             offset="0"
-            style={{ stopColor: "color-mix(in oklab, var(--vv-brand) 38%, #fff4c9)", stopOpacity: 0.95 }}
+            style={{
+              stopColor: "color-mix(in oklab, var(--vv-brand, var(--primary)) 38%, #fff4c9)",
+              stopOpacity: 0.95,
+            }}
           />
           <stop
             offset=".55"
-            style={{ stopColor: "color-mix(in oklab, var(--vv-brand) 55%, #fff4c9)", stopOpacity: 0.45 }}
+            style={{
+              stopColor: "color-mix(in oklab, var(--vv-brand, var(--primary)) 55%, #fff4c9)",
+              stopOpacity: 0.45,
+            }}
           />
-          <stop offset="1" style={{ stopColor: "var(--vv-brand)", stopOpacity: 0 }} />
+          <stop
+            offset="1"
+            style={{ stopColor: "var(--vv-brand, var(--primary))", stopOpacity: 0 }}
+          />
         </radialGradient>
         <radialGradient id={`deep${id}`} cx=".5" cy=".5" r=".5">
           <stop
             offset="0"
-            style={{ stopColor: "color-mix(in oklab, var(--vv-brand) 72%, black)", stopOpacity: 0.42 }}
+            style={{
+              stopColor: "color-mix(in oklab, var(--vv-brand, var(--primary)) 72%, black)",
+              stopOpacity: 0.42,
+            }}
           />
           <stop
             offset="1"
-            style={{ stopColor: "color-mix(in oklab, var(--vv-brand) 72%, black)", stopOpacity: 0 }}
+            style={{
+              stopColor: "color-mix(in oklab, var(--vv-brand, var(--primary)) 72%, black)",
+              stopOpacity: 0,
+            }}
           />
         </radialGradient>
         <linearGradient id={`rim${id}`} x1="0" y1="0" x2=".6" y2="1">
@@ -98,7 +124,14 @@ export function SofiOrb({ size = 40, mood = "attentive" }: { size?: number; mood
         <g clipPath={ref("clip")}>
           <ellipse cx="86" cy="78" rx="50" ry="36" fill={ref("glow")} />
           <ellipse cx="42" cy="56" rx="40" ry="34" fill={ref("deep")} />
-          <path d={BODY} fill="none" stroke="#fff" strokeWidth="7" opacity=".6" filter={ref("b2")} />
+          <path
+            d={BODY}
+            fill="none"
+            stroke="#fff"
+            strokeWidth="7"
+            opacity=".6"
+            filter={ref("b2")}
+          />
           <path
             d="M20 34C31 15 58 7 88 13"
             fill="none"

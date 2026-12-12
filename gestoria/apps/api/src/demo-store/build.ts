@@ -1,12 +1,15 @@
+import { existsSync } from "node:fs"
 import {
   accountCopy,
   agentGap,
   conversation,
   conversationMessage,
+  conversationTopic,
   customer,
   type Db,
   type MessageAuthor,
   orderPaymentCheck,
+  POLICY_PARTS,
   product,
   productLink,
   productPhoto,
@@ -19,19 +22,18 @@ import {
   store,
   storeAgent,
   storeAgentAnswer,
+  storeCourier,
   storeDeliveryMethod,
   storeImage,
   storeLink,
   storeMember,
   storePaymentMethod,
   storePaymentQr,
-  POLICY_PARTS,
   storeReturnPolicy,
   storeReturnRule,
   storeSetup,
 } from "@gestoria/db"
-import { existsSync } from "node:fs"
-import { and, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "../account.js"
 import { ARGOS_ACTOR, SOFI_ACTOR } from "../agent.js"
@@ -155,14 +157,12 @@ export async function fillDemoStoreIn(
       contactWhatsapp: fictionPhone(810).replace(/\s/g, ""),
     })
     .where(eq(store.id, storeId))
-  await tx
-    .insert(storeLink)
-    .values({
-      name: demoLinkName(input.name, storeId),
-      storeId,
-      current: true,
-      createdBy: owner.userId,
-    })
+  await tx.insert(storeLink).values({
+    name: demoLinkName(input.name, storeId),
+    storeId,
+    current: true,
+    createdBy: owner.userId,
+  })
   await tx.insert(storeImage).values([
     {
       storeId,
@@ -635,6 +635,28 @@ export async function fillDemoStoreIn(
     teamHours: { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00" },
     updatedBy: owner.userId,
   })
+  /** Lo que Sofi dejó a una persona, marcado en el primer mensaje de la clienta de ese chat. */
+  const markForPerson = async (conversationId: string, reason: string) => {
+    const [first] = await tx
+      .select({ id: conversationMessage.id, text: conversationMessage.text })
+      .from(conversationMessage)
+      .where(
+        and(
+          eq(conversationMessage.conversationId, conversationId),
+          eq(conversationMessage.author, "customer"),
+        ),
+      )
+      .orderBy(asc(conversationMessage.seq))
+      .limit(1)
+    await tx.insert(conversationTopic).values({
+      storeId,
+      conversationId,
+      reason,
+      said: first?.text.slice(0, 500) ?? null,
+      askedMessageIds: first ? [first.id] : [],
+      createdBy: SOFI_ACTOR,
+    })
+  }
   const talk = async (
     channel: "whatsapp" | "instagram" | "messenger",
     customerName: string,
@@ -764,6 +786,24 @@ export async function fillDemoStoreIn(
     },
     5,
   )
+  // «Anotado.»: el mensaje con que Sofi anotó el pedido lo lleva (`detail.orders`), como cuando lo
+  // anota de verdad; en la Bandeja sale debajo «Pedido … · lo anotó Sofi» con «Ver pedido».
+  const [noted] = await tx
+    .select({ id: conversationMessage.id })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.conversationId, unpaid),
+        eq(conversationMessage.author, "sofi" satisfies MessageAuthor),
+      ),
+    )
+    .orderBy(desc(conversationMessage.seq))
+    .limit(1)
+  if (noted)
+    await tx
+      .update(conversationMessage)
+      .set({ detail: { orders: [unpaidOrder.id] } })
+      .where(eq(conversationMessage.id, noted.id))
   await tx.insert(conversationMessage).values({
     storeId,
     conversationId: unpaid,
@@ -792,10 +832,44 @@ export async function fillDemoStoreIn(
     ],
     { handler: "person", closedAt: new Date(Date.now() - 29 * HOUR) },
   )
-  await talk("whatsapp", "Luis Paredes", 1, sofi.complaint.lines, {
-    handler: "person",
-    waitingReason: sofi.complaint.reason,
-  })
+  // Sofi nunca se calla (ADR 0247): el reclamo queda marcado en su mensaje para una persona. Su
+  // pedido del chat ya se entregó: en la Bandeja tiene «Cambio o devolución» a la vista.
+  const complaint = await talk("whatsapp", "Luis Paredes", 1, sofi.complaint.lines)
+  const complained = await sofiOrder(
+    complaint,
+    {
+      customerName: "Luis Paredes",
+      address: "Av. Benavides 1180, Surco",
+      lines: [{ variantId: variant(sofi.complaint.pick), quantity: 1 }],
+    },
+    72,
+  )
+  await confirm(complained.id, complained.totalCents, "00981122")
+  await shipAndDeliver(complained.id)
+  await markForPerson(complaint, sofi.complaint.reason)
+  // Pagado por el chat y por salir hoy, sin repartidor: en la Bandeja, «Elegir repartidor» con
+  // los de la tienda y cuántas entregas lleva cada uno.
+  const toShip = await talk("whatsapp", "Carmen Díaz", 3, [
+    ["customer", "Listo, ya te pagué por Yape."],
+    ["sofi", "¡Gracias, Carmen! Ya está confirmado. Te aviso cuando salga tu pedido."],
+  ])
+  const toShipOrder = await sofiOrder(
+    toShip,
+    {
+      customerName: "Carmen Díaz",
+      address: "Jr. Huiracocha 1320, Jesús María",
+      lines: [{ variantId: variant(recipe.orders.paidToo), quantity: 1 }],
+      deliverOn: today,
+    },
+    3,
+  )
+  await confirm(toShipOrder.id, toShipOrder.totalCents, "00775544")
+  // Los repartidores de la tienda, sin cuenta en gestorIA Reparto: se eligen por su nombre.
+  await tx
+    .insert(storeCourier)
+    .values(
+      ["Kevin Ramos", "Luis Torres"].map((name) => ({ storeId, name, createdBy: owner.userId })),
+    )
   // «Lo que sabe» y «Lo que aprendió»: lo que preguntaron sin respuesta, cada una en su chat.
   await tx.insert(storeAgentAnswer).values(
     sofi.answers.map(([question, answer]) => ({
@@ -818,8 +892,6 @@ export async function fillDemoStoreIn(
         createdAt: new Date(at),
         updatedAt: new Date(at + 60_000),
         lastCustomerAt: new Date(at),
-        handler: "person",
-        waitingReason: "No sabe la respuesta",
       })
       .returning({ id: conversation.id })
     await tx.insert(conversationMessage).values([
@@ -835,10 +907,10 @@ export async function fillDemoStoreIn(
         storeId,
         conversationId: row!.id,
         author: "sofi",
-        text: "Déjame consultarlo con el equipo. Te paso con una persona del equipo, que te escribe por aquí en un momento.",
+        text: "No lo tengo confirmado: eso te lo responde una persona del equipo por aquí. ¿Te ayudo con algo más mientras?",
         delivery: "unsent",
         actorUserId: SOFI_ACTOR,
-        detail: { handoff: "No sabe la respuesta", question },
+        detail: { topic: "No sabe la respuesta", question },
         createdAt: new Date(at + 60_000),
       },
     ])
@@ -850,6 +922,7 @@ export async function fillDemoStoreIn(
       createdBy: SOFI_ACTOR,
       createdAt: new Date(at + 60_000),
     })
+    await markForPerson(row!.id, `Sofi no lo sabe: ${question}`)
   }
 
   /* ---------------------------------------------------------------- Argos */

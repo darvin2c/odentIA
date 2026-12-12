@@ -6,9 +6,11 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./environment"
 /**
  * «Sofi no supo» (lienzo «La ficha del producto», tablero 12), contra su servidor y su base de
  * verdad: dos clientas preguntan en chats de verdad algo que la ficha no dice; Sofi (el modelo de
- * desarrollo, por su misma tubería) no lo inventa y lo deja a la tienda. En Inicio, «Te toca» lo
- * muestra en una sola línea («2 clientas esperan»), se responde una vez con «Responder», Sofi se
- * lo dice a cada una y queda en la ficha, en «Preguntas respondidas».
+ * desarrollo, por su misma tubería) no lo inventa, lo deja a la tienda y sigue atendiendo. En la
+ * Bandeja queda marcado en el mensaje de cada una, con su nombre («1 mensaje para ti»; lienzo
+ * «La Bandeja con AI Elements», tablero 06). En Inicio, «Te toca» lo muestra en una sola línea con
+ * los dos nombres, se responde una vez con «Responder», Sofi se lo dice a cada una y queda en la
+ * ficha, en «Preguntas respondidas».
  */
 
 const SHOTS = resolve("capturas")
@@ -89,13 +91,37 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
     const sofi = (said.conversation.messages as { author: string; text: string }[]).at(-1)!
     expect(sofi.text).toContain("No lo tengo confirmado. Le pregunto a la tienda y te escribo")
 
+    // La Bandeja: marcado en el chat de Carla, que sigue con Sofi, con quién más lo preguntó.
+    await page.setViewportSize(DESKTOP)
+    await page.goto(`${BASE}/inbox`)
+    // Un mensaje para una persona pone el chat en «Te esperan», aunque Sofi siga atendiéndolo.
+    await page.getByRole("tab", { name: /^Te esperan/ }).click()
+    await page.getByRole("button", { name: /Carla.*1 mensaje para ti/ }).click()
+    // La pregunta va en su mensaje, con «Responder» ahí mismo.
+    const thread = page.getByRole("region", { name: "Mensajes" })
+    await expect(thread).toContainText(
+      "Sofi no tiene en la ficha de Sandalia de tiras «¿Destiñe al lavarla?» y lo dejó para ti.",
+    )
+    const asked = page.getByRole("button", { name: "1 mensaje espera tu respuesta Ir al primero" })
+    await expect(asked).toBeVisible()
+    await thread.getByRole("button", { name: "Responder", exact: true }).click()
+    const answer = page.getByRole("region", {
+      name: "Respuesta para la ficha de Sandalia de tiras",
+    })
+    await expect(answer).toContainText("Sofi se la envía a Carla y Valeria, en su chat.")
+    await expect(answer).toContainText("preguntó a las")
+    await noSideScroll(page)
+    await shot(page, "sofi-no-supo-bandeja-1440")
+    await answer.getByRole("button", { name: "Cancelar" }).click()
+    await expect(asked).toBeVisible()
+
     // «Te toca»: una sola línea para las dos, con su único botón.
     await page.setViewportSize(DESKTOP)
     await page.goto(BASE)
     const toDo = page.getByRole("region", { name: "Te toca" })
     const line = toDo.getByRole("listitem").filter({ hasText: "«¿Destiñe al lavarla?»" })
     await expect(line).toHaveCount(1)
-    await expect(line.getByText(/2 clientas esperan/)).toBeVisible()
+    await expect(line.getByText(/Carla y Valeria esperan/)).toBeVisible()
     await noSideScroll(page)
     await shot(page, "sofi-no-supo-te-toca-1440")
     await line.getByRole("button", { name: "Responder" }).click()
@@ -109,7 +135,7 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
     await shot(page, "sofi-no-supo-responder-1440")
     await form.getByRole("button", { name: "Responder" }).click()
     await expect(
-      page.getByText("Respondido. Sofi se lo escribe a las 2 clientas, si atiende su chat."),
+      page.getByText("Respondido. Sofi se lo escribe a Carla y Valeria, si atiende su chat."),
     ).toBeVisible()
     await expect(line).toHaveCount(0)
 
@@ -155,6 +181,8 @@ test("una respuesta a medias en la ficha no se pierde al salir sin avisar", asyn
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
   const box = page.getByRole("textbox", { name: "Tu respuesta a «¿Viene en caja?»" })
+  // Es el editor con formato: baja aparte, así que se espera a que esté para escribir en él.
+  await expect(box).toHaveAttribute("contenteditable", "true")
   await box.fill("Sí, viene en")
   // Salir por el menú pregunta, como en «Te toca», y dice qué se pierde.
   await page
@@ -168,7 +196,7 @@ test("una respuesta a medias en la ficha no se pierde al salir sin avisar", asyn
   ).toBeVisible()
   await shot(page, "sofi-no-supo-a-medias-1440")
   await ask.getByRole("button", { name: "Seguir aquí" }).click()
-  await expect(box).toHaveValue("Sí, viene en")
+  await expect(box).toHaveText("Sí, viene en")
   // Ya enviada, salir no pregunta.
   await box.fill("Sí, viene en su caja.")
   await page.getByRole("button", { name: "Guardar en la ficha" }).click()

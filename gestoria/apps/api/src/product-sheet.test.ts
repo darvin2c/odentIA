@@ -751,6 +751,34 @@ describe("lo que Sofi no supo (decisión 11)", () => {
     expect((await call("lucia", "GET", `${base}/questions`)).json.questions).toEqual([])
   })
 
+  it("lo que Sofi espera nombra a cada persona que preguntó, con su chat", async () => {
+    const product = await newProduct("Zapatilla urbana")
+    const chats = await db.ownerDb
+      .insert(conversation)
+      .values([
+        { storeId, channel: "whatsapp", customerName: "Mónica Díaz", createdBy: "sofi" },
+        { storeId, channel: "instagram", customerName: null, createdBy: "sofi" },
+      ])
+      .returning({ id: conversation.id })
+    for (const chat of chats)
+      await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+        addQuestionIn(tx, storeId, SOFI_ACTOR, {
+          productId: product,
+          conversationId: chat.id,
+          question: "¿Destiñe al lavarla?",
+        }),
+      )
+    const waiting = await call("lucia", "GET", `${base}/questions/waiting`)
+    const line = waiting.json.lines.find((row: { productId: string }) => row.productId === product)
+    expect(line).toMatchObject({
+      people: 2,
+      askers: [
+        { conversationId: chats[0]!.id, customer: "Mónica Díaz", channel: "whatsapp" },
+        { conversationId: chats[1]!.id, customer: null, channel: "instagram" },
+      ],
+    })
+  })
+
   it("el Dueño la saca de la ficha o anota una que ya sabe", async () => {
     const removed = await call("rosa", "POST", `${base}/questions/${questionId}/remove`)
     expect(removed.json.product.questions[0].savedAt).toBeNull()

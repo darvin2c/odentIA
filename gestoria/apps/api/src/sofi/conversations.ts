@@ -1,13 +1,16 @@
 import {
   type ArgosAction,
+  accountCopy,
   argosActionSetting,
   conversation,
   conversationMessage,
   conversationPhoto,
+  conversationTopic,
   customerConsent,
   type Db,
   MAX_PHOTO_BYTES,
   messageAttachment,
+  orderPayment,
   type PaymentKind,
   product,
   productVideo,
@@ -21,7 +24,7 @@ import {
   storeWhatsapp,
   whatsappSend,
 } from "@gestoria/db"
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "../account.js"
 import { agentName, SOFI_ACTOR } from "../agent.js"
@@ -35,13 +38,14 @@ import { videoFile } from "../keys.js"
 import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../media.js"
 import { formatMoney } from "../money.js"
 import { type OrderStep, stepSql } from "../order-steps.js"
-import { createOrderIn, orderInput, payTestOrderIn, quoteOrderIn } from "../orders.js"
+import { cartOrdersOf, createOrderIn, orderInput, payTestOrderIn, quoteOrderIn } from "../orders.js"
 import { can, type StoreSeat } from "../permissions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { inStore, StoreError } from "../stores.js"
 import { momentWords, storeClockIn } from "../time.js"
 import { whatsappViewOf } from "../whatsapp-chat.js"
 import { briefLineIn } from "./assignment.js"
+import { isTeachableTopic } from "./knowledge.js"
 import {
   choicesInput,
   choicesOf,
@@ -520,6 +524,76 @@ function usageOf(detail: Record<string, unknown>) {
 }
 
 /**
+ * La captura de pago de cada foto de la clienta: solo si su huella (SHA-256) es la de la captura
+ * anotada en un pago de un pedido de esta conversación y de esta tienda. Una consulta por hilo; nunca
+ * se adivina por el texto ni por el monto. Si la misma imagen está en varios pagos, gana la que
+ * espera confirmación y, después, la más nueva.
+ */
+async function paymentsOfPhotosIn(
+  tx: Db,
+  storeId: string,
+  orders: { id: string; number: string }[],
+  photoMessageIds: string[],
+) {
+  const found = new Map<
+    string,
+    {
+      orderId: string
+      orderNumber: string
+      paymentId: string
+      amountCents: number
+      status: "to_confirm" | "confirmed" | "mismatch"
+      confirmedBy?: string
+      confirmedAt?: string
+    }
+  >()
+  if (!orders.length || !photoMessageIds.length) return found
+  const numbers = new Map(orders.map((o) => [o.id, o.number]))
+  const rows = await tx
+    .select({
+      messageId: conversationPhoto.messageId,
+      orderId: orderPayment.orderId,
+      paymentId: orderPayment.id,
+      amountCents: orderPayment.amountCents,
+      status: orderPayment.status,
+      reviewedAt: orderPayment.reviewedAt,
+      reviewer: accountCopy.name,
+    })
+    .from(conversationPhoto)
+    .innerJoin(
+      orderPayment,
+      and(
+        eq(orderPayment.storeId, conversationPhoto.storeId),
+        sql`${orderPayment.photoSha256} = ${conversationPhoto.sha256}`,
+      ),
+    )
+    .leftJoin(accountCopy, eq(accountCopy.userId, orderPayment.reviewedBy))
+    .where(
+      and(
+        eq(conversationPhoto.storeId, storeId),
+        inArray(conversationPhoto.messageId, photoMessageIds),
+        inArray(orderPayment.orderId, [...numbers.keys()]),
+      ),
+    )
+    .orderBy(sql`(${orderPayment.status} = 'to_confirm') desc`, desc(orderPayment.createdAt))
+  for (const row of rows) {
+    if (found.has(row.messageId)) continue
+    found.set(row.messageId, {
+      orderId: row.orderId,
+      orderNumber: numbers.get(row.orderId)!,
+      paymentId: row.paymentId,
+      amountCents: row.amountCents,
+      status: row.status,
+      ...(row.status === "confirmed" && row.reviewer ? { confirmedBy: row.reviewer } : {}),
+      ...(row.status === "confirmed" && row.reviewedAt
+        ? { confirmedAt: row.reviewedAt.toISOString() }
+        : {}),
+    })
+  }
+  return found
+}
+
+/**
  * Una conversación como la ve quien tiene `role`. La de «Probar a Sofi» es de Configuración: solo
  * la abre quien la cambia, aunque atender (`sales.handle`) abra las de verdad. Lo que costó el
  * modelo, solo con `reports.view`.
@@ -591,6 +665,7 @@ async function viewIn(
   const orders = await tx
     .select({
       id: saleOrder.id,
+      chatId: saleOrder.conversationId,
       number: saleOrder.code,
       state: saleOrder.state,
       /** El paso que se ve (`order-steps.ts`): el mismo de Pedidos. */
@@ -600,6 +675,7 @@ async function viewIn(
       /** La moneda con que nació: una prueba de antes de cambiarla sigue en la suya. */
       currency: saleOrder.currency,
       test: saleOrder.test,
+      createdAt: saleOrder.createdAt,
     })
     .from(saleOrder)
     .where(and(eq(saleOrder.storeId, storeId), inArray(saleOrder.conversationId, linked)))
@@ -642,6 +718,33 @@ async function viewIn(
         ).map((r) => r.messageId)
       : [],
   )
+  const paymentByMessage = await paymentsOfPhotosIn(
+    tx,
+    storeId,
+    orders.map((o) => ({ id: o.id, number: o.number })),
+    [...withPhoto],
+  )
+  const canConfirm = can(role, "payments.confirm")
+  const cartsAnnotated = await cartLinksIn(tx, storeId, messages, orders, can(role, "sales.handle"))
+  // Lo que espera a una persona, en el mensaje de la clienta (ADR 0247): la Bandeja lo marca ahí.
+  const topics = await tx
+    .select({
+      id: conversationTopic.id,
+      reason: conversationTopic.reason,
+      said: conversationTopic.said,
+      messageId: sql<string | null>`${conversationTopic.askedMessageIds}[1]`,
+      orderId: conversationTopic.orderId,
+      createdAt: conversationTopic.createdAt,
+    })
+    .from(conversationTopic)
+    .where(
+      and(
+        eq(conversationTopic.storeId, storeId),
+        inArray(conversationTopic.conversationId, linked),
+        isNull(conversationTopic.closedAt),
+      ),
+    )
+    .orderBy(asc(conversationTopic.createdAt))
   const cost = messages.reduce(
     (sum, m) => sum + (typeof m.detail.costMicros === "number" ? m.detail.costMicros : 0),
     0,
@@ -669,6 +772,10 @@ async function viewIn(
         followUp: m.followUp,
         byArgos: agentName(m.actorUserId) === "Argos",
         ...(m.author === "customer" ? { hasPhoto: withPhoto.has(m.id) } : {}),
+        // La captura de un pago que ya se anotó en un pedido de esta tienda: su acción va debajo.
+        ...(paymentByMessage.has(m.id)
+          ? { payment: { ...paymentByMessage.get(m.id)!, canConfirm } }
+          : {}),
         ...(m.author === "sofi"
           ? {
               basis: basisOf(m.detail, seesCost),
@@ -680,15 +787,27 @@ async function viewIn(
             }
           : {}),
         ...(m.author === "customer" && Array.isArray(m.detail.cart) ? { fromCart: true } : {}),
+        // El pedido donde quedó su ubicación (lo anotó el sistema al llegar) o el que se anotó de su
+        // carrito de WhatsApp (la historia del pedido), y si el carrito todavía se puede anotar.
+        ...(m.author === "customer" ? customerLinksOf(m, cartsAnnotated) : {}),
+        // El mensaje de la clienta que responde: se dibuja citado.
+        ...(m.author !== "customer" && typeof m.detail.replyTo === "string"
+          ? { replyTo: m.detail.replyTo }
+          : {}),
         // Lo que solo existe en WhatsApp, dibujado como lo que es (lienzo de WhatsApp, tablero 05).
         ...(channelByChat.get(m.conversationId) === "whatsapp"
           ? { whatsapp: whatsappViewOf(m.author, m.text, m.detail) }
           : {}),
       })),
     ),
-    orders: orders.map((o) => ({
+    orders: orders.map(({ createdAt: _createdAt, ...o }) => ({
       ...o,
       balance: balances.get(o.id) ?? unpaidBalance(o.totalCents),
+    })),
+    // «teachable»: lo que Sofi no supo y quien responde puede enseñarle a Sofi (Configuración).
+    topics: topics.map(({ orderId, ...topic }) => ({
+      ...topic,
+      teachable: can(role, "settings") && isTeachableTopic({ reason: topic.reason, orderId }),
     })),
     consentNotes: consents.map((c) => ({
       id: c.id,
@@ -697,6 +816,68 @@ async function viewIn(
       messageId: c.messageId,
     })),
   }
+}
+
+type MessageRow = typeof conversationMessage.$inferSelect
+
+/**
+ * Los carritos de WhatsApp del hilo: el pedido vivo que se anotó de cada uno (`cartOrdersOf`, de la
+ * historia del pedido) y los que todavía se pueden anotar. Se ofrece «Anotar este carrito» solo con
+ * permiso, si algo del carrito es del catálogo y si en su chat no se anotó después otro pedido vivo
+ * (Sofi lo pudo anotar: su mensaje ya lo dice). Lo último solo esconde el botón; el vínculo es el
+ * de la historia.
+ */
+async function cartLinksIn(
+  tx: Db,
+  storeId: string,
+  messages: MessageRow[],
+  orders: { id: string; chatId: string | null; state: string; createdAt: Date }[],
+  canOrder: boolean,
+) {
+  const carts = messages.filter(
+    (m) => m.author === "customer" && Array.isArray(m.detail.whatsappCart),
+  )
+  const linked = new Map<string, string>()
+  for (const row of await cartOrdersOf(
+    tx,
+    storeId,
+    carts.map((m) => m.id),
+    orders.map((o) => o.id),
+  ))
+    if (!linked.has(row.messageId)) linked.set(row.messageId, row.orderId)
+  const open = new Set(
+    canOrder
+      ? carts
+          .filter(
+            (m) =>
+              !linked.has(m.id) &&
+              (m.detail.whatsappCart as { variantId?: unknown }[]).some(
+                (line) => typeof line.variantId === "string",
+              ) &&
+              !orders.some(
+                (o) =>
+                  o.chatId === m.conversationId &&
+                  o.state !== "cancelled" &&
+                  o.createdAt > m.createdAt,
+              ),
+          )
+          .map((m) => m.id)
+      : [],
+  )
+  return { linked, open }
+}
+
+function customerLinksOf(
+  m: MessageRow,
+  carts: { linked: Map<string, string>; open: Set<string> },
+): { orders?: string[]; canAnnotateCart?: true } {
+  const fromCart = carts.linked.get(m.id)
+  if (fromCart) return { orders: [fromCart] }
+  if (carts.open.has(m.id)) return { canAnnotateCart: true }
+  const placed = Array.isArray(m.detail.location ? m.detail.orders : null)
+    ? (m.detail.orders as unknown[]).filter((id): id is string => typeof id === "string")
+    : []
+  return placed.length ? { orders: placed } : {}
 }
 
 export async function conversationView(
@@ -1187,14 +1368,15 @@ export async function payTestOrder(
 export async function tellAnswer(
   sofi: SofiDeps,
   storeId: string,
-  told: { conversationId: string; product: string }[],
+  told: { conversationId: string; messageId?: string | null; product: string }[],
   answerText: string,
 ): Promise<{ told: number }> {
   let count = 0
   // La pregunta la escribió la clienta: no va en el aviso (es de sistema). Va el producto, que es
   // de la tienda, y la respuesta, que es lo único cuyos importes se pueden repetir.
-  for (const { conversationId, product: name } of told) {
+  for (const { conversationId, messageId, product: name } of told) {
     const result = await answer(sofi, storeId, conversationId, {
+      replyTo: messageId ?? null,
       text: `La tienda respondió lo que preguntó la clienta de «${name}»: «${answerText}». Díselo con tus palabras, sin agregar nada que no diga la respuesta, y sigue con la venta.`,
     })
     if (result.status === "replied") count += 1

@@ -2216,6 +2216,11 @@ export const productQuestion = pgTable(
     storeId: uuid("store_id").notNull(),
     productId: uuid("product_id").notNull(),
     conversationId: uuid("conversation_id"),
+    /**
+     * El mensaje de la clienta que la hizo: la marca del chat va en él y la respuesta lo cita.
+     * Null en las de antes y en las que anotó una persona.
+     */
+    messageId: uuid("message_id"),
     question: text("question").notNull(),
     askedBy: text("asked_by").notNull(),
     askedAt: timestamp("asked_at", { withTimezone: true }).notNull().defaultNow(),
