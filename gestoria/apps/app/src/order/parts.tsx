@@ -40,7 +40,7 @@ import {
 import { caseEventText, caseOpen } from "../lib/return-cases"
 import { money } from "../lib/store"
 import { agencySite } from "../lib/zones"
-import { Photo, ReceiptImage, StepBadge } from "../parts"
+import { AddressText, Photo, ReceiptImage, StepBadge } from "../parts"
 import { useStoreContext } from "../stores"
 
 /**
@@ -737,7 +737,11 @@ export function Delivery({ order }: { order: OrderDetail }) {
               .filter(Boolean)
               .join(" · ")}
           </span>
-          {order.address ? <span className="text-muted-foreground">{order.address}</span> : null}
+          {order.address ? (
+            <span className="text-muted-foreground">
+              <AddressText address={order.address} />
+            </span>
+          ) : null}
           {parcel && order.tracking && site ? (
             <a
               className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"

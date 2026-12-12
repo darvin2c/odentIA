@@ -40,7 +40,7 @@ import type { OrderChannel } from "./lib/orders"
 import { type CustomerCampaigns, respondsText, shortDate } from "./lib/profile"
 import { money } from "./lib/store"
 import { NewOrderSheet, type OrderDraft } from "./orders"
-import { StepBadge } from "./parts"
+import { AddressText, StepBadge } from "./parts"
 import { ProfileCard, useProfileLayout } from "./profile"
 import { useStoreContext } from "./stores"
 
@@ -452,7 +452,8 @@ export function CustomerAddresses({ customer }: { customer: CustomerDetail }) {
     <ul className="flex flex-col gap-1 text-sm">
       {customer.addresses.map((a, i) => (
         <li key={`${a.deliveryName}-${a.zone}-${a.address}`} className="break-words">
-          {[a.address, a.zone].filter(Boolean).join(" · ")}
+          <AddressText address={a.address} />
+          {a.zone ? ` · ${a.zone}` : null}
           <span className="text-muted-foreground">
             {" "}
             · {a.deliveryName}

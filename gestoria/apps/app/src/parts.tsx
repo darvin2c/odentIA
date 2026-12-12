@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query"
 import { CircleAlert, FileText, ImageOff, Maximize2, ScanSearch, TriangleAlert } from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { api } from "./lib/api"
+import { addressParts } from "./lib/customers"
 import { type OrderStep, STEP } from "./lib/order-steps"
 import type { CheckDifference, CheckField, OrderPayment } from "./lib/orders"
 import { type CaseState, caseTone } from "./lib/return-cases"
@@ -586,5 +587,29 @@ export function ReceiptCheckNote({
         ) : null}
       </div>
     </div>
+  )
+}
+
+/** Una dirección con su ubicación: el texto y «Ver en el mapa», sin el enlace crudo. */
+export function AddressText({ address }: { address: string | null | undefined }) {
+  if (!address) return null
+  const { text, mapUrl } = addressParts(address)
+  return (
+    <>
+      {text}
+      {mapUrl ? (
+        <>
+          {text ? " · " : null}
+          <a
+            className="text-primary underline-offset-4 hover:underline"
+            href={mapUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Ver en el mapa
+          </a>
+        </>
+      ) : null}
+    </>
   )
 }

@@ -31,7 +31,14 @@ import {
   type PanelView,
 } from "./inbox-panel"
 import { api } from "./lib/api"
-import { CUSTOMER_KEY, type CustomerDetail, dayOf, plural, SEGMENTS } from "./lib/customers"
+import {
+  addressParts,
+  CUSTOMER_KEY,
+  type CustomerDetail,
+  dayOf,
+  plural,
+  SEGMENTS,
+} from "./lib/customers"
 import { consentBadge } from "./lib/profile"
 import { money } from "./lib/store"
 import { useOrderDrawer } from "./order/drawer"
@@ -239,7 +246,7 @@ function CustomerFicha({
   const measure = profile?.facts.measure
     ? `${profile.measureLabel} ${profile.facts.measure.value}`
     : (computed?.measures[0]?.[0] ?? null)
-  const known = [measure, computed?.categories[0]?.[0] ?? null, c.addresses[0]?.address ?? null]
+  const known = [measure, computed?.categories[0]?.[0] ?? null, firstAddress(c)]
     .filter(Boolean)
     .join(" · ")
   const consent = profile ? `Promociones: ${consentBadge(profile.consent.state).label}` : null
@@ -428,4 +435,12 @@ function Figure({
       <dd className={cn("font-medium", tone === "warning" && "text-warning")}>{children}</dd>
     </div>
   )
+}
+
+/** La última dirección en una línea: el texto, y «en el mapa» si trae la ubicación. */
+function firstAddress(c: CustomerDetail): string | null {
+  const address = c.addresses[0]?.address
+  if (!address) return null
+  const { text, mapUrl } = addressParts(address)
+  return mapUrl ? [text, "en el mapa"].filter(Boolean).join(" · ") : text
 }

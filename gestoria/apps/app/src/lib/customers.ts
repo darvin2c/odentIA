@@ -534,3 +534,18 @@ export function historyText(item: CustomerHistoryItem): string {
       return `${who} dijo que ${other} es otra clienta.`
   }
 }
+
+/**
+ * Una dirección guardada puede llevar al final el enlace del mapa que mandó la clienta (la ubicación
+ * de WhatsApp se agrega así al pedido). Para mostrarla: el texto, y el enlace aparte.
+ */
+export function addressParts(address: string): { text: string; mapUrl: string | null } {
+  const match = address.match(/https?:\/\/\S+/)
+  if (!match) return { text: address, mapUrl: null }
+  const text = address
+    .replace(match[0], "")
+    .replace(/[\s·,;-]+$/u, "")
+    .replace(/^[\s·,;-]+/u, "")
+    .trim()
+  return { text, mapUrl: match[0] }
+}
