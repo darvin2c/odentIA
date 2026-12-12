@@ -411,3 +411,25 @@ describe("la ubicación que llegó antes del pedido", () => {
     expect(await addressOf(taken.id)).not.toContain("google.com/maps")
   })
 })
+
+describe("a nombre de quién está el medio del pago", () => {
+  it("el pago trae el titular del medio de la tienda, no lo leído de la captura", async () => {
+    const [order] = await db.ownerDb
+      .select({ id: saleOrder.id })
+      .from(saleOrder)
+      .where(and(eq(saleOrder.storeId, DEMO_STORE_ID), eq(saleOrder.customerName, "Valeria Soto")))
+      .limit(1)
+    const [yape] = await db.ownerDb
+      .select({ holder: storePaymentMethod.holder })
+      .from(storePaymentMethod)
+      .where(
+        and(eq(storePaymentMethod.storeId, DEMO_STORE_ID), eq(storePaymentMethod.name, "Yape")),
+      )
+    const response = await call("lucia", `/api/stores/${DEMO_STORE_ID}/orders/${order!.id}`)
+    expect(response.status).toBe(200)
+    const payments = (((await response.json()) as Json).order as Json).payments as Json[]
+    const proof = payments.find((p) => p.methodName === "Yape")!
+    expect(yape?.holder).toBeTruthy()
+    expect(proof.holder).toBe(yape!.holder)
+  })
+})
