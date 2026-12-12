@@ -736,13 +736,31 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
         // Instagram y Messenger no tienen formato: el texto va limpio y, si no entra, en partes
         // seguidas. Con un archivo, el texto no se manda (como antes).
         const parts = current.file ? [m.text] : plainMessages(m.text, channel)
+        // Lo que responde a un mensaje de la clienta sale citándolo (`reply_to`), como en
+        // WhatsApp; si el texto va en partes, cita la primera.
+        const quotedId = typeof m.detail.replyTo === "string" ? m.detail.replyTo : null
+        const [quoted] = quotedId
+          ? await db
+              .select({ externalId: conversationMessage.externalId })
+              .from(conversationMessage)
+              .where(
+                and(
+                  eq(conversationMessage.storeId, m.line.storeId),
+                  eq(conversationMessage.id, quotedId),
+                ),
+              )
+          : []
         let sent: { externalId: string } | null = null
         try {
           for (const text of parts.length ? parts : [m.text])
             sent = await sendContent(
               adapters[channel],
               c,
-              { to: m.thread, kind: { type: "text", text } },
+              {
+                to: m.thread,
+                kind: { type: "text", text },
+                ...(!sent && quoted?.externalId ? { replyToExternalId: quoted.externalId } : {}),
+              },
               current.file,
               deps.attachments,
               deps,

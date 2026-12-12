@@ -22,6 +22,9 @@ export function replyExtras(
  * «Respondes a …» sobre la caja de respuesta. Si es lo que Sofi no supo y la persona puede
  * cambiar a Sofi (Configuración), la casilla «Que Sofi lo sepa para todas», marcada de entrada.
  */
+/** Los canales donde la respuesta sale citando el mensaje (WhatsApp `context`, Meta `reply_to`). */
+const QUOTES = new Set<string>(["whatsapp", "instagram", "messenger"])
+
 export function ReplyingTo({
   name,
   channel,
@@ -47,7 +50,7 @@ export function ReplyingTo({
           Respondes a {name ?? "la clienta"}
         </span>
         <span className="line-clamp-2 text-muted-foreground">{replying.text}</span>
-        {channel !== "whatsapp" ? (
+        {!QUOTES.has(channel) ? (
           <span className="mt-0.5 block text-xs text-muted-foreground">
             {channels[channel]} no muestra la cita: en tu respuesta dile a qué le respondes.
           </span>

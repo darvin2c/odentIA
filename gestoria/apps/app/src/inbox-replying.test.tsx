@@ -76,7 +76,7 @@ describe("«Que Sofi lo sepa para todas» al responder", () => {
       />,
     )
     expect(screen.getByText("Respondes a la clienta")).toBeTruthy()
-    expect(screen.getByText(/Instagram no muestra la cita/)).toBeTruthy()
+    expect(screen.queryByText(/no muestra la cita/)).toBeNull()
     await userEvent.click(screen.getByRole("button", { name: "Quitar" }))
     expect(onRemove).toHaveBeenCalledOnce()
     expect(replyExtras(null, true, true)).toEqual({})
