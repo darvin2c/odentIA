@@ -388,11 +388,13 @@ function attachmentTypeOf(mimeType: string): MetaAttachmentType {
  * Responder citando un mensaje: `reply_to.mid` al lado de `message`, igual en
  * Messenger, Instagram con página e Instagram Login (Send API, «Send a reply»).
  * Los adjuntos que llegaron juntos se guardan como `mid#1`, `mid#2`…: Meta solo
- * conoce el `mid`, así que se cita ese.
+ * conoce el `mid`, así que se cita ese. Un botón tocado (postback) se guarda
+ * como `payload:instante` y no es un mensaje de Meta: no se cita, para que el
+ * texto salga igual en vez de rechazarse (los `mid` no llevan «:»).
  */
 function replyToOf(replyTo: string | undefined): { reply_to?: { mid: string } } {
   const mid = replyTo?.replace(/#\d+$/, "")
-  return mid ? { reply_to: { mid } } : {}
+  return mid && !mid.includes(":") ? { reply_to: { mid } } : {}
 }
 
 function stripPrefix(to: string, prefix: string): string {

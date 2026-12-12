@@ -439,6 +439,16 @@ it("Messenger responde citando: `reply_to.mid` junto a `message`, con `messaging
     { to: "msgr:PSID1", kind: { type: "text", text: "Hola" } },
     { fetch: stub },
   )
+  // Un botón tocado (postback) no es un mensaje de Meta: el texto sale sin cita.
+  await messengerAdapter.sendMessage(
+    config,
+    {
+      to: "msgr:PSID1",
+      kind: { type: "text", text: "Listo" },
+      replyToExternalId: "AGENDAR:1727440000000",
+    },
+    { fetch: stub },
+  )
   expect(sent).toEqual([
     {
       recipient: { id: "PSID1" },
@@ -447,6 +457,7 @@ it("Messenger responde citando: `reply_to.mid` junto a `message`, con `messaging
       reply_to: { mid: "mid.1" },
     },
     { recipient: { id: "PSID1" }, messaging_type: "RESPONSE", message: { text: "Hola" } },
+    { recipient: { id: "PSID1" }, messaging_type: "RESPONSE", message: { text: "Listo" } },
   ])
 })
 
