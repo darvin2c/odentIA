@@ -4,9 +4,9 @@
  * pedido, se usa al anotarlo (`createOrderIn`), y la historia del pedido guarda de qué mensaje
  * salió (`created`, `locationMessageId`) para que la Bandeja lo diga debajo del mensaje.
  */
-import { conversationMessage, type Db, saleOrder } from "@gestoria/db"
+import { conversationMessage, type Db, orderEvent, saleOrder } from "@gestoria/db"
 import { and, desc, eq, gt, sql } from "drizzle-orm"
-import { mapsLink } from "./whatsapp-chat.js"
+import { mapsLink } from "./maps-link.js"
 
 /** Una dirección que ya trae un punto (un enlace de mapa o coordenadas). */
 export const POINT_IN_ADDRESS = String.raw`google\.[a-z.]+/maps|maps\.app\.goo\.gl|-?[0-9]{1,3}\.[0-9]+,\s*-?[0-9]{1,3}\.[0-9]+`
@@ -46,6 +46,13 @@ export async function earlierLocationIn(
         sql`not (${conversationMessage.detail} ? 'orders')`,
         gt(conversationMessage.createdAt, since),
         sql`${conversationMessage.createdAt} > ${lastOrder}`,
+        // Y que ningún pedido vivo la tomó ya: si llegó mientras se anotaba otro, ese pedido
+        // empezó antes que el mensaje y la fecha sola no lo ve.
+        sql`not exists (select 1 from ${orderEvent} e join ${saleOrder} o2
+          on o2.store_id = e.store_id and o2.id = e.order_id
+          where e.store_id = ${storeId} and o2.conversation_id = ${conversationId}
+            and e.action = 'created' and o2.state <> 'cancelled'
+            and e.detail ->> 'locationMessageId' = "conversation_message"."id"::text)`,
       ),
     )
     .orderBy(desc(conversationMessage.createdAt))

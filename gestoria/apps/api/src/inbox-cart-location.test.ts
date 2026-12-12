@@ -367,6 +367,19 @@ describe("la ubicación que llegó antes del pedido", () => {
     expect(await addressOf(third.id)).toContain(mapsLink(-12.09, -77.03))
   })
 
+  it("si llegó mientras se anotaba el primer pedido, no va también al segundo", async () => {
+    const { chatId } = await chatWithLocation("Rita Salas")
+    const first = await orderFor(chatId, "Rita Salas")
+    expect(await addressOf(first.id)).toContain(mapsLink(-12.09, -77.03))
+    // El pedido empezó antes de que se guardara el mensaje (su fecha es la de su transacción).
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ createdAt: new Date(Date.now() - 60 * 60_000) })
+      .where(eq(saleOrder.id, first.id))
+    const second = await orderFor(chatId, "Rita Salas")
+    expect(await addressOf(second.id)).toBe("Jr. Huancayo 120, Lince")
+  })
+
   it("no se usa si la dirección ya trae su punto, si es de hace más de una semana o si no es con reparto propio", async () => {
     const withPoint = await chatWithLocation("Inés Rojas")
     const own = `Calle Los Pinos 40 · ${mapsLink(-12.1, -77.0)}`

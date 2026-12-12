@@ -8,6 +8,7 @@ import {
 import type { WhatsAppInteractive, WhatsAppOrder } from "@shared/channels"
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
+import { mapsLink } from "./maps-link.js"
 import { cartOrdersIn, createConversationCartIn } from "./storefront-cart.js"
 
 /**
@@ -182,9 +183,7 @@ export async function productNameIn(tx: Db, storeId: string, productId: string) 
   return row?.name ?? null
 }
 
-/** Un enlace de mapa que la tienda y Sofi ya saben leer (`pointInText`, `pointFromLink`). */
-export const mapsLink = (latitude: number, longitude: number) =>
-  `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`
+export { mapsLink } from "./maps-link.js"
 
 /* ------------------------------------------------------------------ el carrito */
 

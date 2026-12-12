@@ -1533,7 +1533,11 @@ export async function createOrderIn(
   // La ubicación que mandó por el chat antes de este pedido va a su dirección, si es con reparto
   // propio y la dirección no trae ya un punto; la historia guarda de qué mensaje salió.
   const location =
-    options.conversationId && !options.test && delivery.type === "DeliveryModeOwnFleet"
+    // La web no: ahí la clienta escribió su dirección.
+    options.conversationId &&
+    !options.test &&
+    actorUserId !== STOREFRONT_ACTOR &&
+    delivery.type === "DeliveryModeOwnFleet"
       ? await earlierLocationIn(tx, storeId, options.conversationId, now)
       : null
   const located = location ? addressWithLocation(input.address, location.link) : null
@@ -2317,10 +2321,14 @@ export async function orderDetailIn(
       // A nombre de quién está el medio de la tienda: quien confirma lo compara con su Yape o su
       // banco. Es el dato de la tienda, nunca lo que el modelo leyó de la captura.
       // El nombre y el tipo no son únicos en la tienda: se toma uno, sin repetir el pago.
+      // Escrito a mano: dentro de un select de una sola tabla, drizzle no califica las columnas y
+      // `store_id` se leería de `spm`. Primero el medio que eligió el pedido, si es el mismo.
       holder: sql<string | null>`(select spm.holder from store_payment_method spm
-        where spm.store_id = ${orderPayment.storeId} and spm.name = ${orderPayment.methodName}
-          and spm.type_code = ${orderPayment.methodType} and spm.holder is not null
-        order by spm.created_at limit 1)`,
+        where spm.store_id = "order_payment"."store_id" and spm.name = "order_payment"."method_name"
+          and spm.type_code = "order_payment"."method_type" and spm.holder is not null
+        order by spm.id = (select o.payment_method_id from sale_order o
+            where o.id = "order_payment"."order_id") desc nulls last, spm.created_at
+        limit 1)`,
     })
     .from(orderPayment)
     .where(eq(orderPayment.orderId, orderId))
