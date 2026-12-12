@@ -1015,6 +1015,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - «Lo quiero» llega con el producto (`wantedProductId`) y `add_to_cart` lo pone en el carrito de
   la conversación (el de la vitrina); el carrito de WhatsApp (`order`) pasa ahí con el precio de
   hoy, por su código (`sku`). Ninguno separa stock: se separa al pedir.
+- En la Bandeja, debajo del carrito de WhatsApp sin pedido va «Anotar este carrito» (el formulario de
+  la ficha con sus líneas, `inbox-cart.tsx`); el pedido que sale lleva el mensaje en su historia
+  (`created`, `cartMessageId`) y de ahí sale «anotado de este carrito» (`cartOrdersOf`), nunca del
+  texto. La ubicación que entra la pone el sistema en el pedido que no salió (`locationOnOrderIn`)
+  y el mensaje guarda en cuál (`detail.orders`): la Bandeja solo lo dice, sin botón.
 - «Escribiendo…» y leído salen solo si Sofi va a responder ese chat (`typingIn`).
 
 ## El perfil de la clienta (ADR 0240)

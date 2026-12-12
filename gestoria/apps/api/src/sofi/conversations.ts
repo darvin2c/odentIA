@@ -842,6 +842,7 @@ async function cartLinksIn(
     tx,
     storeId,
     carts.map((m) => m.id),
+    orders.map((o) => o.id),
   ))
     if (!linked.has(row.messageId)) linked.set(row.messageId, row.orderId)
   const open = new Set(

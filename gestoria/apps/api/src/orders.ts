@@ -1748,7 +1748,16 @@ async function cartToAnnotateIn(
       ),
     )
   if (!message) throw new StoreError(404, "NOT_FOUND", "Ese carrito no es de este chat")
-  const [already] = await cartOrdersOf(tx, storeId, [messageId])
+  const chatOrders = await tx
+    .select({ id: saleOrder.id })
+    .from(saleOrder)
+    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.conversationId, conversationId)))
+  const [already] = await cartOrdersOf(
+    tx,
+    storeId,
+    [messageId],
+    chatOrders.map((o) => o.id),
+  )
   if (already)
     throw new StoreError(
       409,
@@ -1759,10 +1768,16 @@ async function cartToAnnotateIn(
 
 /**
  * Los pedidos vivos (no anulados) anotados de cada carrito de WhatsApp, por el mensaje: lo dice la
- * historia del pedido (`created` con `cartMessageId`). El más nuevo primero.
+ * historia del pedido (`created` con `cartMessageId`). Se busca solo entre los pedidos del chat
+ * (`orderIds`, por el índice de la historia). El más nuevo primero.
  */
-export async function cartOrdersOf(tx: Db, storeId: string, messageIds: string[]) {
-  if (messageIds.length === 0) return []
+export async function cartOrdersOf(
+  tx: Db,
+  storeId: string,
+  messageIds: string[],
+  orderIds: string[],
+) {
+  if (messageIds.length === 0 || orderIds.length === 0) return []
   return tx
     .select({
       messageId: sql<string>`${orderEvent.detail} ->> 'cartMessageId'`,
@@ -1777,6 +1792,7 @@ export async function cartOrdersOf(tx: Db, storeId: string, messageIds: string[]
     .where(
       and(
         eq(orderEvent.storeId, storeId),
+        inArray(orderEvent.orderId, orderIds),
         eq(orderEvent.action, "created"),
         inArray(sql`${orderEvent.detail} ->> 'cartMessageId'`, messageIds),
         ne(saleOrder.state, "cancelled"),

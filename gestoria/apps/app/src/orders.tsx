@@ -1259,7 +1259,11 @@ export function NewOrderSheet({
                         {line.before ? (
                           <p className="-mt-1 text-xs text-muted-foreground">
                             {fromCart ? "En su carrito" : "La vez anterior"}: {line.before}.
-                            {line.variantId ? "" : " Ya no está a la venta o se agotó: elige otro."}
+                            {line.variantId
+                              ? ""
+                              : fromCart
+                                ? " No está en tu catálogo, ya no se vende o se agotó: elige otro."
+                                : " Ya no está a la venta o se agotó: elige otro."}
                           </p>
                         ) : null}
                         <div className="grid gap-3 sm:grid-cols-[6rem_minmax(0,1fr)]">

@@ -113,12 +113,10 @@ describe("«Anotar este carrito»", () => {
     expect(await screen.findByText("Nuevo pedido para María Torres")).toBeTruthy()
     expect(
       await screen.findByText(
-        /En su carrito: Botín de cuero marrón 40 × 2\. Ya no está a la venta o se agotó/,
+        /En su carrito: Botín de cuero marrón 40 × 2\. No está en tu catálogo, ya no se vende o se agotó/,
       ),
     ).toBeTruthy()
-    expect(
-      screen.getByText(/En su carrito: código «MOC-41», que no está en tu catálogo\. Ya no está/),
-    ).toBeTruthy()
+    expect(screen.getByText(/En su carrito: código «MOC-41»\. No está en tu catálogo/)).toBeTruthy()
     // Lo que sí se puede vender va puesto: su línea no pide elegir otro.
     expect(screen.getByText("En su carrito: Zapatilla urbana blanca 38.")).toBeTruthy()
   })

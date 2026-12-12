@@ -26,7 +26,7 @@ export const AnnotateCartContext = createContext<((cart: CartToAnnotate) => void
 
 /** Lo que pidió en una línea, como se ve en el formulario («Zapatilla urbana blanca 38 × 2»). */
 function lineText(line: CartLines[number]) {
-  const name = line.name ?? `código «${line.code}», que no está en tu catálogo`
+  const name = line.name ?? `código «${line.code}»`
   return `${name}${line.quantity > 1 ? ` × ${line.quantity}` : ""}`
 }
 

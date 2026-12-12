@@ -6,6 +6,7 @@
  */
 import {
   conversation,
+  conversationCustomerLink,
   conversationMessage,
   orderEvent,
   saleOrder,
@@ -130,6 +131,12 @@ async function cartOrderBody(conversationId: string, cartMessageId: string, vari
 describe("el carrito de WhatsApp en la Bandeja", () => {
   it("sin pedido ofrece anotarlo; anotado queda ligado a su mensaje y no se anota dos veces", async () => {
     const maria = await chatOf("María Torres")
+    // Su chat tiene su ficha: la Bandeja ofrece el botón solo así.
+    const [link] = await db.ownerDb
+      .select({ customerId: conversationCustomerLink.customerId })
+      .from(conversationCustomerLink)
+      .where(eq(conversationCustomerLink.conversationId, maria))
+    expect(link?.customerId).toBeTruthy()
     const before = await thread("lucia", DEMO_STORE_ID, maria)
     const cart = (before.messages as Json[]).find((m) => m.whatsapp?.kind === "cart")!
     expect(cart.canAnnotateCart).toBe(true)

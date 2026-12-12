@@ -10,10 +10,10 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
   conversation,
   conversationMessage,
+  orderPayment,
   product,
   productPhoto,
   productVariant,
-  orderPayment,
   saleOrder,
   store,
   storeAgent,
@@ -662,6 +662,8 @@ describe("lo que manda la clienta", () => {
     expect(saved?.address).toBe(
       "Av. Primavera 120 · https://www.google.com/maps?q=-12.139100,-76.991900",
     )
+    // El mensaje guarda en qué pedido quedó: la Bandeja lo dice sin adivinarlo.
+    expect(message?.detail.orders).toEqual([order!.id])
     // Una segunda ubicación no se suma: la dirección ya trae su punto.
     await fromCustomer({
       id: "wamid.ubicacion2",
@@ -671,6 +673,11 @@ describe("lo que manda la clienta", () => {
     await settle()
     const [same] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, order!.id))
     expect(same?.address).toBe(saved?.address)
+    const [second] = await db.ownerDb
+      .select()
+      .from(conversationMessage)
+      .where(eq(conversationMessage.externalId, "wamid.ubicacion2"))
+    expect(second?.detail.orders).toBeUndefined()
   })
 })
 
