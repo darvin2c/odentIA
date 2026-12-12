@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { AnnotateCartContext, type CartToAnnotate } from "./inbox-cart"
 import type { Chat } from "./inbox-chat"
 import { ReviewPaymentContext } from "./inbox-panel"
 import { Thread } from "./inbox-thread"
@@ -56,21 +57,27 @@ const order = {
   balance: { dueCents: 12000, confirmedCents: 0, pendingCents: 0, overCents: 0 },
 } as unknown as ConversationView["orders"][number]
 
-function show(messages: ConversationMessage[], review?: (orderId: string) => void) {
+function show(
+  messages: ConversationMessage[],
+  review?: (orderId: string) => void,
+  annotate?: (cart: CartToAnnotate) => void,
+) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ReviewPaymentContext.Provider value={review ?? null}>
-        <Thread
-          chat={chat}
-          storeId="s1"
-          currency="PEN"
-          base="/api/stores/s1"
-          messages={messages}
-          orders={[order]}
-          pending={false}
-          error={null}
-          retry={() => {}}
-        />
+        <AnnotateCartContext.Provider value={annotate ?? null}>
+          <Thread
+            chat={chat}
+            storeId="s1"
+            currency="PEN"
+            base="/api/stores/s1"
+            messages={messages}
+            orders={[order]}
+            pending={false}
+            error={null}
+            retry={() => {}}
+          />
+        </AnnotateCartContext.Provider>
       </ReviewPaymentContext.Provider>
     </QueryClientProvider>,
   )
@@ -143,6 +150,70 @@ describe("lo que se hace debajo de un mensaje de la Bandeja", () => {
 
   it("un pedido que ya no está en el chat no dibuja nada", () => {
     show([message({ id: "m3", author: "sofi", text: "Hola", orders: ["otro"] })])
+    expect(screen.queryByRole("button", { name: /Ver pedido/ })).toBeNull()
+  })
+
+  it("un mensaje de la clienta con pedidos no dice que lo anotó Sofi", () => {
+    show([message({ id: "m4", text: "Hola", orders: ["o1"] })])
+    expect(screen.queryByText(/lo anotó/)).toBeNull()
+  })
+})
+
+const cartLines = [
+  {
+    name: "Zapatilla urbana blanca 38",
+    code: "ZAP-38",
+    quantity: 1,
+    soldOut: false,
+    variantId: "v1",
+  },
+  { name: "Mocasín azul 41", code: "MOC-41", quantity: 1, soldOut: true, variantId: null },
+]
+const cartBit = { kind: "cart" as const, kept: 1, lines: cartLines }
+
+describe("el carrito de WhatsApp y la ubicación en el hilo", () => {
+  it("un carrito sin pedido ofrece «Anotar este carrito» con sus productos y su chat", async () => {
+    const annotate = vi.fn()
+    show(
+      [message({ id: "k1", channel: "whatsapp", whatsapp: cartBit, canAnnotateCart: true })],
+      undefined,
+      annotate,
+    )
+    expect(screen.getByText("Carrito de 2 productos")).toBeTruthy()
+    await userEvent.click(screen.getByRole("button", { name: "Anotar este carrito" }))
+    expect(annotate).toHaveBeenCalledWith({
+      messageId: "k1",
+      chat: { id: "c1", channel: "whatsapp" },
+      lines: cartLines,
+    })
+  })
+
+  it("sin permiso del servidor o sin ficha en el chat, el botón no sale", () => {
+    show([message({ id: "k1", whatsapp: cartBit })], undefined, vi.fn())
+    expect(screen.queryByRole("button", { name: "Anotar este carrito" })).toBeNull()
+    cleanup()
+    show([message({ id: "k1", whatsapp: cartBit, canAnnotateCart: true })])
+    expect(screen.queryByRole("button", { name: "Anotar este carrito" })).toBeNull()
+  })
+
+  it("anotado, pasa a gris con su pedido y «Ver pedido», sin el botón", async () => {
+    show([message({ id: "k1", whatsapp: cartBit, orders: ["o1"] })], undefined, vi.fn())
+    expect(screen.getByText(/anotado de este carrito/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Anotar este carrito" })).toBeNull()
+    await userEvent.click(screen.getByRole("button", { name: "Ver pedido CR-0012" }))
+    expect(mocks.open).toHaveBeenCalledWith("o1")
+  })
+
+  it("la ubicación guardada en un pedido lo dice en gris; sin pedido, no sale nada", async () => {
+    const location = { kind: "location" as const, mapUrl: "https://www.google.com/maps?q=1,2" }
+    show([message({ id: "l1", whatsapp: location, orders: ["o1"] })])
+    expect(screen.getByText(/Ubicación guardada en/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Usar en el pedido/ })).toBeNull()
+    await userEvent.click(screen.getByRole("button", { name: "Ver pedido CR-0012" }))
+    expect(mocks.open).toHaveBeenCalledWith("o1")
+    cleanup()
+    show([message({ id: "l1", whatsapp: location })])
+    expect(screen.queryByText(/Ubicación guardada/)).toBeNull()
     expect(screen.queryByRole("button", { name: /Ver pedido/ })).toBeNull()
   })
 })

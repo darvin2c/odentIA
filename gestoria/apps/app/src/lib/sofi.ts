@@ -188,8 +188,13 @@ export interface ConversationMessage {
     label: string | null
     urls: { video: string; poster: string } | null
   }[]
-  /** Los pedidos que anotó Sofi con esta respuesta: debajo del mensaje, «Ver pedido». */
+  /**
+   * Los pedidos que anotó Sofi con esta respuesta; en un mensaje de la clienta, el pedido anotado de
+   * su carrito de WhatsApp o donde quedó su ubicación. Debajo del mensaje, «Ver pedido».
+   */
   orders?: string[]
+  /** Su carrito de WhatsApp se puede anotar como pedido desde aquí (lo decide el servidor). */
+  canAnnotateCart?: true
   /**
    * La foto de la clienta es la captura anotada en un pago de un pedido de este chat (la misma
    * huella de la imagen): debajo va su acción. `canConfirm` lo decide el servidor por el permiso.
@@ -344,7 +349,14 @@ export type WhatsAppBit =
   | {
       kind: "cart"
       kept: number
-      lines: { name: string | null; code: string; quantity: number; soldOut: boolean }[]
+      lines: {
+        name: string | null
+        code: string
+        quantity: number
+        soldOut: boolean
+        /** La variante que se reconoció al llegar; nula si el código no está en el catálogo. */
+        variantId?: string | null
+      }[]
     }
   | { kind: "tapped"; title: string; product?: string | null }
   | { kind: "products"; currency: string; cards: { name: string; priceCents: number }[] }

@@ -43,6 +43,7 @@ import {
   and,
   asc,
   count,
+  desc,
   eq,
   gte,
   inArray,
@@ -332,6 +333,12 @@ export type OrderInput = z.infer<typeof orderInput>
  */
 export const teamOrderInput = orderInput.extend({
   conversationId: z.uuid("Ese chat ya no está").nullable().default(null),
+  /**
+   * «Anotar este carrito» en la Bandeja: el mensaje con el carrito de WhatsApp de donde sale. Queda
+   * en la historia del pedido (`created`, `cartMessageId`) y de ahí la Bandeja sabe qué pedido salió
+   * de cada carrito: nunca por el texto.
+   */
+  cartMessageId: z.uuid("Ese carrito ya no está").nullable().default(null),
 })
 export type TeamOrderInput = z.infer<typeof teamOrderInput>
 
@@ -1434,6 +1441,8 @@ export async function createOrderIn(
     cartCustomerId?: string | null
     /** La publicación de Meta de la que vino la clienta (el carrito de la vitrina la trae). */
     promotionPostId?: string | null
+    /** El mensaje con el carrito de WhatsApp de donde se anotó (ya comprobado: `createOrder`). */
+    cartMessageId?: string | null
   } = {},
 ) {
   const { currency } = await storeRow(tx, storeId)
@@ -1609,6 +1618,7 @@ export async function createOrderIn(
   )
   await logEvent(tx, storeId, order!.id, actorUserId, "created", {
     channel: input.channel,
+    ...(options.cartMessageId ? { cartMessageId: options.cartMessageId } : {}),
     ...(creditCents > 0 ? { storeCredit: creditCents } : {}),
     ...(advanceCents > 0 ? { advance: advanceCents } : {}),
     ...(input.paysWithCents ? { paysWith: input.paysWithCents } : {}),
@@ -1677,10 +1687,12 @@ export async function createOrder(
   appDb: Db,
   person: Person,
   storeId: string,
-  { conversationId, ...input }: TeamOrderInput,
+  { conversationId, cartMessageId, ...input }: TeamOrderInput,
   now = new Date(),
 ) {
   return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
+    if (cartMessageId && !conversationId)
+      throw new StoreError(400, "VALIDATION_ERROR", "El carrito se anota desde su chat")
     // El chat de la Bandeja desde donde se anotó: de esta tienda y real (no la conversación de
     // prueba, cuyos pedidos son de prueba).
     if (conversationId) {
@@ -1696,13 +1708,81 @@ export async function createOrder(
         )
       if (!chat) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
     }
-    const created = await createOrderIn(tx, storeId, person.userId, input, { now, conversationId })
+    if (cartMessageId && conversationId)
+      await cartToAnnotateIn(tx, storeId, conversationId, cartMessageId)
+    const created = await createOrderIn(tx, storeId, person.userId, input, {
+      now,
+      conversationId,
+      cartMessageId,
+    })
     // Al recibir fuera de la regla de la tienda: la regla, para avisarle a quien lo anotó.
     return {
       ...(await orderDetailIn(tx, storeId, created.id)),
       onDeliveryWarning: created.onDeliveryWarning,
     }
   })
+}
+
+/**
+ * El carrito de WhatsApp que se anota desde la Bandeja: un mensaje de la clienta en ese mismo chat
+ * y tienda que trae un carrito, y que todavía no tiene un pedido vivo anotado de él. Se mira con
+ * los números de pedido tomados (`lockOrderNumbers`): dos toques a la vez no anotan dos pedidos.
+ */
+async function cartToAnnotateIn(
+  tx: Db,
+  storeId: string,
+  conversationId: string,
+  messageId: string,
+) {
+  await lockOrderNumbers(tx, storeId)
+  const [message] = await tx
+    .select({ id: conversationMessage.id })
+    .from(conversationMessage)
+    .where(
+      and(
+        eq(conversationMessage.storeId, storeId),
+        eq(conversationMessage.conversationId, conversationId),
+        eq(conversationMessage.id, messageId),
+        eq(conversationMessage.author, "customer"),
+        sql`jsonb_typeof(${conversationMessage.detail} -> 'whatsappCart') = 'array'`,
+      ),
+    )
+  if (!message) throw new StoreError(404, "NOT_FOUND", "Ese carrito no es de este chat")
+  const [already] = await cartOrdersOf(tx, storeId, [messageId])
+  if (already)
+    throw new StoreError(
+      409,
+      "CART_ANNOTATED",
+      `Ese carrito ya se anotó en el pedido ${already.number}`,
+    )
+}
+
+/**
+ * Los pedidos vivos (no anulados) anotados de cada carrito de WhatsApp, por el mensaje: lo dice la
+ * historia del pedido (`created` con `cartMessageId`). El más nuevo primero.
+ */
+export async function cartOrdersOf(tx: Db, storeId: string, messageIds: string[]) {
+  if (messageIds.length === 0) return []
+  return tx
+    .select({
+      messageId: sql<string>`${orderEvent.detail} ->> 'cartMessageId'`,
+      orderId: saleOrder.id,
+      number: saleOrder.code,
+    })
+    .from(orderEvent)
+    .innerJoin(
+      saleOrder,
+      and(eq(saleOrder.storeId, orderEvent.storeId), eq(saleOrder.id, orderEvent.orderId)),
+    )
+    .where(
+      and(
+        eq(orderEvent.storeId, storeId),
+        eq(orderEvent.action, "created"),
+        inArray(sql`${orderEvent.detail} ->> 'cartMessageId'`, messageIds),
+        ne(saleOrder.state, "cancelled"),
+      ),
+    )
+    .orderBy(desc(saleOrder.number))
 }
 
 /* ------------------------------------------------------------------ la lista y el detalle */

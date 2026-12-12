@@ -34,6 +34,7 @@ import {
   ShoppingCart,
 } from "lucide-react"
 import { type ReactNode, useContext, useEffect, useState } from "react"
+import { AnnotateCartContext } from "./inbox-cart"
 import { type Chat, channels, dayWords } from "./inbox-chat"
 import { ReviewPaymentContext } from "./inbox-panel"
 import { api } from "./lib/api"
@@ -370,7 +371,9 @@ function InboxMessage({
         {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
         {m.whatsapp ? <WhatsAppPiece bit={m.whatsapp} currency={currency} /> : null}
         {m.payment ? <PaymentStrip payment={m.payment} currency={currency} /> : null}
-        {m.orders?.length ? (
+        {fromCustomer ? (
+          <CustomerStrip message={m} chat={chat} orders={orders} />
+        ) : m.orders?.length ? (
           <NotedOrders ids={m.orders} orders={orders} currency={currency} />
         ) : null}
         <div
@@ -494,6 +497,77 @@ function NotedOrder({
         Pedido <strong>{order.number}</strong> · {money(order.totalCents, currency)} · lo anotó Sofi
       </span>
     </GreyStrip>
+  )
+}
+
+/**
+ * Lo que pasó con el carrito de WhatsApp o la ubicación de la clienta, debajo de su mensaje
+ * (lienzo de la Bandeja, tablero «Enlace»). El carrito sin pedido lleva «Anotar este carrito» si el
+ * servidor lo permite (`canAnnotateCart`) y el chat tiene su ficha; anotado, pasa a gris con su
+ * pedido. La ubicación la pone sola en el pedido que todavía no sale: aquí solo se dice dónde
+ * quedó. El vínculo lo guarda el servidor; aquí nunca se adivina.
+ */
+function CustomerStrip({
+  message: m,
+  chat,
+  orders,
+}: {
+  message: ConversationMessage
+  chat: Chat
+  orders: ConversationView["orders"]
+}) {
+  const drawer = useOrderDrawer()
+  const annotate = useContext(AnnotateCartContext)
+  const bit = m.whatsapp
+  if (bit?.kind !== "cart" && bit?.kind !== "location") return null
+  const order = m.orders?.length ? orders.find((o) => o.id === m.orders![0]) : undefined
+  if (order)
+    return (
+      <GreyStrip onOpen={() => drawer.open(order.id)} label={`Ver pedido ${order.number}`}>
+        {bit.kind === "cart" ? (
+          <>
+            <ShoppingCart className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span>
+              Pedido <strong>{order.number}</strong> · anotado de este carrito
+            </span>
+          </>
+        ) : (
+          <>
+            <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span>
+              Ubicación guardada en <strong>{order.number}</strong>
+            </span>
+          </>
+        )}
+      </GreyStrip>
+    )
+  if (bit.kind !== "cart" || !m.canAnnotateCart || !annotate) return null
+  const count = bit.lines.length
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-[13px] text-foreground">
+      <p className="flex min-w-0 flex-1 items-center gap-1.5 text-pretty">
+        <ShoppingCart className="size-4 shrink-0 text-primary" aria-hidden />
+        <span>
+          Carrito de {count} {count === 1 ? "producto" : "productos"}
+        </span>
+      </p>
+      <Button
+        size="sm"
+        className="min-h-11 sm:min-h-8"
+        onClick={() =>
+          annotate({
+            messageId: m.id,
+            chat: {
+              id: m.sourceChatId ?? chat.id,
+              channel: m.channel && m.channel !== "test" ? m.channel : chat.channel,
+            },
+            lines: bit.lines,
+          })
+        }
+      >
+        Anotar este carrito
+      </Button>
+    </div>
   )
 }
 

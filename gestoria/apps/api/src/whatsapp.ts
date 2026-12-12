@@ -1097,10 +1097,21 @@ export async function receiveWhatsApp(
         if (!saved) return null
         // «Seguir por WhatsApp» desde la web: su carrito llega como dato de este mensaje.
         const web = await claimWebCartIn(tx as unknown as Db, storeId, content.text)
-        if (web)
+        // Su ubicación va al pedido que todavía no sale, y el mensaje guarda a cuál (`orders`): la
+        // Bandeja dice «Ubicación guardada en …» con lo que pasó, sin adivinarlo.
+        const placed =
+          message.content.type === "location"
+            ? await locationOnOrderIn(
+                tx as unknown as Db,
+                storeId,
+                conversationId,
+                mapsLink(message.content.latitude, message.content.longitude),
+              )
+            : null
+        if (web || placed)
           await tx
             .update(conversationMessage)
-            .set({ detail: { ...detail, ...web } })
+            .set({ detail: { ...detail, ...web, ...(placed ? { orders: [placed] } : {}) } })
             .where(eq(conversationMessage.id, saved.id))
         await tx
           .update(conversation)
@@ -1115,13 +1126,6 @@ export async function receiveWhatsApp(
         return saved
       })
       if (!saved) continue
-      if (message.content.type === "location")
-        await locationOnOrderIn(
-          ownerDb,
-          storeId,
-          conversationId,
-          mapsLink(message.content.latitude, message.content.longitude),
-        )
       if (content.mediaId)
         pending.photos.push({
           storeId,
@@ -1286,21 +1290,22 @@ async function saveWhatsAppCart(
   })
 }
 
-/**
- * La ubicación que mandó queda en su pedido con reparto que todavía no sale (el último de esa
- * conversación), al final de la dirección: Despachos y el repartidor la leen de ahí
- * (`pointInText`). Si la dirección ya trae un punto, no se toca. Lo hace el sistema.
- */
 /** Una dirección que ya trae un punto (un enlace de mapa o coordenadas). */
 const POINT_IN_ADDRESS = String.raw`google\.[a-z.]+/maps|maps\.app\.goo\.gl|-?[0-9]{1,3}\.[0-9]+,\s*-?[0-9]{1,3}\.[0-9]+`
 
-async function locationOnOrderIn(
-  ownerDb: Db,
+/**
+ * La ubicación que mandó queda en su pedido con reparto que todavía no sale (el último de esa
+ * conversación), al final de la dirección: Despachos y el repartidor la leen de ahí
+ * (`pointInText`). Si la dirección ya trae un punto, no se toca. Lo hace el sistema (con el dueño
+ * de la base, dentro de la transacción del mensaje). Devuelve el pedido donde quedó, o nulo.
+ */
+export async function locationOnOrderIn(
+  ownerTx: Db,
   storeId: string,
   conversationId: string,
   link: string,
-) {
-  await ownerDb.execute(sql`
+): Promise<string | null> {
+  const result = await ownerTx.execute(sql`
     update sale_order set address = left(case when btrim(address) = '' then ${link}
         else address || ' · ' || ${link} end, 500), updated_at = now()
     where id = (select id from sale_order
@@ -1308,7 +1313,10 @@ async function locationOnOrderIn(
         and delivery_type = 'DeliveryModeOwnFleet'
         and state not in ('on_the_way', 'delivered', 'cancelled')
         and address !~ ${POINT_IN_ADDRESS}
-      order by created_at desc limit 1)`)
+      order by created_at desc limit 1)
+    returning id`)
+  const [row] = result as unknown as { id: string }[]
+  return row?.id ?? null
 }
 
 /** La conversación de esa persona en la tienda: la misma cada vez que escribe. */

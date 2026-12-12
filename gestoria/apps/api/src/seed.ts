@@ -60,7 +60,7 @@ import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
 import { seedDemoTax } from "./seed-tax.js"
 import { seedDemoTeam } from "./seed-team.js"
-import { seedDemoWhatsApp } from "./seed-whatsapp.js"
+import { seedDemoWhatsApp, seedDemoWhatsAppLocation } from "./seed-whatsapp.js"
 import { profileStore } from "./sofi/profiling.js"
 import { receiveSupportRequest } from "./support.js"
 
@@ -211,6 +211,8 @@ export async function seedDemoStore(
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     await seedDemoDelivered(tx as unknown as Db, DEMO_STORE_ID)
+    // Al final: su pedido separa un botín, y lo de arriba cuenta con su stock.
+    await seedDemoWhatsAppLocation(tx as unknown as Db, DEMO_STORE_ID)
     // Cada chat de la demo con su clienta. La demo sabe quién es quién (son personas de ficción con
     // un solo nombre): el chat de quien ya tiene ficha va a esa. En una tienda real nunca se une por
     // el nombre: lo sugiere «¿Es la misma clienta?». Los demás nacen con la suya, como hoy.

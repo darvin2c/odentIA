@@ -38,7 +38,7 @@ import { videoFile } from "../keys.js"
 import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../media.js"
 import { formatMoney } from "../money.js"
 import { type OrderStep, stepSql } from "../order-steps.js"
-import { createOrderIn, orderInput, payTestOrderIn, quoteOrderIn } from "../orders.js"
+import { cartOrdersOf, createOrderIn, orderInput, payTestOrderIn, quoteOrderIn } from "../orders.js"
 import { can, type StoreSeat } from "../permissions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { inStore, StoreError } from "../stores.js"
@@ -675,6 +675,7 @@ async function viewIn(
       /** La moneda con que nació: una prueba de antes de cambiarla sigue en la suya. */
       currency: saleOrder.currency,
       test: saleOrder.test,
+      createdAt: saleOrder.createdAt,
     })
     .from(saleOrder)
     .where(and(eq(saleOrder.storeId, storeId), inArray(saleOrder.conversationId, linked)))
@@ -724,6 +725,7 @@ async function viewIn(
     [...withPhoto],
   )
   const canConfirm = can(role, "payments.confirm")
+  const cartsAnnotated = await cartLinksIn(tx, storeId, messages, orders, can(role, "sales.handle"))
   // Lo que espera a una persona, en el mensaje de la clienta (ADR 0247): la Bandeja lo marca ahí.
   const topics = await tx
     .select({
@@ -785,6 +787,9 @@ async function viewIn(
             }
           : {}),
         ...(m.author === "customer" && Array.isArray(m.detail.cart) ? { fromCart: true } : {}),
+        // El pedido donde quedó su ubicación (lo anotó el sistema al llegar) o el que se anotó de su
+        // carrito de WhatsApp (la historia del pedido), y si el carrito todavía se puede anotar.
+        ...(m.author === "customer" ? customerLinksOf(m, cartsAnnotated) : {}),
         // El mensaje de la clienta que responde: se dibuja citado.
         ...(m.author !== "customer" && typeof m.detail.replyTo === "string"
           ? { replyTo: m.detail.replyTo }
@@ -795,7 +800,7 @@ async function viewIn(
           : {}),
       })),
     ),
-    orders: orders.map((o) => ({
+    orders: orders.map(({ createdAt: _createdAt, ...o }) => ({
       ...o,
       balance: balances.get(o.id) ?? unpaidBalance(o.totalCents),
     })),
@@ -811,6 +816,67 @@ async function viewIn(
       messageId: c.messageId,
     })),
   }
+}
+
+type MessageRow = typeof conversationMessage.$inferSelect
+
+/**
+ * Los carritos de WhatsApp del hilo: el pedido vivo que se anotó de cada uno (`cartOrdersOf`, de la
+ * historia del pedido) y los que todavía se pueden anotar. Se ofrece «Anotar este carrito» solo con
+ * permiso, si algo del carrito es del catálogo y si en su chat no se anotó después otro pedido vivo
+ * (Sofi lo pudo anotar: su mensaje ya lo dice). Lo último solo esconde el botón; el vínculo es el
+ * de la historia.
+ */
+async function cartLinksIn(
+  tx: Db,
+  storeId: string,
+  messages: MessageRow[],
+  orders: { id: string; chatId: string | null; state: string; createdAt: Date }[],
+  canOrder: boolean,
+) {
+  const carts = messages.filter(
+    (m) => m.author === "customer" && Array.isArray(m.detail.whatsappCart),
+  )
+  const linked = new Map<string, string>()
+  for (const row of await cartOrdersOf(
+    tx,
+    storeId,
+    carts.map((m) => m.id),
+  ))
+    if (!linked.has(row.messageId)) linked.set(row.messageId, row.orderId)
+  const open = new Set(
+    canOrder
+      ? carts
+          .filter(
+            (m) =>
+              !linked.has(m.id) &&
+              (m.detail.whatsappCart as { variantId?: unknown }[]).some(
+                (line) => typeof line.variantId === "string",
+              ) &&
+              !orders.some(
+                (o) =>
+                  o.chatId === m.conversationId &&
+                  o.state !== "cancelled" &&
+                  o.createdAt > m.createdAt,
+              ),
+          )
+          .map((m) => m.id)
+      : [],
+  )
+  return { linked, open }
+}
+
+function customerLinksOf(
+  m: MessageRow,
+  carts: { linked: Map<string, string>; open: Set<string> },
+): { orders?: string[]; canAnnotateCart?: true } {
+  const fromCart = carts.linked.get(m.id)
+  if (fromCart) return { orders: [fromCart] }
+  if (carts.open.has(m.id)) return { canAnnotateCart: true }
+  const placed = Array.isArray(m.detail.location ? m.detail.orders : null)
+    ? (m.detail.orders as unknown[]).filter((id): id is string => typeof id === "string")
+    : []
+  return placed.length ? { orders: placed } : {}
 }
 
 export async function conversationView(

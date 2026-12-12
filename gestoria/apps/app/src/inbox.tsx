@@ -41,7 +41,15 @@ import {
   Send,
   X,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
+import { AnnotateCartContext, CartOrderSheet, type CartToAnnotate } from "./inbox-cart"
 import {
   ChannelIcon,
   type Chat,
@@ -240,10 +248,16 @@ function Inbox() {
   const open = (id: string) => {
     select(id)
     setSheet(false)
+    setAnnotating(null)
     action.reset()
   }
   // «Confirmar pago» bajo una captura: la ficha se abre (al costado o encima) en «Pedidos».
   const [panelRequest, setPanelRequest] = useState<PanelRequest | null>(null)
+  // «Anotar este carrito» bajo un carrito de WhatsApp: el formulario del pedido con lo del carrito.
+  const [annotating, setAnnotating] = useState<
+    (CartToAnnotate & { customerId: string; threadId: string }) | null
+  >(null)
+  const closeAnnotating = useCallback(() => setAnnotating(null), [])
   const side =
     chat && thread.data ? (
       <CustomerPanel
@@ -623,20 +637,35 @@ function Inbox() {
         </p>
       )}
       <ReviewPaymentContext.Provider value={reviewPayment}>
-        <Thread
-          key={`thread-${chat.id}`}
-          chat={chat}
-          storeId={store.id}
-          currency={store.currency}
-          base={base}
-          messages={thread.data?.messages}
-          orders={thread.data?.orders}
-          pending={thread.isPending}
-          error={thread.error}
-          retry={() => void thread.refetch()}
-          marks={marks}
-        />
+        <AnnotateCartContext.Provider
+          value={((customerId) =>
+            customerId
+              ? (cart: CartToAnnotate) => setAnnotating({ ...cart, customerId, threadId: chat.id })
+              : null)(chat.customerId)}
+        >
+          <Thread
+            key={`thread-${chat.id}`}
+            chat={chat}
+            storeId={store.id}
+            currency={store.currency}
+            base={base}
+            messages={thread.data?.messages}
+            orders={thread.data?.orders}
+            pending={thread.isPending}
+            error={thread.error}
+            retry={() => void thread.refetch()}
+            marks={marks}
+          />
+        </AnnotateCartContext.Provider>
       </ReviewPaymentContext.Provider>
+      {annotating?.threadId === chat.id ? (
+        <CartOrderSheet
+          key={annotating.messageId}
+          customerId={annotating.customerId}
+          cart={annotating}
+          onClose={closeAnnotating}
+        />
+      ) : null}
       <div className="flex flex-col gap-2 border-t bg-card p-2 sm:p-3">
         {picked ? (
           <AnswerQuestion

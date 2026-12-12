@@ -933,6 +933,7 @@ function eventText(event: OrderEvent, currency: string): string {
   const extra = [
     Array.isArray(event.detail.changes) ? event.detail.changes.join(" · ") : null,
     typeof d.exchangeOf === "string" ? `cambio del ${d.exchangeOf}` : null,
+    typeof d.cartMessageId === "string" ? "de su carrito de WhatsApp" : null,
     typeof d.order === "string" ? `pedido ${d.order}` : null,
     list(event.detail.incoming) ? `vuelve ${list(event.detail.incoming)}` : null,
     list(event.detail.outgoing) ? `sale ${list(event.detail.outgoing)}` : null,

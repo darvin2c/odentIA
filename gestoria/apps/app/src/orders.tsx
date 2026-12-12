@@ -748,6 +748,11 @@ export interface OrderDraft {
   paymentMethodId?: string | null
   /** El chat de la Bandeja desde donde se anota: el pedido queda ligado a él. */
   conversationId?: string
+  /**
+   * «Anotar este carrito»: el mensaje con el carrito de WhatsApp de donde sale. El servidor lo
+   * comprueba y lo deja en la historia del pedido; las líneas traen lo que pidió (`text`).
+   */
+  cartMessageId?: string
 }
 
 /** Lo que se llena al anotar o cambiar un pedido. */
@@ -950,9 +955,10 @@ export function NewOrderSheet({
   })
   const values = useStore(form.store, (s) => s.values)
 
-  // «Repetir pedido»: lo que ya no se vende o ya no está encendido queda por elegir, con lo que
-  // llevó la vez anterior a la vista. No cuenta como algo escrito.
-  const repeating = Boolean(draft?.number)
+  // «Repetir pedido» y «Anotar este carrito»: lo que ya no se vende, se agotó o ya no está
+  // encendido queda por elegir, con lo que llevó (o pidió) a la vista. No cuenta como algo escrito.
+  const fromCart = Boolean(draft?.cartMessageId)
+  const repeating = Boolean(draft?.number) || fromCart
   useEffect(() => {
     if (!repeating || !sellable.data) return
     const ids = new Set(sellable.data.variants.filter(canPick).map((v) => v.id))
@@ -1015,6 +1021,8 @@ export function NewOrderSheet({
       deliverOn: v.deliverOn || null,
       // Anotado desde un chat de la Bandeja: queda ligado a ese chat.
       conversationId: draft?.conversationId ?? null,
+      // Anotado de su carrito de WhatsApp: el pedido queda ligado a ese mensaje.
+      cartMessageId: draft?.cartMessageId ?? null,
     }
     // Lo que se manda al cambiar: lo que se puede cambiar, nada más.
     const changeBody = {
@@ -1121,9 +1129,11 @@ export function NewOrderSheet({
           ? "El mismo pedido, con su número y sus pagos. Lo que cambies queda en su historia, y lo que falte o sobre, en lo que falta cobrar."
           : draft?.number
             ? `Lo mismo de su pedido ${draft.number}, con los precios de hoy. Cambia lo que haga falta.`
-            : draft
-              ? "Va a su ficha. Se arma con los mismos precios y límites que usa Sofi."
-              : "Para la venta que llegó por otro lado, como una llamada o la tienda. Se arma con los mismos precios y límites que usa Sofi."
+            : fromCart
+              ? "Lo de su carrito de WhatsApp, con los precios de hoy. Cambia lo que haga falta."
+              : draft
+                ? "Va a su ficha. Se arma con los mismos precios y límites que usa Sofi."
+                : "Para la venta que llegó por otro lado, como una llamada o la tienda. Se arma con los mismos precios y límites que usa Sofi."
       }
       submitLabel={editing ? "Guardar cambios" : "Anotar pedido"}
       onClose={onClose}
@@ -1248,7 +1258,7 @@ export function NewOrderSheet({
                         </div>
                         {line.before ? (
                           <p className="-mt-1 text-xs text-muted-foreground">
-                            La vez anterior: {line.before}.
+                            {fromCart ? "En su carrito" : "La vez anterior"}: {line.before}.
                             {line.variantId ? "" : " Ya no está a la venta o se agotó: elige otro."}
                           </p>
                         ) : null}
