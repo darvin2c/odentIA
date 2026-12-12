@@ -114,10 +114,14 @@ function Evidence({
         <fieldset className="flex min-w-0 flex-col gap-2 text-sm">
           <legend className="sr-only">La comparación</legend>
           <span className="text-xs font-medium text-muted-foreground">
-            {payment.methodName}
-            {payment.holder && !byLink ? ` a nombre de ${payment.holder}` : ""} ·{" "}
+            {payment.methodName} ·{" "}
             {byLink ? "en línea" : `lo anotó ${payment.createdByName ?? "alguien del equipo"}`}
           </span>
+          {payment.holder && !byLink ? (
+            <span className="text-xs text-muted-foreground">
+              A nombre de <span className="font-medium text-foreground">{payment.holder}</span>
+            </span>
+          ) : null}
           <dl className="flex flex-col divide-y rounded-xl border">
             <div className="flex flex-col px-3 py-2">
               <dt className="text-xs text-muted-foreground">
