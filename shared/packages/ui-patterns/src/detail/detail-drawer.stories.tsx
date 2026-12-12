@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react"
-import { DEMO_DETAIL_MENU_ITEMS, DemoDetailActions, DemoDetailBody, DemoSplitBody } from "../story-fixtures.js"
 import { RowActions } from "../row-actions.js"
+import {
+  DEMO_DETAIL_MENU_ITEMS,
+  DemoDetailActions,
+  DemoDetailBody,
+  DemoSplitBody,
+} from "../story-fixtures.js"
 import { DetailDrawer } from "./detail-drawer.js"
 
 /**
@@ -26,6 +31,24 @@ export const Compacto: Story = {
       title="Atención del 12/09/2026"
       description="Drawer md: 24rem, el mismo ancho que el panel md."
       actions={<DemoDetailActions />}
+      onClose={noop}
+    >
+      <DemoDetailBody />
+    </DetailDrawer>
+  ),
+}
+
+/**
+ * El cierre con nombre propio («Volver al chat») va también en el pie. Con el
+ * dedo (o bajo 768 px) mide 44 px de alto, como la «×»; con el mouse, 36.
+ */
+export const CierreConNombre: Story = {
+  render: () => (
+    <DetailDrawer
+      open
+      title="Pedido #1042"
+      description="Lo que pidió la clienta en la conversación."
+      closeLabel="Volver al chat"
       onClose={noop}
     >
       <DemoDetailBody />

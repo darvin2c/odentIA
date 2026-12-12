@@ -25,7 +25,15 @@
 // Sin credenciales reales no hay llamada externa: validateConnection y
 // sendMessage exigen token/ids y fallan con error explícito.
 import { createHmac, timingSafeEqual } from "node:crypto"
-import {sendPrivateMetaFile} from "./meta-private-files.js"
+import {
+  fetchGraph,
+  GRAPH_THROTTLE_CODES,
+  graphRejectedPart,
+  mediaSignal,
+  metaGraphVersion,
+  readMediaBody,
+} from "./meta-graph.js"
+import { sendPrivateMetaFile } from "./meta-private-files.js"
 import type {
   ChannelAdapter,
   ChannelAdapterDeps,
@@ -34,8 +42,11 @@ import type {
   OutboundMessage,
   WebhookParseResult,
 } from "./protocol.js"
-import { ConnectionRejectedError, ProviderRejectedError, ProviderThrottledError } from "./protocol.js"
-import { fetchGraph, GRAPH_THROTTLE_CODES, graphRejectedPart, mediaSignal, metaGraphVersion, readMediaBody } from "./meta-graph.js"
+import {
+  ConnectionRejectedError,
+  ProviderRejectedError,
+  ProviderThrottledError,
+} from "./protocol.js"
 
 const GRAPH_HOST = "https://graph.facebook.com"
 const IG_HOST = "https://graph.instagram.com"
@@ -87,7 +98,12 @@ function instagramConfig(config: Record<string, unknown>): InstagramConfig {
   const instagramId = pick(config, "instagramId", "Instagram")
   // Con el botón llegan la página y su clave: se habla con la API de Facebook.
   // Sin `pageId` (la cuenta de Instagram de la administración) sigue Instagram Login.
-  if (typeof config["pageAccessToken"] === "string" && config["pageAccessToken"] && typeof config["pageId"] === "string" && config["pageId"]) {
+  if (
+    typeof config["pageAccessToken"] === "string" &&
+    config["pageAccessToken"] &&
+    typeof config["pageId"] === "string" &&
+    config["pageId"]
+  ) {
     return {
       instagramId,
       via: "facebook",
@@ -174,6 +190,8 @@ interface MetaMessage {
   /** En un eco: la app que lo envió. La de odentIA, si salió de aquí. */
   app_id?: number | string
   quick_reply?: { payload?: string }
+  /** Respondió citando este mensaje (webhook `messages` y eco, desde oct. 2025). */
+  reply_to?: { mid?: string; is_self_reply?: boolean }
 }
 
 interface MetaMessaging {
@@ -234,10 +252,13 @@ function toNormalized(
   const page = echo ? ev.sender?.id : ev.recipient?.id
   if (page && page !== expectedRecipient) return
   const sentAt =
-    typeof ev.timestamp === "number" ? new Date(ev.timestamp).toISOString() : new Date().toISOString()
+    typeof ev.timestamp === "number"
+      ? new Date(ev.timestamp).toISOString()
+      : new Date().toISOString()
   if (ev.delivery?.mids) {
     for (const mid of ev.delivery.mids) {
-      if (typeof mid === "string" && mid) statuses.push({ externalMessageId: mid, status: "delivered" })
+      if (typeof mid === "string" && mid)
+        statuses.push({ externalMessageId: mid, status: "delivered" })
     }
     return
   }
@@ -254,7 +275,8 @@ function toNormalized(
     // entra como respuesta del equipo, para no contestar dos veces. Solo con
     // el botón se sabe cuál es la app de odentIA: sin eso, ningún eco entra.
     // Si el eco no dice de qué app salió, tampoco entra: podría ser uno nuestro.
-    if (msg.is_echo && (!ownAppId || msg.app_id === undefined || String(msg.app_id) === ownAppId)) return
+    if (msg.is_echo && (!ownAppId || msg.app_id === undefined || String(msg.app_id) === ownAppId))
+      return
     if (typeof msg.mid !== "string" || !msg.mid) return
     // Un aviso puede traer texto y varios adjuntos: cada uno es un mensaje. El
     // primero conserva el `mid` de Meta (así la deduplicación de lo ya guardado
@@ -273,6 +295,10 @@ function toNormalized(
         mimeType: INBOUND_MIME[att.type ?? "file"] ?? "application/octet-stream",
       })
     }
+    const quoted =
+      typeof msg.reply_to?.mid === "string" && msg.reply_to.mid
+        ? { replyToExternalId: msg.reply_to.mid }
+        : {}
     items.forEach((content, index) => {
       const id = index === 0 ? msg.mid! : `${msg.mid}#${index}`
       messages.push({
@@ -282,6 +308,7 @@ function toNormalized(
         senderExternalId: `${prefix}:${senderId}`,
         sentAt,
         ...(echo ? { fromBusinessApp: true } : {}),
+        ...quoted,
         content,
       })
     })
@@ -338,7 +365,12 @@ function graphErrorOf(json: unknown): { code?: unknown } | undefined {
 }
 
 function sentMessageId(json: unknown): string | null {
-  if (json && typeof json === "object" && "message_id" in json && typeof json.message_id === "string") {
+  if (
+    json &&
+    typeof json === "object" &&
+    "message_id" in json &&
+    typeof json.message_id === "string"
+  ) {
     return json.message_id
   }
   return null
@@ -352,6 +384,19 @@ function attachmentTypeOf(mimeType: string): MetaAttachmentType {
   if (mimeType.startsWith("video/")) return "video"
   return "file"
 }
+/**
+ * Responder citando un mensaje: `reply_to.mid` al lado de `message`, igual en
+ * Messenger, Instagram con página e Instagram Login (Send API, «Send a reply»).
+ * Los adjuntos que llegaron juntos se guardan como `mid#1`, `mid#2`…: Meta solo
+ * conoce el `mid`, así que se cita ese. Un botón tocado (postback) se guarda
+ * como `payload:instante` y no es un mensaje de Meta: no se cita, para que el
+ * texto salga igual en vez de rechazarse (los `mid` no llevan «:»).
+ */
+function replyToOf(replyTo: string | undefined): { reply_to?: { mid: string } } {
+  const mid = replyTo?.replace(/#\d+$/, "")
+  return mid && !mid.includes(":") ? { reply_to: { mid } } : {}
+}
+
 function stripPrefix(to: string, prefix: string): string {
   return to.startsWith(`${prefix}:`) ? to.slice(prefix.length + 1) : to
 }
@@ -365,13 +410,20 @@ async function sendViaGraph(
   kind: OutboundMessage["kind"],
   deps: ChannelAdapterDeps,
   messagingType: "RESPONSE" | null,
+  replyTo?: string,
 ): Promise<{ externalId: string }> {
   // Lo que no se puede enviar no sale: no es un envío ambiguo.
   if (kind.type === "template") {
-    throw new ProviderRejectedError(`${label} no admite plantillas: responde dentro de la ventana de 24 h`)
+    throw new ProviderRejectedError(
+      `${label} no admite plantillas: responde dentro de la ventana de 24 h`,
+    )
   }
   // Instagram Login limita el texto a 1000 bytes UTF-8 (docs messaging-api).
-  if (kind.type === "text" && label === "Instagram" && Buffer.byteLength(kind.text, "utf8") > 1000) {
+  if (
+    kind.type === "text" &&
+    label === "Instagram" &&
+    Buffer.byteLength(kind.text, "utf8") > 1000
+  ) {
     throw new ProviderRejectedError("Instagram limita el texto a 1000 bytes")
   }
   const message: Record<string, unknown> =
@@ -392,6 +444,7 @@ async function sendViaGraph(
         recipient: { id: recipientId },
         ...(messagingType ? { messaging_type: messagingType } : {}),
         message,
+        ...replyToOf(replyTo),
       },
     },
     deps,
@@ -405,7 +458,8 @@ async function sendViaGraph(
     const error = graphErrorOf(json)
     if (status >= 400 && status < 500 && error) {
       const code = typeof error.code === "number" ? error.code : null
-      if (code !== null && GRAPH_THROTTLE_CODES.has(code)) throw new ProviderThrottledError(detail, code)
+      if (code !== null && GRAPH_THROTTLE_CODES.has(code))
+        throw new ProviderThrottledError(detail, code)
       throw new ProviderRejectedError(detail, code)
     }
     throw new Error(detail)
@@ -418,7 +472,13 @@ async function sendViaGraph(
  * URL llega en el aviso: bajar de cualquier otro lado sería pedirle a la API
  * que abra la dirección que alguien escribió.
  */
-const MEDIA_HOST_SUFFIXES = [".fbcdn.net", ".fbsbx.com", ".cdninstagram.com", ".facebook.com", ".instagram.com"]
+const MEDIA_HOST_SUFFIXES = [
+  ".fbcdn.net",
+  ".fbsbx.com",
+  ".cdninstagram.com",
+  ".facebook.com",
+  ".instagram.com",
+]
 /** Cuántas redirecciones se siguen, y solo a esos servidores. */
 const MEDIA_MAX_REDIRECTS = 2
 
@@ -441,12 +501,14 @@ async function downloadMedia(
   let current = url
   let res: Response | null = null
   for (let hop = 0; ; hop++) {
-    if (!isMetaMediaUrl(current)) throw new Error(`${label}: el adjunto no viene de un servidor de Meta`)
+    if (!isMetaMediaUrl(current))
+      throw new Error(`${label}: el adjunto no viene de un servidor de Meta`)
     res = await deps.fetch(current, { redirect: "manual", ...mediaSignal(deps.media) })
     if (res.status < 300 || res.status >= 400) break
     const location = res.headers.get("location")
     await res.body?.cancel().catch(() => {})
-    if (!location || hop >= MEDIA_MAX_REDIRECTS) throw new Error(`${label}: demasiadas redirecciones del adjunto`)
+    if (!location || hop >= MEDIA_MAX_REDIRECTS)
+      throw new Error(`${label}: demasiadas redirecciones del adjunto`)
     current = new URL(location, current).toString()
   }
   if (!res.ok) throw new Error(`${label} descarga de media falló: ${res.status}`)
@@ -457,12 +519,28 @@ async function downloadMedia(
 }
 
 export const messengerAdapter: ChannelAdapter = {
-  async sendFile(config,to,file,deps) {
-    const cfg=messengerConfig(config)
-    return sendPrivateMetaFile({channel:"messenger",host:"graph.facebook.com",account:cfg.pageId,token:cfg.pageAccessToken,recipient:stripPrefix(to,"msgr")},file,deps)
+  async sendFile(config, to, file, deps) {
+    const cfg = messengerConfig(config)
+    return sendPrivateMetaFile(
+      {
+        channel: "messenger",
+        host: "graph.facebook.com",
+        account: cfg.pageId,
+        token: cfg.pageAccessToken,
+        recipient: stripPrefix(to, "msgr"),
+      },
+      file,
+      deps,
+    )
   },
   provider: "messenger",
-  capabilities: { templates: false, media: true, interactive: false, readReceipts: true, edit: false },
+  capabilities: {
+    templates: false,
+    media: true,
+    interactive: false,
+    readReceipts: true,
+    edit: false,
+  },
 
   verifyWebhook({ headers, rawBody, config }) {
     const secret = typeof config["appSecret"] === "string" ? config["appSecret"] : ""
@@ -480,7 +558,16 @@ export const messengerAdapter: ChannelAdapter = {
     }
     for (const entry of entries) {
       for (const ev of entry.messaging ?? []) {
-        toNormalized("page", object, "msgr", recipient, ev, empty.messages, empty.statuses, ownAppIdOf(config))
+        toNormalized(
+          "page",
+          object,
+          "msgr",
+          recipient,
+          ev,
+          empty.messages,
+          empty.statuses,
+          ownAppIdOf(config),
+        )
       }
     }
     return empty
@@ -497,6 +584,7 @@ export const messengerAdapter: ChannelAdapter = {
       msg.kind,
       deps,
       "RESPONSE",
+      msg.replyToExternalId,
     )
   },
 
@@ -512,9 +600,13 @@ export const messengerAdapter: ChannelAdapter = {
       {},
       deps,
     )
-    if (status >= 500) throw new Error(`Messenger no respondió al comprobar la página: ${graphError(status, json)}`)
+    if (status >= 500)
+      throw new Error(`Messenger no respondió al comprobar la página: ${graphError(status, json)}`)
     if (status >= 400 || !json || typeof json !== "object" || !("id" in json)) {
-      throw new ConnectionRejectedError("Messenger validate falló: token o página inválida", graphRejectedPart(json))
+      throw new ConnectionRejectedError(
+        "Messenger validate falló: token o página inválida",
+        graphRejectedPart(json),
+      )
     }
     const id = typeof json.id === "string" ? json.id : cfg.pageId
     const name = "name" in json && typeof json.name === "string" ? json.name : id
@@ -522,15 +614,29 @@ export const messengerAdapter: ChannelAdapter = {
   },
 }
 
-
-
 export const instagramAdapter: ChannelAdapter = {
-  async sendFile(config,to,file,deps) {
-    const cfg=instagramConfig(config)
-    return sendPrivateMetaFile({channel:"instagram",host:cfg.via==="instagram"?"graph.instagram.com":"graph.facebook.com",account:cfg.via==="facebook"?cfg.pageId!:cfg.instagramId,token:cfg.accessToken,recipient:stripPrefix(to,"ig")},file,deps)
+  async sendFile(config, to, file, deps) {
+    const cfg = instagramConfig(config)
+    return sendPrivateMetaFile(
+      {
+        channel: "instagram",
+        host: cfg.via === "instagram" ? "graph.instagram.com" : "graph.facebook.com",
+        account: cfg.via === "facebook" ? cfg.pageId! : cfg.instagramId,
+        token: cfg.accessToken,
+        recipient: stripPrefix(to, "ig"),
+      },
+      file,
+      deps,
+    )
   },
   provider: "instagram",
-  capabilities: { templates: false, media: true, interactive: false, readReceipts: true, edit: false },
+  capabilities: {
+    templates: false,
+    media: true,
+    interactive: false,
+    readReceipts: true,
+    edit: false,
+  },
 
   verifyWebhook({ headers, rawBody, config }) {
     const secret = typeof config["appSecret"] === "string" ? config["appSecret"] : ""
@@ -548,7 +654,16 @@ export const instagramAdapter: ChannelAdapter = {
     }
     for (const entry of entries) {
       for (const ev of entry.messaging ?? []) {
-        toNormalized("instagram", object, "ig", recipient, ev, empty.messages, empty.statuses, ownAppIdOf(config))
+        toNormalized(
+          "instagram",
+          object,
+          "ig",
+          recipient,
+          ev,
+          empty.messages,
+          empty.statuses,
+          ownAppIdOf(config),
+        )
       }
     }
     return empty
@@ -565,6 +680,7 @@ export const instagramAdapter: ChannelAdapter = {
       msg.kind,
       deps,
       null,
+      msg.replyToExternalId,
     )
   },
 
@@ -581,9 +697,13 @@ export const instagramAdapter: ChannelAdapter = {
       deps,
       `${cfg.via === "instagram" ? IG_HOST : GRAPH_HOST}/${metaGraphVersion()}`,
     )
-    if (status >= 500) throw new Error(`Instagram no respondió al comprobar la cuenta: ${graphError(status, json)}`)
+    if (status >= 500)
+      throw new Error(`Instagram no respondió al comprobar la cuenta: ${graphError(status, json)}`)
     if (status >= 400 || !json || typeof json !== "object" || !("id" in json)) {
-      throw new ConnectionRejectedError("Instagram validate falló: token o cuenta inválido", graphRejectedPart(json))
+      throw new ConnectionRejectedError(
+        "Instagram validate falló: token o cuenta inválido",
+        graphRejectedPart(json),
+      )
     }
     const id = typeof json.id === "string" ? json.id : cfg.instagramId
     const username =
@@ -603,13 +723,25 @@ export async function refreshInstagramLoginToken(
   deps: ChannelAdapterDeps,
 ): Promise<{ accessToken: string; expiresInSeconds: number | null }> {
   const query = new URLSearchParams({ grant_type: "ig_refresh_token", access_token: accessToken })
-  const res = await deps.fetch(`${IG_HOST}/refresh_access_token?${query.toString()}`, { method: "GET" })
+  const res = await deps.fetch(`${IG_HOST}/refresh_access_token?${query.toString()}`, {
+    method: "GET",
+  })
   const json: unknown = await res.json().catch(() => null)
-  if (res.status >= 500) throw new Error(`Instagram no respondió al renovar la clave: ${graphError(res.status, json)}`)
-  const token = json && typeof json === "object" && "access_token" in json && typeof json.access_token === "string" ? json.access_token : ""
+  if (res.status >= 500)
+    throw new Error(`Instagram no respondió al renovar la clave: ${graphError(res.status, json)}`)
+  const token =
+    json &&
+    typeof json === "object" &&
+    "access_token" in json &&
+    typeof json.access_token === "string"
+      ? json.access_token
+      : ""
   if (res.status >= 400 || !token) {
     throw new ConnectionRejectedError("Instagram no renovó la clave", graphRejectedPart(json))
   }
-  const expires = json && typeof json === "object" && "expires_in" in json && typeof json.expires_in === "number" ? json.expires_in : null
+  const expires =
+    json && typeof json === "object" && "expires_in" in json && typeof json.expires_in === "number"
+      ? json.expires_in
+      : null
   return { accessToken: token, expiresInSeconds: expires }
 }

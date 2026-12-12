@@ -109,7 +109,10 @@ describe("el detalle de dos columnas", () => {
     expect(dialog.className).toContain("[--drawer-content-width:min(68rem,calc(100vw-2rem))]")
     const aside = screen.getByRole("region", { name: "Lo que toca" })
     // Lo que toca va primero en el documento: arriba al apilarse, y a la derecha con `@3xl`.
-    expect(aside.compareDocumentPosition(screen.getByText("El pedido")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      aside.compareDocumentPosition(screen.getByText("El pedido")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(aside.className).toContain("@3xl:order-2")
     expect(aside.closest('[class~="@container"]')).toBeTruthy()
   })
@@ -124,6 +127,18 @@ describe("el detalle de dos columnas", () => {
     const close = await screen.findByRole("button", { name: "Cerrar" })
     expect(close.className).toContain("size-10")
     expect(close.className).toContain("touch:size-11")
+  })
+
+  it("el cierre con nombre del pie («Volver al chat») mide 44 px con el dedo y 36 con el mouse", async () => {
+    mockMatchMedia(false)
+    render(
+      <DetailDrawer open title="Pedido" closeLabel="Volver al chat" onClose={() => {}}>
+        <p>cuerpo</p>
+      </DetailDrawer>,
+    )
+    const back = await screen.findByRole("button", { name: "Volver al chat" })
+    expect(back.className).toContain("h-9")
+    expect(back.className).toContain("touch:h-11")
   })
 
   it("los botones de la fila de una sección miden 44 px con el dedo; lo de adentro es del contenido", () => {
